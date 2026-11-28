@@ -129,7 +129,7 @@ test('the supplied Daily Digest newspaper template retains its sections and chan
   const result = renderFinishedEdition(facts);
   assert.equal(stableJson(facts), original);
   assert.equal(stableJson(result.facts), original);
-  assert.equal(result.layoutVersion, 'daily-digest-phone8-v2');
+  assert.equal(result.layoutVersion, 'daily-digest-phone9-v1');
   const sections = ['YOUR HOMETOWN. THEIR NEXT CHAPTER.', 'MY FAVORITES',
     'THE FANTASY DESK', 'Daily Double', '>Connect<', '>Contribute<', '>Remember<'];
   const documentBody = result.html.slice(result.html.indexOf('<body')).toLowerCase();
@@ -219,8 +219,9 @@ test('the Gazette follows the approved TEST 3 proof (Pete, Nov 24 2026; docs/new
   const grids = [...result.html.matchAll(/<table class="dr"[^>]*>[\s\S]*?<\/table>/g)].map(m => m[0]);
   assert.ok(grids.length >= 2);
   for (const grid of grids) {
-    assert.match(grid, /table-layout:auto/);
-    assert.doesNotMatch(grid, /table-layout:fixed|overflow:hidden|<td width="\d+"/);
+    assert.match(grid, /table-layout:fixed/);
+    assert.match(grid, /width="25%"/);
+    assert.doesNotMatch(grid, /overflow:hidden/);
   }
   // Favorites: only those outside the home school (Bellinger is already in bold above).
   const favTable = result.html.slice(result.html.indexOf('SuperFan Weekly Stats'), result.html.indexOf('S WEEK'));
@@ -228,7 +229,7 @@ test('the Gazette follows the approved TEST 3 proof (Pete, Nov 24 2026; docs/new
   // Favorites: dashes for OPS+/FIP-, their own week; no FIP on file for a pitcher: a dash.
   assert.match(cells, /\|Ginkel\|—\|3\.0\|3\|1\|1\|0\|2\|0\|6\|1\.667\|3\.00\|—\|0-0/);
   assert.doesNotMatch(result.html, /TEST REPLAY|pipeline|commissioner/i);
-  assert.equal(result.layoutVersion, 'gazette-test3-v1');
+  assert.equal(result.layoutVersion, 'gazette-drawer-v2');
   // Pete, Nov 24 2026: the favorites' transactions that week, in MLB's words.
   facts.rows.newsletter_transactions = [{ effective_date: '2026-03-27', transaction_type: 'Optioned', description: 'Cincinnati Reds optioned C Will Banfield to Louisville Bats.' }];
   const withTx = renderFinishedEdition(facts);

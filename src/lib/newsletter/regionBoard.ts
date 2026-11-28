@@ -44,6 +44,8 @@ const CELL_W = (CELL_RIGHT - CELL_X - GAP * (COLS - 1)) / COLS;
 const NAME_RIGHT = 513;
 const ASC = 0.952;          // Oswald: baseline below the top of a line-height:1 box
 
+// A gold record indicates a clinched series, not the winner of a single game.
+export function seriesClinched(record:string):boolean { return /^([23])-[01]$/.test(record); }
 function esc(value: unknown): string {
   return String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);
 }
@@ -130,7 +132,7 @@ export function regionBoardHtml(input: RegionBoardInput): string {
       const side = game[sideKey];
       const top = TOP + g * BLOCK + 16 + row * 72;
       const base = top + 52;
-      if (side.series) parts.push(text(`(${esc(side.series)})`, { size: 23, baseline: base - 6, left: 28, color: MUTED, weight: 600, spacing: 0.5 }));
+      if (side.series) parts.push(text(`${seriesClinched(side.series)?'&#10003; ':''}(${esc(side.series)})`, { size: 23, baseline: base - 6, left: 28, color: seriesClinched(side.series)?YELLOW:MUTED, weight: seriesClinched(side.series)?800:600, spacing: 0.5 }));
       const seed = side.seed == null || side.seed === '' ? '' : `<span style="font-size:25px;letter-spacing:0.6px;font-weight:500;color:${YELLOW};vertical-align:11px;margin-right:10px">(#${esc(side.seed)})</span>`;
       parts.push(text(`${seed}${esc(side.name.toUpperCase())}`, { size: 37, baseline: base, right: NAME_RIGHT, color: WHITE, weight: 500, spacing: 0.5 }));
       for (let i = 0; i < 10; i++) {
@@ -141,7 +143,8 @@ export function regionBoardHtml(input: RegionBoardInput): string {
       if (side.runs != null && side.runs !== '') parts.push(text(esc(side.runs), { size: 37, baseline: base, center: cellLeft(10) + CELL_W / 2, width: CELL_W, color: YELLOW, weight: 650 }));
     });
   });
-  parts.push(text('YAT?STATS ALUMNI BASEBALL · BRACKET TOURNAMENT', { size: 31, baseline: H - 49, center: 598, width: 1100, color: YELLOW, weight: 620, spacing: 3.18 }));
+  parts.push(text('YAT?STATS ALUMNI BASEBALL · BRACKET TOURNAMENT', { size: 31, baseline: H - 59, center: 598, width: 1100, color: YELLOW, weight: 620, spacing: 3.18 }));
+  parts.push(text('GOLD CHECK = SERIES CLINCHED', {size:18,baseline:H-28,center:600,width:900,color:YELLOW,weight:600,spacing:1.1}));
   return `<!doctype html><html><head><meta charset="utf-8"><style>${input.fontCss}html,body{margin:0;padding:0;background:transparent}</style></head>`
     + `<body><div id="board" style="position:relative;width:${W}px;height:${H}px;overflow:hidden">${parts.join('')}</div></body></html>`;
 }
@@ -192,7 +195,7 @@ export function doubleRegionBoardHtml(input: DoubleBoardInput): string {
       (['away', 'home'] as const).forEach((key, row) => {
         const s = game[key];
         const base = D_TOP + g * D_BLOCK + 10 + row * (D_ROW + 4) + 27;
-        if (s.series) parts.push(text(`(${esc(s.series)})`, { size: 14, baseline: base - 3, left: x0 + 8, color: MUTED, weight: 600 }));
+        if (s.series) parts.push(text(`${seriesClinched(s.series)?'&#10003; ':''}(${esc(s.series)})`, { size: 14, baseline: base - 3, left: x0 + 8, color: seriesClinched(s.series)?YELLOW:MUTED, weight: seriesClinched(s.series)?800:600 }));
         const seed = s.seed == null || s.seed === '' ? '' : `<span style="font-size:14px;font-weight:500;color:${YELLOW};vertical-align:7px;margin-right:6px">(#${esc(s.seed)})</span>`;
         parts.push(`<div class="nm" style="position:absolute;top:${(base - ASC * 22).toFixed(2)}px;right:${W - (x0 + D_NAME)}px;max-width:212px;text-align:right;font:500 22px/1 Oswald,sans-serif;letter-spacing:.3px;color:${WHITE};white-space:nowrap">${seed}${esc(s.name.toUpperCase())}</div>`);
         for (let i = 0; i < 10; i++) { const v = s.innings[i]; if (v != null && v !== '') parts.push(text(esc(v), { size: 21, baseline: base, center: cell(x0, i) + D_CELL / 2, width: D_CELL, color: WHITE, weight: 650 })); }
@@ -203,9 +206,10 @@ export function doubleRegionBoardHtml(input: DoubleBoardInput): string {
   parts.unshift(`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="position:absolute;left:0;top:0">${shapes.join('')}</svg>`);
   parts.push(text(esc(input.left.label.toUpperCase()), { size: 41, baseline: 234, left: 141, color: WHITE, weight: 650, spacing: 3.3 }));
   parts.push(text(esc(input.right.label.toUpperCase()), { size: 41, baseline: 234, right: 1059, color: WHITE, weight: 650, spacing: 3.3 }));
-  parts.push(text('YAT?STATS ALUMNI BASEBALL · BRACKET TOURNAMENT', { size: 31, baseline: H - 49, center: 598, width: 1100, color: YELLOW, weight: 620, spacing: 3.18 }));
+  parts.push(text('YAT?STATS ALUMNI BASEBALL · BRACKET TOURNAMENT', { size: 31, baseline: H - 59, center: 598, width: 1100, color: YELLOW, weight: 620, spacing: 3.18 }));
   // A long school name shrinks until it fits its 212px space.
   const fit = `<script>for(const e of document.querySelectorAll('.nm')){let s=22;while(e.scrollWidth>212&&s>13){s-=1;e.style.fontSize=s+'px';}}</script>`;
+  parts.push(text('GOLD CHECK = SERIES CLINCHED', {size:18,baseline:H-28,center:600,width:900,color:YELLOW,weight:600,spacing:1.1}));
   return `<!doctype html><html><head><meta charset="utf-8"><style>${input.fontCss}html,body{margin:0;padding:0;background:transparent}</style></head>`
     + `<body><div id="board" style="position:relative;width:${W}px;height:${H}px;overflow:hidden">${parts.join('')}</div>${fit}</body></html>`;
 }

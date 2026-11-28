@@ -1,3 +1,4 @@
+import { fitEmailText } from './emailFit';
 /**
  * The YAT-A-BOY Weekly Gazette (Pete, Nov 24 2026): the markup of the approved
  * TEST 3 proof, docs/newsletter-reference/gazette-round1-test3-2026-11-13.html,
@@ -95,9 +96,10 @@ const BAT_COLS: Col[] = [['OPS+', 25], ...['AB', 'H', '2B', '3B', 'HR', 'BB', 'H
 const PIT_COLS: Col[] = [['FIP-', 25], ...['IP', 'H', 'R', 'ER', 'HR', 'BB', 'HBP', 'K'].map((l) => [l, 17]), ['WHIP', 28], ['K/BB', 28], ['FIP', 28], [CLUB_WL_LABEL, 25]].map(([label, w]) => ({ label: label as string, w: w as number }));
 // Row lines come from the table's own rules (no per-cell styling), which keeps the
 // email under Gmail's 102 KB clipping limit.
-const GRID = `<table class="dr" width="100%" cellpadding="1" cellspacing="0" border="1" frame="void" rules="rows" role="presentation" style="width:100%;table-layout:auto;border-collapse:collapse;border-color:${LINE};margin:0 0 18px;font:10px/21px Arial,Helvetica,sans-serif;color:#121212;white-space:nowrap">`;
-const gridHead = (title: string, cols: Col[]) => `<tr><td style="padding:5px 2px;background:${HEAD_BG};color:${HEAD_C};font:bold 10px/1 Arial,sans-serif;text-align:left;white-space:nowrap">${title}</td>`
-  + cols.map(c => `<td style="padding:5px 1px;background:${HEAD_BG};color:${HEAD_C};font:bold 9px/1 Arial,sans-serif;text-align:center;white-space:nowrap">${c.label}</td>`).join('') + '</tr>';
+const GRID = `<table class="dr" width="100%" cellpadding="0" cellspacing="0" border="1" frame="void" rules="rows" role="presentation" style="width:100%;table-layout:fixed;border-collapse:collapse;border-color:${LINE};margin:0 0 18px;font:10px/21px Arial,Helvetica,sans-serif;color:#121212;white-space:nowrap">`;
+const colPct=(c:Col)=> (c.w/360*100).toFixed(3)+'%';
+const gridHead = (title: string, cols: Col[]) => `<tr><td width="25%" style="width:25%;padding:5px 2px;background:${HEAD_BG};color:${HEAD_C};font:bold 10px/1 Arial,sans-serif;text-align:left;white-space:nowrap">${title}</td>`
+  + cols.map(c => `<td width="${colPct(c)}" style="width:${colPct(c)};padding:5px 0;background:${HEAD_BG};color:${HEAD_C};font:bold ${fitEmailText(c.label,c.w*0.84,9,true,6.5)}px/1 Arial,sans-serif;text-align:center;white-space:nowrap">${c.label}</td>`).join('') + '</tr>';
 const cell = (v: string | number) => `<td>${v}</td>`;
 const goldCell = (v: string) => `<td style="color:${GOLD_C};font-weight:700">${v}</td>`;
 const nameCell = (row: { name: string; logo?: string; bold?: boolean }) => {
@@ -105,7 +107,7 @@ const nameCell = (row: { name: string; logo?: string; bold?: boolean }) => {
   const art = logo
     ? `<img src="${esc(logo)}" width="17" height="17" alt="" style="display:inline-block;width:17px;height:17px;margin-right:3px;vertical-align:middle;border:0">`
     : '<span style="display:inline-block;width:17px;height:17px;margin-right:3px;vertical-align:middle"></span>';
-  return `<td align="left" style="padding:0 2px;white-space:nowrap">${art}<span style="vertical-align:middle">${esc(row.name)}</span></td>`;
+  return `<td align="left" style="padding:0 2px;white-space:nowrap">${art}<span style="vertical-align:middle;font-size:${fitEmailText(row.name,56,10,!!row.bold,6.5)}px">${esc(row.name)}</span></td>`;
 };
 const rowOpen = (bold?: boolean) => `<tr align="center"${bold ? ' style="font-weight:800;color:#000"' : ''}>`;
 const totalRow = (label: string, cells: string[]) => `<tr align="center" style="font-weight:700"><td align="left" style="padding-left:2px;text-transform:uppercase">${label}</td>` + cells.join('') + '</tr>';
@@ -131,7 +133,11 @@ function pitchCells(p: { outs: number; h: number; r: number; er: number; hr: num
 }
 
 // Each stat cell shrunk to its column when its number is too wide (e.g. 21-20, 1.006).
-const fitCells = (cells: string[], _cols: Col[], _bold: boolean) => cells;
+const fitCells = (cells: string[], cols: Col[], bold: boolean) => cells.map((html,i) => {
+  const value=html.replace(/<[^>]+>/g,''); const size=fitEmailText(value,(cols[i]?.w||17)*0.84,10,bold,6.5);
+  if(size===10)return html;
+  return html.replace(/<td(?: style="([^"]*)")?>/,(_m,style)=>`<td style="${style?style+';':''}font-size:${size}px">`);
+});
 const fitRow = (cells: string[], cols: Col[], bold: boolean) => fitCells(cells, cols, bold).join('');
 
 function tables(t: GazetteTables): { html: string; text: string[] } {
@@ -170,7 +176,7 @@ function tables(t: GazetteTables): { html: string; text: string[] } {
 
 // A scoreboard picture across the newsletter's full width (720px).
 const WIDE = (url: string, alt: string) => `<img src="${esc(url)}" width="720" alt="${esc(alt)}" style="display:block;width:100%;max-width:720px;height:auto;margin:0 auto;border:0">`;
-const STYLE = '.p{padding:22px 22px}.h{text-align:center;font:bold 30px/1.1 Georgia,serif;margin:0 0 12px}.k{text-align:center;font:bold 10px Arial;letter-spacing:.17em;color:#19583f;margin:0 0 6px}.sec{border-bottom:3px solid #202820}@media only screen and (max-width:600px){.lz td.lzc{display:block!important;width:100%!important;padding:0!important}.lz td.lzg{display:none!important}.dr td{font-size:9px!important;padding-left:1px!important;padding-right:1px!important}.dr td:first-child{font-size:10px!important}}';
+const STYLE = '.p{padding:22px 22px}.h{text-align:center;font:bold 30px/1.1 Georgia,serif;margin:0 0 12px}.k{text-align:center;font:bold 10px Arial;letter-spacing:.17em;color:#19583f;margin:0 0 6px}.sec{border-bottom:3px solid #202820}@media only screen and (max-width:600px){.lz td.lzc{display:block!important;width:100%!important;padding:0!important}.lz td.lzg{display:none!important}.dr td{padding-left:0!important;padding-right:0!important}.dr td:first-child{padding-left:2px!important}}';
 const FEATURES = [{ key: 'connect', heading: 'Connect' }, { key: 'contribute', heading: 'Contribute' }, { key: 'remember', heading: 'Remember' }] as const;
 const P = (text: string, extra = '') => `<p style="margin:0 0 14px;font:17px/1.7 Georgia,serif${extra}">${esc(text)}</p>`;
 
@@ -192,7 +198,7 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
   const leaders = (input.runsLeaders?.boards || []).flatMap((b) => { const url = safeUrl(b.url); return url ? [{ ...b, url }] : []; });
   const madness = (input.bracketMadness?.boards || []).flatMap((b) => { const url = safeUrl(b.url); return url ? [{ url, alt: b.alt }] : []; });
   const html = [
-    `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(input.subject)}</title><style>${STYLE}</style></head><body style="margin:0;background:#e3e5dc"><div style="max-width:720px;margin:0 auto;background:#ffffff;border-top:5px solid #19583f;color:#202820;font-family:Arial,Helvetica,sans-serif">`,
+    `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(input.subject)}</title><style>${STYLE}</style></head><body style="margin:0;background:#e3e5dc"><div style="width:100%;max-width:600px;margin:0 auto;background:#ffffff;border-top:5px solid #19583f;color:#202820;font-family:Arial,Helvetica,sans-serif">`,
     masthead ? `<div style="padding:14px 12px 4px"><img src="${esc(masthead)}" width="600" alt="Yataboy Gazette" style="display:block;width:100%;max-width:600px;height:auto;margin:0 auto"></div>` : '',
     `<div style="padding:0 22px"><table width="100%" cellpadding="0" cellspacing="0" style="border-bottom:1px solid #202820">`,
     `<tr><td style="padding:8px 0;font:bold 11px Arial,Helvetica,sans-serif">${esc(school.toUpperCase())}<br><span style="font-weight:normal;color:#666">${esc(input.schoolPlace)}</span></td><td align=right style="padding:8px 0;font:bold 11px Arial,Helvetica,sans-serif">WEEKLY EDITION · WEEK ${input.week}<br><span style="font-weight:normal;color:#666">${esc(issue)}</span></td></tr></table>`,

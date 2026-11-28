@@ -8,6 +8,7 @@ import { readNewsletterPreferences } from '@/lib/newsletter/finishedPublication'
 import { deliverNewsletterEdition, newsletterPeriods, readNewsletterReview } from '@/lib/newsletter/scheduledPublication';
 import { getGHLLocationId, lookupGHLContactByEmail } from '@/lib/gohighlevel';
 import { sendDailyPilotEmail } from '@/lib/alumniEmailSender';
+import { FINISHED_LAYOUT_VERSION, WEEKLY_LAYOUT_VERSION } from '@/lib/newsletter/finishedPublication';
 import { canDeliverDay, parseDeliveryRequest, verifiedHost, QA_ENDPOINT, LIVE_ENDPOINT, SEASON, REVIEW_BASE, REHEARSAL_IMAGE_ENV } from '@/lib/newsletter/rehearsalDeliveryGuard';
 
 export const runtime='nodejs';
@@ -56,7 +57,7 @@ export async function POST(request:NextRequest) {
       if(!priv?.writable)return configError('existing_qa_sender_connection_cannot_record_claims');
       const {rows:controls}=await live.query<{enabled:boolean;approved_layout_version:string}>('SELECT enabled,approved_layout_version FROM public.alumni_newsletter_control');
       const layouts=String(controls[0]?.approved_layout_version||'').split(',').map(x=>x.trim());
-      if(controls.length!==1||!controls[0].enabled||!['daily-digest-phone8-v2','gazette-test3-v1'].every(x=>layouts.includes(x)))return configError('approved_live_layouts_unavailable');
+      if(controls.length!==1||!controls[0].enabled||![FINISHED_LAYOUT_VERSION,WEEKLY_LAYOUT_VERSION].every(x=>layouts.includes(x)))return configError('approved_live_layouts_unavailable');
       const {rows:sample}=await qa.query<{email:string}>('SELECT email FROM public.rehearsal_email_recipient_policy WHERE approved ORDER BY email LIMIT 5');
       let contact=false;
       for(const row of sample){if(await lookupGHLContactByEmail(row.email)){contact=true;break;}}
