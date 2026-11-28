@@ -390,7 +390,7 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
       issueDateISO: dayAfter(iso(ready.period_end)), periodStartISO: iso(ready.period_start), periodEndISO: iso(ready.period_end),
       firstName: String(recipient.first_name || ''), mastheadUrl: gz.mastheadUrl, scoreboardUrl: gz.scoreboardUrl, scoreboardAlt: gz.scoreboardAlt,
       story: { title: publicText(story.title, 'gazette title'), paragraphs: story.paragraphs.map((p: unknown) => publicText(p, 'gazette letter')) },
-      alumniCount: alumniList.length, alumni,
+      alumniCount: alumniList.length, alumni, tournamentEditorial: story.tournamentEditorial,
       transactions: recipient.is_superfan ? (rows.newsletter_transactions || []).map(t => ({ date: iso(t.effective_date), type: publicText(t.transaction_type, 'transaction type'), text: publicText(t.description, 'transaction') })) : [],
       // The article's close (Pete, Nov 25 2026, word for word). Every school's sponsor is
       // American Solutions for Business today (public/img/splash-sponsors: Hamilton's own and global).

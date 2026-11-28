@@ -1,3 +1,4 @@
+import type { TournamentEditorial } from './tournamentEditorial';
 // The Gazette's "Hamilton's Week" letter (Pete, Nov 24 2026), worded as the
 // approved TEST 2 / TEST 3 proofs (docs/newsletter-reference/). Written once
 // per school per week by the publisher from stored results; every fan's email
@@ -16,7 +17,7 @@ export type StoryGame = {
     d?: (number | null)[][] } | null;
 };
 export type SchoolInfo = { name: string; city?: string | null; nickname?: string | null };
-export type WeeklyStory = { title: string; paragraphs: string[] };
+export type WeeklyStory = { title: string; paragraphs: string[]; tournamentEditorial?: TournamentEditorial };
 
 const ORD = (n: number) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 const listOf = (xs: string[]) => (xs.length < 3 ? xs.join(' and ') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);

@@ -1,0 +1,27 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import { buildTournamentEditorial,selectTournamentEditorial } from './tournamentEditorial';
+import { seriesClinched } from './regionBoard';
+import { fitEmailText } from './emailFit';
+const game=(week:number,series:number,h:number,a:number,hs:number,as:number,w:number|null,more:Record<string,unknown>={})=>({stage:'bracket',region:3,round:1,series_no:series,game_no:week,week,status:w?'final':'scheduled',locked_at:w?'2026-04-06T10:59:00Z':null,home_hsid:h,away_hsid:a,home_seed:hs,away_seed:as,home_school_name:'School '+h,away_school_name:'School '+a,home_runs:w===a?2:5,away_runs:w===a?5:2,winner_hsid:w,...more});
+test('week two clinches and known next round pairings, never future results',()=>{
+ const games=[game(1,1,1,2,1,128,1),game(2,1,1,2,1,128,1),game(1,2,3,4,64,65,3),game(2,2,3,4,64,65,3),game(3,1,1,2,1,128,2,{locked_at:'2026-04-13T11:00:00Z'}),game(4,1,1,3,1,64,null,{round:2,game_no:1})];
+ const data=buildTournamentEditorial(games,[],2,'2026-04-06T11:00:00Z');
+ assert.equal(data.clinched.length,2);assert.equal(data.clinched[0].hw,2);assert.equal(data.clinched[0].aw,0);
+ const result=selectTournamentEditorial(data,1,3);assert.match(result.nextRound[0].title,/No. 1 School 1 vs. No. 64 School 3/);assert.match(result.advancing[0].text,/Game 3 still counts/);
+ assert.equal(buildTournamentEditorial(games,[],1,'2026-04-06T11:00:00Z').clinched.length,0);
+});
+test('tied series does not expose a later opponent and third game supplies final scores',()=>{
+ const gs=[game(1,1,1,2,1,128,1),game(2,1,1,2,1,128,2),game(3,1,1,2,1,128,2,{locked_at:'2026-04-13T11:00:00Z'}),game(4,1,2,3,128,64,null,{round:2,game_no:1})];
+ const earlier=selectTournamentEditorial(buildTournamentEditorial(gs,[],2,'2026-04-06T11:00:00Z'),1,3);assert.equal(earlier.nextRound.length,0);assert.equal(earlier.deciding.length,1);assert.equal(earlier.advancing.length,0);
+ const final=selectTournamentEditorial(buildTournamentEditorial(gs,[],3,'2026-04-13T11:00:00Z'),1,3);assert.match(final.advancing[0].title,/No. 128 School 2 upsets No. 1 School 1/);assert.match(final.advancing[0].text,/2–1 final series \(2–5, 5–2, 5–2\)/);
+});
+test('teammates need distinct YAT IDs, same dated source game and canonical club',()=>{
+ const g=game(4,1,2,4,128,65,null,{stage:'total_runs',round:2,game_no:1,region:0});
+ const line=(h:string,id:string,name:string,club:string):Parameters<typeof buildTournamentEditorial>[1][number]=>[h,id,name,'2026-04-11','b',[4,4,1],'123','Club','MLB','MLB','Opp',[0,0,0,0],true,club];
+ const base=[line('2','YAT1','A','9'),line('4','YAT2','B','9')];
+ const s=buildTournamentEditorial([g],base,3,'2026-04-13T11:00:00Z');assert.equal(s.spotlights.length,1);
+ assert.match(s.spotlights[0].item.text,/A \(School 2\) and B \(School 4\)/);
+ assert.equal(buildTournamentEditorial([g],[base[0],line('4','YAT2','B','8')],3,'2026-04-13T11:00:00Z').spotlights.length,0);
+});
+test('series clinch marker never marks a single game winner or a tied series',()=>{for(const r of ['2-0','2-1','3-0'])assert.equal(seriesClinched(r),true);for(const r of ['1-0','1-1','0-2',''])assert.equal(seriesClinched(r),false);});
+test('fit calculation reduces unusually long values rather than clipping or truncating',()=>{assert.equal(fitEmailText('Ball',56,10),10);assert.ok(fitEmailText('Crow-Armstrong',56,10,true)<10);});

@@ -34,6 +34,7 @@ import { buildActiveRosterSql } from '@/lib/activeRosterSql';
 import { fmt } from '@/lib/playerUtils';
 import { cardNextGameLines } from '@/lib/nextGameLine';
 import { dailyFromStored, weeklyFromStored, storedInnings, requireStoredBoundary, assertStoredCountingStats, type StoredBracketGame } from '@/lib/bracket/storedPublication';
+import { buildTournamentEditorial, selectTournamentEditorial } from '@/lib/newsletter/tournamentEditorial';
 import { weeklyStory, type SchoolInfo, type StoryGame, type WeeklyStory } from '@/lib/newsletter/weeklyStory';
 import { shortName, type GameBox, type GameRow, type Index, type PlayerRow, type SeriesRow } from '@/components/bracket/gallery';
 import { inningStory } from '@/components/bracket/dayStory';
@@ -45,7 +46,7 @@ export type Row = StoredBracketGame & {
   home_school_name: string | null; away_school_name: string | null;
   decided_note?: string | null;
 };
-export type InLine = [string, string, string, string, 'b' | 'p', number[], string, string, string, string, string, number[], boolean];
+export type InLine = [string, string, string, string, 'b' | 'p', number[], string, string, string, string, string, number[], boolean, string?];
 
 const DAY = 86400000;
 const dayOf = (iso: string, start: string) => Math.round((Date.parse(`${iso}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / DAY);
@@ -467,6 +468,7 @@ export function buildNewsletterPublication(input: PublicationInput) {
 
   // The week's lines by player, for the box score's counting stats and clubs.
   const weekLines = lines.filter(inWeek);
+  const tournamentEditorial = week ? buildTournamentEditorial(rows, weekLines, week, cutoffAt) : undefined;
   const sums = new Map<string, { r: number; rbi: number; so: number; w: number; l: number; sv: number; team: string; level: string; date: string }>();
   for (const l of weekLines) {
     const s = sums.get(l[1]) || { r: 0, rbi: 0, so: 0, w: 0, l: 0, sv: 0, team: '', level: '', date: '' };
@@ -615,8 +617,8 @@ export function buildNewsletterPublication(input: PublicationInput) {
           home_batting: h.batting, away_batting: a.batting, home_pitching: h.pitching, away_pitching: a.pitching,
           extra_base_hits: { home: h.xbh, away: a.xbh },
           // The Gazette letter, one per school (Pete, Nov 24 2026; docs/newsletter-reference/).
-          home_story: weeklyStory(row as unknown as StoryGame, g[2], rows as unknown as StoryGame[], schoolOf, monday, sunday, addDays(sunday, 1), (pid) => sums.get(pid)?.level),
-          away_story: weeklyStory(row as unknown as StoryGame, g[3], rows as unknown as StoryGame[], schoolOf, monday, sunday, addDays(sunday, 1), (pid) => sums.get(pid)?.level),
+          home_story: {...weeklyStory(row as unknown as StoryGame, g[2], rows as unknown as StoryGame[], schoolOf, monday, sunday, addDays(sunday, 1), (pid) => sums.get(pid)?.level), tournamentEditorial: selectTournamentEditorial(tournamentEditorial!,g[2],region)},
+          away_story: {...weeklyStory(row as unknown as StoryGame, g[3], rows as unknown as StoryGame[], schoolOf, monday, sunday, addDays(sunday, 1), (pid) => sums.get(pid)?.level), tournamentEditorial: selectTournamentEditorial(tournamentEditorial!,g[3],region)},
         });
           } catch (err) {
             problems.push('Weekly box unavailable for ' + season.season_key +
@@ -771,7 +773,7 @@ function canonicalLinesSql(from: string, to: string, historical: boolean) {
     coalesce(s.opponent_name,''),
     CASE s.stat_type WHEN 'batting' THEN ARRAY[s.bat_r,s.bat_rbi,s.bat_so,s.bat_sb]
          ELSE ARRAY[s.pit_w,s.pit_l,s.pit_sv,s.pit_hld] END,
-    s.is_final) AS line
+    s.is_final, s.teamid::text) AS line
   FROM src s LEFT JOIN card c ON c.yatid=s.yatid
   ORDER BY s.yatid,s.game_date,s.source_game_id,s.stat_type`;
 }
