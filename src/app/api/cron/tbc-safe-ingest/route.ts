@@ -372,6 +372,22 @@ async function syncOneFeed(client: any, feed: Exclude<FeedKey,"players">) {
 
   // This helper handles ONLY 2026 stats. Players are captured and validated
   // separately; promoting their raw records requires a controlled release.
+  // Identity holds intentionally suppress specific source lines in the canonical
+  // BEFORE INSERT trigger. Keep every valid source line in landing; account for
+  // exactly those held keys (not an arbitrary count tolerance).
+  const { rows: counts } = await client.query(`
+    SELECT count(*)::int AS landing_rows,
+           count(*) FILTER (WHERE EXISTS (
+             SELECT 1 FROM public.tbc_stat_line_holds h
+              WHERE h.playerid=l.playerid::text AND h.year=l.year::text
+                AND h.teamid=l.teamid::text AND h.stat_type=$1
+           ))::int AS held_rows
+      FROM ${cfg.landingTable} l`, [feed]);
+  const landingRows = Number(counts[0].landing_rows);
+  const heldRows = Number(counts[0].held_rows);
+  if (landingRows !== insertedRows) {
+    throw new Error(`${feed} landing count mismatch: expected ${insertedRows}, stored ${landingRows}`);
+  }
   const targetRows = await replaceTargetFromLanding(client, cfg.landingTable, cfg.targetTable, headers);
 
   return {
@@ -379,6 +395,8 @@ async function syncOneFeed(client: any, feed: Exclude<FeedKey,"players">) {
     downloadedRows: rows.length + rejects.length,
     insertedRows,
     targetRows,
+    landingRows,
+    heldRows,
     quarantinedRows: rejects.length,
     quarantinedPlayerIds: rejects.map((r) => r.playerid),
   };
@@ -641,7 +659,7 @@ async function recordIngestFailure(client: any, error: unknown): Promise<number 
   return Number(rows[0]?.consecutive_failures || 0);
 }
 
-function validateResults(results: Array<{ feed: FeedKey; downloadedRows: number; insertedRows: number; targetRows: number }>) {
+function validateResults(results: Array<{ feed: FeedKey; downloadedRows: number; insertedRows: number; targetRows: number; heldRows?: number; quarantinedRows: number }>) {
   for (const result of results) {
     if (result.downloadedRows <= 0 || (result.feed !== "players" && result.insertedRows <= 0)) {
       throw new Error(`${result.feed} feed was empty; canonical tables were not changed`);
@@ -653,8 +671,12 @@ function validateResults(results: Array<{ feed: FeedKey; downloadedRows: number;
         " rows, expected at least 208427; import transaction rolled back");
     }
 
-    if (result.feed !== "players" && result.targetRows !== result.insertedRows) {
-      throw new Error(`${result.feed} target count did not match the downloaded feed`);
+    if (result.feed !== "players") {
+      const held = result.heldRows ?? 0;
+      const expected = result.insertedRows - held;
+      if (held < 0 || expected <= 0 || result.downloadedRows !== result.insertedRows + result.quarantinedRows || result.targetRows !== expected) {
+        throw new Error(`${result.feed} count mismatch: downloaded=${result.downloadedRows}, landing=${result.insertedRows}, quarantined=${result.quarantinedRows}, held=${held}, expected=${expected}, canonical=${result.targetRows}`);
+      }
     }
   }
 }
@@ -716,6 +738,7 @@ export async function GET(req: NextRequest) {
     const results: Array<{
       feed: FeedKey; downloadedRows: number; insertedRows: number; targetRows: number;
       quarantinedRows: number; quarantinedPlayerIds?: string[];
+      heldRows?: number; landingRows?: number;
       uniquePlayerIds?: number; promotedToRaw?: boolean; status?: string;
     }> = [
       { feed: "players" as const,
@@ -729,8 +752,8 @@ export async function GET(req: NextRequest) {
     await client.query("begin");
     results.push(await syncOneFeed(client, "batting"));
     results.push(await syncOneFeed(client, "pitching"));
-    validateResults(results);
     auditResults = results;
+    validateResults(results);
     // New Team IDs are ALWAYS retained in the raw TBC feeds. Reconcile them
     // separately; never insert fabricated PRO records into the canonical map
     // or promote incomplete teams into a flip-card current assignment.
@@ -912,6 +935,7 @@ export async function GET(req: NextRequest) {
         occurredAt: new Date().toISOString(),
         consecutiveFailures,
         error: sanitizeError(error),
+        details: { results: auditResults },
       });
     } catch (alertError) {
       console.error("[tbc-safe-ingest] failed to send alert", {
