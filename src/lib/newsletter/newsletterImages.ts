@@ -87,9 +87,11 @@ async function bracketRows(db: ImageDatabase, season: string): Promise<Row[]> {
  * then, the game on the board included once it is final. A 1-1 series reads 1-1 on
  * the Sunday it was evened, never the 1-0 it was before that game.
  */
-function seriesRecord(bracket: Row[], g: Row, hsid: number, asOf: string): string {
-  if (!g || g.stage !== 'bracket') return '';
-  const over = bracket.filter(r => r.stage === 'bracket' && r.region === g.region && r.round === g.round && r.series_no === g.series_no
+export function seriesRecord(bracket: Row[], g: Row, hsid: number, asOf: string): string {
+  // Every game is part of a best-of-3 series (Pete, Nov 29 2026): bracket and Total
+  // Runs alike. A Total Runs series doesn't advance anyone, but it is still a series.
+  if (!g) return '';
+  const over = bracket.filter(r => r.stage === g.stage && r.region === g.region && r.round === g.round && r.series_no === g.series_no
     && Number(r.week) <= Number(g.week) && r.winner_hsid != null && iso(r.game_end_date) <= asOf);
   const w = over.filter(r => Number(r.winner_hsid) === hsid).length;
   return `${w}-${over.length - w}`;
