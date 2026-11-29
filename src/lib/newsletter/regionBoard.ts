@@ -21,13 +21,17 @@ export type BoardSide = {
   runs: string | number | null;
 };
 /** framed: the fan's own school's game, between red rules (Pete, Nov 24 2026). */
-export type BoardGame = { away: BoardSide; home: BoardSide; framed?: boolean };
+/** bracket: a bracket game, marked with the bracket icon as in search (Pete, Nov 29 2026);
+ *  a Total Runs game shows its series score without it. */
+export type BoardGame = { away: BoardSide; home: BoardSide; framed?: boolean; bracket?: boolean };
 export type RegionBoardInput = {
   /** "REGION 3" */
   label: string;
   games: BoardGame[];
   /** Medallion picture (a data: URL or file URL); none leaves the ring empty. */
   medallion?: string;
+  /** The bracket icon (public/img/newsletter/bracket-icon.png, a data: URL). */
+  bracketIcon?: string;
   /** @font-face rules for Oswald (the reference's face). */
   fontCss: string;
 };
@@ -128,6 +132,12 @@ export function regionBoardHtml(input: RegionBoardInput): string {
     parts.push(text(label, { size: 32, baseline: 309, center: cellLeft(i) + CELL_W / 2 + 0.75, width: 80, color: YELLOW, weight: 600, spacing: 1.5 })));
   // Games: away on top, home below.
   input.games.forEach((game, g) => {
+    // A bracket game carries the bracket icon, beside its series score, centred on the game.
+    if (game.bracket && input.bracketIcon) {
+      const size = 44, mid = TOP + g * BLOCK + 16 + 70;
+      parts.push(`<div style="position:absolute;left:98px;top:${mid - size / 2}px;width:${size}px;height:${size}px;background:${YELLOW};`
+        + `-webkit-mask:url('${esc(input.bracketIcon)}') center/contain no-repeat;mask:url('${esc(input.bracketIcon)}') center/contain no-repeat"></div>`);
+    }
     (['away', 'home'] as const).forEach((sideKey, row) => {
       const side = game[sideKey];
       const top = TOP + g * BLOCK + 16 + row * 72;

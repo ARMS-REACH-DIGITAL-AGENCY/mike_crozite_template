@@ -250,7 +250,7 @@ function nextGame(row: Row): string | undefined {
 }
 
 /** Deterministic layout of an immutable edition. Never reads or writes data. */
-export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl?: string; simulation?: boolean; imageEnv?: Record<string,string|undefined> } = {}): RenderedEdition {
+export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl?: string; assetBaseUrl?: string; simulation?: boolean; imageEnv?: Record<string,string|undefined> } = {}): RenderedEdition {
   const facts = clone(input), { ready, recipient, rows } = facts;
   if (options.baseUrl) {
     const url = new URL(options.baseUrl);
@@ -309,8 +309,10 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
       // The live asset bucket unless the environment names another copy (newsletterImageBase).
       scoreboardImage: newsletterImageBase('board', options.imageEnv) && scores.slots.length
         ? `${newsletterImageBase('board', options.imageEnv)}/${iso(ready.period_start)}/${Number(recipient.home_hsid)}.png` : undefined,
-      // The approved masthead logo is served by the site itself (public/img/newsletter).
-      presentation: { mastheadLogo: link ? new URL('/img/newsletter/daily-digest-logo.png', link).toString() : undefined, ...presentation, links: { home: section('sec-active'), favorites: section('sec-active'),
+      // The approved masthead logo is served by the site itself (public/img/newsletter), from
+      // the school's public address. A simulation's links go to the review site, which needs a
+      // login, so its logo still comes from the school's public address (Pete, Nov 29 2026).
+      presentation: { mastheadLogo: (options.assetBaseUrl || link) ? new URL('/img/newsletter/daily-digest-logo.png', options.assetBaseUrl || link).toString() : undefined, ...presentation, links: { home: section('sec-active'), favorites: section('sec-active'),
         scoreboard: section('sec-fantasy'), ...presentation.links } },
     });
     rowKeys.daily_stat_lines = rows.daily_stat_lines.map(row => [iso(row.stats_date), row.stat_line_id]);
