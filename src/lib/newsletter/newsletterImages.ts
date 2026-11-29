@@ -44,7 +44,7 @@ export type Picture = { kind: ImageKind; file: string; html: string; selector: s
 /** Draws a page to a PNG once the page says it is ready (window.__ready). */
 export type Shooter = (picture: Picture) => Promise<Buffer>;
 /** The shared art: Oswald (the board's face), the ASB medallion and the Gazette's banner art. */
-export type Assets = { fontCss: string; medallion: string; bannerArt: string };
+export type Assets = { fontCss: string; medallion: string; bannerArt: string; bracketIcon?: string };
 
 // Bump when an existing banner needs to be regenerated rather than accepted
 // just because an object exists in S3.
@@ -53,9 +53,10 @@ export function currentGazetteBanner(metadata: Record<string, string> | undefine
   return metadata?.['gazette-render-version'] === GAZETTE_BANNER_ART_VERSION;
 }
 
-export const ASSET_PATHS = { font: 'fonts/oswald-latin.woff2', medallion: 'img/splash-sponsors/brands/asb-medallion.png', bannerArt: 'img/newsletter/gazette-banner-blank.jpg' } as const;
+export const ASSET_PATHS = { font: 'fonts/oswald-latin.woff2', medallion: 'img/splash-sponsors/brands/asb-medallion.png', bannerArt: 'img/newsletter/gazette-banner-blank.jpg',
+  bracketIcon: 'img/newsletter/bracket-icon.png' } as const;
 export async function loadAssets(read: (publicPath: string) => Promise<Buffer>): Promise<Assets> {
-  const [font, medallion, art] = await Promise.all([read(ASSET_PATHS.font), read(ASSET_PATHS.medallion), read(ASSET_PATHS.bannerArt)]);
+  const [font, medallion, art, bracketIcon] = await Promise.all([read(ASSET_PATHS.font), read(ASSET_PATHS.medallion), read(ASSET_PATHS.bannerArt), read(ASSET_PATHS.bracketIcon)]);
   // Never embed a successful HTML response (or an empty/truncated file) as JPEG.
   if (art.length < 4 || art[0] !== 0xff || art[1] !== 0xd8 || art[2] !== 0xff) {
     throw new Error('Invalid Gazette masthead JPEG: ' + ASSET_PATHS.bannerArt);
@@ -64,6 +65,7 @@ export async function loadAssets(read: (publicPath: string) => Promise<Buffer>):
     fontCss: `@font-face{font-family:Oswald;font-weight:200 700;src:url(data:font/woff2;base64,${font.toString('base64')}) format('woff2')}`,
     medallion: 'data:image/png;base64,' + medallion.toString('base64'),
     bannerArt: 'data:image/jpeg;base64,' + art.toString('base64'),
+    bracketIcon: 'data:image/png;base64,' + bracketIcon.toString('base64'),
   };
 }
 
@@ -124,8 +126,9 @@ export async function dailyBoardPictures(db: ImageDatabase, o: { date: string; s
     if (!home) { skipped.push(hsid); continue; }
     const near = nearbyOf.get(hsid) || [];
     const games: BoardGame[] = [home, ...(near.length ? nearbyGames(scores, home, near) : regionTopGames(scores, home, Number(home.region)))]
-      .map(g => ({ away: side(g, 'away'), home: side(g, 'home'), framed: g === home }));
-    pictures.push({ kind: 'board', file: `${o.date}/${hsid}.png`, html: ready(regionBoardHtml({ label: 'Region ' + home.region, games, medallion: o.assets.medallion, fontCss: o.assets.fontCss })),
+      .map(g => ({ away: side(g, 'away'), home: side(g, 'home'), framed: g === home,
+        bracket: byGame.get([g.week, g.region, g.game_id].join('/'))?.stage === 'bracket' }));
+    pictures.push({ kind: 'board', file: `${o.date}/${hsid}.png`, html: ready(regionBoardHtml({ label: 'Region ' + home.region, games, medallion: o.assets.medallion, bracketIcon: o.assets.bracketIcon, fontCss: o.assets.fontCss })),
       selector: '#board', width: 1200, height: 2000, transparent: true });
   }
   return { pictures, skipped };

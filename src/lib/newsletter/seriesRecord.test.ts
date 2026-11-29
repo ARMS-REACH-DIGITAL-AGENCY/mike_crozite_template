@@ -18,3 +18,13 @@ test('a bracket series never counts a Total Runs game with the same numbers', ()
   const bracketGame = { ...series[1], stage: 'bracket' };
   assert.equal(seriesRecord([...series, bracketGame], bracketGame, 5004, '2026-05-15'), '0-0');
 });
+
+test('the board marks bracket games with the bracket icon, Total Runs games without it (Pete, Nov 29 2026)', async () => {
+  const { regionBoardHtml } = await import('./regionBoard');
+  const side = (name: string, series: string) => ({ seed: 1, name, series, innings: [0], runs: 0 });
+  const html = (bracket: boolean) => regionBoardHtml({ label: 'Region 0', fontCss: '', bracketIcon: 'data:image/png;base64,AAAA',
+    games: [{ away: side('Campo Verde', '0-1'), home: side('Hamilton', '1-0'), bracket }] });
+  assert.match(html(true), /mask:url\('data:image\/png;base64,AAAA'\)/);
+  assert.doesNotMatch(html(false), /data:image\/png;base64,AAAA/);
+  assert.match(html(false), /\(1-0\)/);
+});
