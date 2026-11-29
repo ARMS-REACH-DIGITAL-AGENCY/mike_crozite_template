@@ -74,19 +74,21 @@ export async function readNewsletterReview(pool: Pool, request: {
   try {
     await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
     const facts = await readFinishedEdition(db, request, loadPreferences);
-    let baseUrl = request.baseUrl;
-    if (!baseUrl && request.reviewBaseUrl) {
-      const url = new URL('/' + facts.recipient.home_hsid, request.reviewBaseUrl);
-      url.hash = 'sec-fantasy';
-      baseUrl = url.toString();
-    }
+    let baseUrl = request.baseUrl, assetBaseUrl: string | undefined;
     if (!baseUrl) {
       const { rows: [school] } = await db.query<{ microsite_url: string | null }>(
         'SELECT microsite_url FROM public.school_success WHERE hsid::text=$1', [String(facts.recipient.home_hsid)],
       );
-      baseUrl = school?.microsite_url || undefined;
+      // The school's public address: its links in production, and in a simulation the
+      // address the masthead logo loads from (the review site needs a login).
+      assetBaseUrl = school?.microsite_url || undefined;
+      if (request.reviewBaseUrl) {
+        const url = new URL('/' + facts.recipient.home_hsid, request.reviewBaseUrl);
+        url.hash = 'sec-fantasy';
+        baseUrl = url.toString();
+      } else baseUrl = assetBaseUrl;
     }
-    const rendered = renderFinishedEdition(facts, { baseUrl, simulation: request.simulation, imageEnv: request.imageEnv });
+    const rendered = renderFinishedEdition(facts, { baseUrl, assetBaseUrl, simulation: request.simulation, imageEnv: request.imageEnv });
     await db.query('COMMIT');
     return rendered;
   } catch (error) {
