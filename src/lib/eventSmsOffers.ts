@@ -51,6 +51,20 @@ export const EVENT_SIGNUP_OFFERS: Record<string, EventSignupOffer> = {
       '', // SMS_DISCLOSURE is appended below
     ].join('\n'),
   },
+  hamilton_alumni_2026: {
+    hsid: '5004',
+    promoCode: 'WOODSFIELD26',
+    formNote: [
+      'COME HOME TO HAMILTON BASEBALL!',
+      'Saturday, December 12: Coach Mike Woods Field dedication begins at 1:00 PM. The Alumni Game follows.',
+      'Reconnect with your teammates and unlock 3 FREE months of Super Fan access. Your code is already applied below.',
+      'Text updates are optional, and registration does not require SMS consent.',
+    ].join('\n'),
+    thankYouText:
+      'YAT?STATS: Welcome, Huskies! Your free 3-month Super Fan code is WOODSFIELD26. ' +
+      'Coach Woods Field dedication: Dec 12, 1 PM. Alumni Game follows. ' +
+      'hamilton.az.yatstats.com\n',
+  },
 };
 
 /** The event link's campaign name (utm_campaign), lower case, or ''. */
