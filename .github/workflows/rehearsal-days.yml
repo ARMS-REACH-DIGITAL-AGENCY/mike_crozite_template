@@ -4,7 +4,7 @@
 # test/2026-production-parity-20261121 in GitHub's website, put the last day to
 # run (e.g. 2026-04-12), click "Commit changes". This workflow then runs every day
 # from the saved checkpoint through that date, one day at a time, and stops at the
-# first failure. Results go to the QA database, pictures to branch
+# first scoring/audit failure; proof/delivery failures are recorded separately. Results go to the QA database, pictures to branch
 # ccr-0ad18095-umgndf (nl/), and each day's Digest/Gazette + audit to the run's
 # "Artifacts" (Actions tab -> the run -> Artifacts).
 #
@@ -19,7 +19,7 @@ name: Run rehearsal days
 on:
   push:
     branches: [test/2026-production-parity-20261121]
-    paths: [rehearsal/RUN_THROUGH]
+    paths: [rehearsal/RUN_THROUGH, .github/workflows/rehearsal-days.yml]
 
 concurrency:
   group: rehearsal-days
@@ -106,7 +106,15 @@ jobs:
           git config user.email "rehearsal-bot@users.noreply.github.com"
           git worktree add pics-wt "origin/$PICTURE_BRANCH"
           mkdir -p out reports
-          node scripts/rehearsal-email-delivery.cjs activate
+          # Delivery fails closed, independently of the scoring checkpoint.
+          MAIL_READY=0
+          if node scripts/rehearsal-email-delivery.cjs activate; then
+            MAIL_READY=1
+            printf '%s\n' '{"status":"ready"}' > reports/email-preflight.json
+          else
+            printf '%s\n' '{"status":"blocked","emailsSent":0}' > reports/email-preflight.json
+            echo '::warning::Newsletter delivery preflight failed; scoring and proof generation will continue, with no unauthorized sends or backfill'
+          fi
           checkpoint() {
             node -e '
               const { Pool } = require("pg");
@@ -154,10 +162,25 @@ jobs:
             WEEKS=$(( ( $(date -u -d "$DAY + 1 day" +%s) - $(date -u -d "$OPENING" +%s) ) / 604800 ))
             npx tsx scripts/audit-production-rehearsal.ts --expected-branch "$REHEARSAL_NEON_BRANCH" --season "$SEASON" \
               --through-week "$WEEKS" --now "$(date -u -d "$DAY + 1 day" +%F)T11:00:00Z" --report "reports/audit-$DAY.json"
-            if ! build_proofs "$DAY"; then echo '::error::Newsletter proofs failed after scoring; completed scores preserved'; exit 1; fi
-            node scripts/rehearsal-email-delivery.cjs send "$DAY"
+            if build_proofs "$DAY"; then
+              printf '{"day":"%s","status":"generated_check_counts"}\n' "$DAY" > "reports/proof-stage-$DAY.json"
+              if [ "$MAIL_READY" = 1 ]; then
+                if ! node scripts/rehearsal-email-delivery.cjs send "$DAY"; then
+                  printf '{"day":"%s","status":"failed_or_partial"}\n' "$DAY" > "reports/delivery-stage-$DAY.json"
+                  echo "::warning::Delivery incomplete for $DAY; existing claims retained, no backfill"
+                else
+                  printf '{"day":"%s","status":"attempts_resolved_check_counts"}\n' "$DAY" > "reports/delivery-stage-$DAY.json"
+                fi
+              else
+                printf '{"day":"%s","status":"blocked_preflight","emailsSent":0}\n' "$DAY" > "reports/delivery-stage-$DAY.json"
+              fi
+            else
+              printf '{"day":"%s","status":"failed"}\n' "$DAY" > "reports/proof-stage-$DAY.json"
+              printf '{"day":"%s","status":"blocked_proofs","emailsSent":0}\n' "$DAY" > "reports/delivery-stage-$DAY.json"
+              echo "::warning::Newsletter proofs unavailable for $DAY; audited scoring preserved"
+            fi
             echo "::endgroup::"
-            echo "Day $DAY scoring audit passed; authorized newsletter delivery attempts recorded"
+            echo "Day $DAY scoring audit passed; see separate proof and delivery reports"
           done
 
       - name: Keep scoring audits and aggregate proof counts
