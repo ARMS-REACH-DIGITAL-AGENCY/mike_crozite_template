@@ -9,7 +9,7 @@ type Team={id:number;seed:number;name:string};
 type Series={region:number;round:number;home:Team;away:Team;hw:number;aw:number;scores:string[];winner?:Team;loser?:Team};
 type Pairing={region:number;round:number;home:Team;away:Team};
 type Spotlight={home:Team;away:Team;item:EditorialItem};
-const team=(g:Game,s:'home'|'away'):Team=>({id:Number(g[s+'_hsid']),seed:Number(g[s+'_seed']),name:String(g[s+'_school_name']||'').replace(/\s*\([^)]*\)\s*$/,'')});
+const team=(g:Game,s:'home'|'away'):Team=>({id:Number(g[`${s}_hsid`]),seed:Number(g[`${s}_seed`]),name:String(g[`${s}_school_name`]||'').replace(/\s*\([^)]*\)\s*$/,'')});
 const valid=(t:Team)=>Number.isInteger(t.id)&&t.id>0&&!!t.name;
 const label=(t:Team)=>t.seed>0?'No. '+t.seed+' '+t.name:t.name;
 const key=(g:Game)=>[g.region,g.round,g.series_no].join('/');

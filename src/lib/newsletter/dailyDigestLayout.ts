@@ -194,7 +194,7 @@ export function renderDailyDigestLayout(input: DailyDigestLayoutInput): { html: 
     const level = row.level ? `(${row.level})` : '';
     const rule = i ? 'border-top:1px solid #d7dacd;' : '';
     const size = (value:string,side:'left'|'right',bold=false) => `font-size:${fitEmailText(bold?value.toUpperCase():value,side==='left'?148:136,13,bold)}px;`;
-    return `<tr>${favCell('left', `${rule}padding:7px 4px 0 7px;font-weight:bold;text-transform:uppercase;${size(row.player_name,'left',true)}`, escapeHtml(row.player_name), 'fav-name')}`
+    return `<tr>${favCell('left', `${rule}padding:7px 4px 0 7px;font-weight:bold;text-transform:uppercase;${size(row.player_name ?? '','left',true)}`, escapeHtml(row.player_name), 'fav-name')}`
       + `${favCell('right', `${rule}padding:7px 7px 0 4px;white-space:nowrap;${size(stat,'right')}`, escapeHtml(stat), 'fav-stat')}</tr>`
       + `<tr>${favCell('left', `padding:1px 4px ${level ? 0 : 7}px 7px;${size(team,'left')}`, escapeHtml(team), 'fav-team')}`
       + `${favCell('right', `padding:1px 7px ${level ? 0 : 7}px 4px;white-space:nowrap;${size(season,'right')}`, escapeHtml(season), 'fav-slash')}</tr>`
