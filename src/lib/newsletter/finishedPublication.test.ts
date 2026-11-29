@@ -144,6 +144,10 @@ test('the supplied Daily Digest newspaper template retains its sections and chan
   assert.doesNotMatch(result.html, /FAN FAVORITES|WHERE THEY YAT/);
   const withSite = renderFinishedEdition(facts, { baseUrl: 'https://hamilton.az.yatstats.com/' });
   assert.match(withSite.html, /<img src="https:\/\/hamilton\.az\.yatstats\.com\/img\/newsletter\/daily-digest-logo\.png" alt="The Daily Digest, powered by YAT\?STATS"[^>]*>/);
+  // A simulation links to the review site (login required), but its logo loads from the school's public address.
+  const simulated = renderFinishedEdition(facts, { baseUrl: 'https://review.example.invalid/5004#sec-fantasy', assetBaseUrl: 'https://hamilton.az.yatstats.com/', simulation: true });
+  assert.match(simulated.html, /<img src="https:\/\/hamilton\.az\.yatstats\.com\/img\/newsletter\/daily-digest-logo\.png"/);
+  assert.doesNotMatch(simulated.html, /review\.example\.invalid\/img\/newsletter/);
   assert.match(result.html, /board-crown/);
   assert.doesNotMatch(result.html, /TEST REPLAY|DESIGN PROOF|Commissioner|needs_decision/);
 });
