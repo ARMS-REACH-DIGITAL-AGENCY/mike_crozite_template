@@ -249,7 +249,11 @@ async function main() {
     if (publication.scoring) passes.push(publication.scoring);
     const { rows: stored } = await pool.query(`SELECT stage,region,round,series_no,game_no,game_id,week,home_hsid,away_hsid,
       status,innings,home_runs,away_runs,winner_hsid,decided_by,computed_at::text,locked_at::text,box
-      FROM master_bracket WHERE season_key=$1 AND computed_at IS NOT NULL ORDER BY stage,region,round,series_no,game_no`, [seasonKey]);
+      FROM master_bracket WHERE season_key=$1 AND computed_at IS NOT NULL AND locked_at IS NULL ORDER BY stage,region,round,series_no,game_no`, [seasonKey]);
+    // Only the games still in progress (Pete, Nov 29 2026). A locked game never changes
+    // again, and both readers of this copy (the legacy club-identity fallback and the
+    // redo tool) only use in-progress games. The whole-season copy, box scores and all,
+    // reached ~102 MB by May 16 and broke Postgres's 256 MB jsonb limit on May 17.
     if (resume === 'published' && previous?.stored_results && digest(stored) !== previous.evidence.storedHash) {
       throw new Error('Published bracket results differ from the immutable result checkpoint');
     }
