@@ -25,3 +25,17 @@ test('teammates need distinct YAT IDs, same dated source game and canonical club
 });
 test('series clinch marker never marks a single game winner or a tied series',()=>{for(const r of ['2-0','2-1','3-0'])assert.equal(seriesClinched(r),true);for(const r of ['1-0','1-1','0-2',''])assert.equal(seriesClinched(r),false);});
 test('fit calculation reduces unusually long values rather than clipping or truncating',()=>{assert.equal(fitEmailText('Ball',56,10),10);assert.ok(fitEmailText('Crow-Armstrong',56,10,true)<10);});
+test('region write-ups by week of the round: upsets, sweeps, next round (Pete, Nov 29 2026)',()=>{
+ // Game 1 week: No. 65 beats No. 64 (an upset), No. 1 beats No. 128 (not one).
+ const week1=[game(1,1,1,2,1,128,1),game(1,2,3,4,64,65,4)];
+ const up=selectTournamentEditorial(buildTournamentEditorial(week1,[],1,'2026-04-06T11:00:00Z'),1,3).regions!.find(r=>r.region===3)!;
+ assert.equal(up.kind,'upsets');assert.equal(up.items.length,1);assert.match(up.items[0].title,/No. 65 School 4 upsets No. 64 School 3/);assert.match(up.items[0].text,/leads the best-of-three series 1–0/);
+ // Game 2 week: series 1 swept 2-0; series 2 tied 1-1 (no sweep).
+ const week2=[...week1,game(2,1,1,2,1,128,1),game(2,2,3,4,64,65,3)];
+ const sw=selectTournamentEditorial(buildTournamentEditorial(week2,[],2,'2026-04-06T11:00:00Z'),1,3).regions!.find(r=>r.region===3)!;
+ assert.equal(sw.kind,'sweeps');assert.match(sw.items[0].title,/1 sweep in Region 3/);assert.match(sw.items[1].title,/No. 1 School 1 sweeps No. 128 School 2/);assert.equal(sw.items.length,2);
+ // Game 3 week: next round's confirmed bracket matchup in the region.
+ const week3=[...week2,game(3,1,1,2,1,128,2),game(3,2,3,4,64,65,3),game(4,1,1,3,1,64,null,{round:2,game_no:1})];
+ const nx=selectTournamentEditorial(buildTournamentEditorial(week3,[],3,'2026-04-13T11:00:00Z'),1,3).regions!.find(r=>r.region===3)!;
+ assert.equal(nx.kind,'next');assert.match(nx.items[0].title,/No. 1 School 1 vs. No. 64 School 3/);assert.match(nx.items[0].text,/Round 2 · Game 1 begins this week/);
+});

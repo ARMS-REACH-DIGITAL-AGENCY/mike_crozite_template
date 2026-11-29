@@ -183,15 +183,26 @@ export function weeklyStory(game: StoryGame, hsid: number, games: StoryGame[], i
     const ni = info(n);
     return g.stage === 'bracket'
       ? ` Next up: ${named(seedOf(g, n), ni.name)}${ni.city ? ` (${ni.city})` : ''} in ${g.round_name || `Round ${g.round}`}, starting today, ${MONTH(nextMonday)}.`
-      : ` Next up: ${ni.name}${ni.city ? ` (${ni.city})` : ''}, starting today, ${MONTH(nextMonday)}. Every run counts toward the Total Runs race.`;
+      : ` Next up: ${ni.name}${ni.city ? ` (${ni.city})` : ''}, starting today, ${MONTH(nextMonday)}.`;
   };
   if (game.stage !== 'bracket') {
-    if (opening.length) return { title, paragraphs: [...opening,
-      `Every run counts toward the season-long Most Runs Tournament.${nextOf(games.find((g) => g.week === game.week + 1 && (g.home_hsid === hsid || g.away_hsid === hsid)))} Be sure to check out the regional leaderboards below.`] };
+    // A Total Runs game is a best-of-3 series too (Pete, Nov 29 2026): give the series score,
+    // then what's next, once. It doesn't advance anyone; every run counts toward season runs.
+    const tr = games.filter((g) => g.stage === game.stage && g.round === game.round && g.region === game.region && g.series_no === game.series_no && g.week <= game.week);
+    const w = tr.filter((g) => g.winner_hsid === hsid).length, l = tr.filter((g) => g.winner_hsid === opp).length;
+    const lead = w === l ? `The series is tied ${w}-${l}.` : `${w > l ? me.name : them.name} leads the series ${Math.max(w, l)}-${Math.min(w, l)}.`;
+    const nextWeek = games.find((g) => g.week === game.week + 1 && (g.home_hsid === hsid || g.away_hsid === hsid));
+    const n = nextWeek ? (nextWeek.home_hsid === hsid ? Number(nextWeek.away_hsid) : Number(nextWeek.home_hsid)) : null;
+    const status = game.game_no >= 3
+      ? `${w > l ? me.name : them.name} took the series ${Math.max(w, l)}-${Math.min(w, l)}.`
+        + (n != null ? ` Next up: ${info(n).name}${info(n).city ? ` (${info(n).city})` : ''}, starting today, ${MONTH(nextMonday)}.` : '')
+      : `${lead} Game ${game.game_no + 1} starts today and ends on Sunday.`;
+    const close = `${status} Every run counts toward the season-long Most Runs Tournament. Be sure to check out the regional leaderboards below.`;
+    if (opening.length) return { title, paragraphs: [...opening, close] };
     const who = carried(weekPlayers, levelOf);
     return { title,
-      paragraphs: [`${result} in Week ${game.week} ${dates}. Every run counts toward the Total Runs race.`,
-        who.length ? `The alumni who carried the week: ${who.join('; ')}.` : `No ${me.name} alumni played this week.`] };
+      paragraphs: [`${result} in Week ${game.week} ${dates}.`,
+        who.length ? `The alumni who carried the week: ${who.join('; ')}.` : `No ${me.name} alumni played this week.`, close] };
   }
   const series = games.filter((g) => g.stage === game.stage && g.round === game.round && g.region === game.region && g.series_no === game.series_no && g.week <= game.week)
     .sort((a, b) => a.game_no - b.game_no);
@@ -199,12 +210,6 @@ export function weeklyStory(game: StoryGame, hsid: number, games: StoryGame[], i
   const over = series.length === 3 && game.game_no === 3;
   if (!over) {
     const status = wins === losses ? `The series is tied ${wins}-${losses}.` : `${wins > losses ? me.name : them.name} leads the series ${Math.max(wins, losses)}-${Math.min(wins, losses)}.`;
-    if (!story.length) {
-      const who = carried(weekPlayers, levelOf);
-      return { title: won ? `${me.name} beats ${them.name}, ${mine}-${theirs}.` : `${me.name} falls to ${them.name}, ${theirs}-${mine}.`,
-        paragraphs: [`${result} in Week ${game.week} of ${round} ${dates}. ${status}`,
-          who.length ? `Leading the way for the ${me.nickname || me.name}: ${who.join('; ')}.` : `No ${me.name} alumni played this week.`] };
-    }
     const nextGame = game.game_no + 1;
     // What's next (Pete, Nov 25 2026).
     const whatsNext = wins === 2
@@ -214,6 +219,16 @@ export function weeklyStory(game: StoryGame, hsid: number, games: StoryGame[], i
         : wins === 1 && losses === 1
           ? `That evens up this Fantasy Series with ${them.name} at a game apiece. Week ${game.week + 1} should be fun. As always, the rubber game starts today and ends on Sunday, with the winner advancing in the bracket tournament, while the loser still has a chance to be there at the end as they now compete in the season-long Most Runs Tournament. Be sure to check out the regional leaderboards below.`
           : `${status} Game ${nextGame} starts today and ends on Sunday. Be sure to check out the regional leaderboards below.`;
+    if (!story.length) {
+      // No play-by-play this week: the result, who led the way, then what's next
+      // (Pete, Nov 29 2026: the closing paragraph was missing here). The status is
+      // already in the first paragraph, so the close doesn't repeat it.
+      const who = carried(weekPlayers, levelOf);
+      const close = whatsNext.startsWith(status + ' ') ? whatsNext.slice(status.length + 1) : whatsNext;
+      return { title: won ? `${me.name} beats ${them.name}, ${mine}-${theirs}.` : `${me.name} falls to ${them.name}, ${theirs}-${mine}.`,
+        paragraphs: [`${result} in Week ${game.week} of ${round} ${dates}. ${status}`,
+          who.length ? `Leading the way for the ${me.nickname || me.name}: ${who.join('; ')}.` : `No ${me.name} alumni played this week.`, close] };
+    }
     return { title, paragraphs: [...opening, whatsNext] };
   }
   const scores = series.map((g) => `${runsOf(g, hsid)}-${runsOf(g, opp)}`).join(', ');

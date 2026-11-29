@@ -12,7 +12,7 @@
  */
 import { normalizeTeamLogoId, teamLogoAssetUrls, TEAM_LOGO_S3_BASE } from '../teamLogo';
 import {
-  bracketMadnessGames, doubleRegionBoardHtml, nearbyGames, regionBoardHtml, regionLeaders, regionTopGames, runsLeaderboardHtml,
+  bracketMadnessGames, doubleRegionBoardHtml, nearbyGames, regionBoardHeight, regionBoardHtml, regionLeaders, regionTopGames, runsLeaderboardHtml,
   type BoardGame, type BoardSide, type RunStand,
 } from './regionBoard';
 
@@ -71,12 +71,16 @@ export async function loadAssets(read: (publicPath: string) => Promise<Buffer>):
 
 // Every page says when it is ready: fonts and images loaded, long school names
 // shrunk to fit their space (class "nm" with a max-width).
-const READY = `<script>const failedRequiredArt=[];Promise.all([document.fonts.ready,...Array.from(document.images).map(async i=>{try{await i.decode();if(!i.naturalWidth||!i.naturalHeight)throw new Error('empty image');}catch{if(i.hasAttribute('data-required-art'))failedRequiredArt.push(i.getAttribute('data-required-art'));}})]).then(()=>{`
+// The board's face is loaded explicitly first: fonts.ready alone can resolve before Oswald is
+// requested, and names would then be fitted in the fallback font (Nov 29 2026). The script runs
+// in its own scope: the drawing page is reused, and a second top-level const would stop it.
+const READY = `<script>(()=>{const failedRequiredArt=[];return Promise.all([(document.fonts.load?document.fonts.load('500 20px Oswald').catch(()=>{}):Promise.resolve()).then(()=>document.fonts.ready),...Array.from(document.images).map(async i=>{try{await i.decode();if(!i.naturalWidth||!i.naturalHeight)throw new Error('empty image');}catch{if(i.hasAttribute('data-required-art'))failedRequiredArt.push(i.getAttribute('data-required-art'));}})]).then(()=>{`
   + `for(const e of document.querySelectorAll('.nm')){const m=parseFloat(e.style.maxWidth);let s=parseFloat(getComputedStyle(e).fontSize);while(m&&e.scrollWidth>m&&s>13){s-=1;e.style.fontSize=s+'px';}}`
-  + `window.__newsletterImageError=failedRequiredArt.join(', ');window.__ready=true;});</script>`;
+  + `window.__newsletterImageError=failedRequiredArt.join(', ');window.__ready=true;});})()</script>`;
 const ready = (html: string) => html.replace('</body>', READY + '</body>');
 
 const PAIRS = [[1, 2], [3, 4], [5, 6], [7, 8]] as const;
+const REGIONS = [1, 2, 3, 4, 5, 6, 7, 8] as const;
 const pairOf = (region: number) => PAIRS.find(p => (p as readonly number[]).includes(region))!;
 const iso = (v: unknown) => (v instanceof Date ? v.toISOString() : String(v)).slice(0, 10);
 
@@ -97,6 +101,24 @@ export function seriesRecord(bracket: Row[], g: Row, hsid: number, asOf: string)
     && Number(r.week) <= Number(g.week) && r.winner_hsid != null && iso(r.game_end_date) <= asOf);
   const w = over.filter(r => Number(r.winner_hsid) === hsid).length;
   return `${w}-${over.length - w}`;
+}
+
+/**
+ * The series in words for a whole game (Pete, Nov 29 2026): "SERIES TIED 1-1", "HAMILTON
+ * LEADS 2-0", "HAMILTON WINS 2-1", as it stands on the board's day. A best-of-3 is decided
+ * at 2 wins: a Game 3 played after a sweep counts for runs, not the series.
+ */
+export function seriesStatus(bracket: Row[], g: Row, asOf: string, homeName: string, awayName: string): { lines: [string, string]; final?: boolean } | undefined {
+  if (!g) return undefined;
+  const over = bracket.filter(r => r.stage === g.stage && r.region === g.region && r.round === g.round && r.series_no === g.series_no
+    && Number(r.week) <= Number(g.week) && r.winner_hsid != null && iso(r.game_end_date) <= asOf).sort((a, b) => Number(a.game_no) - Number(b.game_no));
+  const home = Number(g.home_hsid);
+  let h = 0, a = 0;
+  for (const r of over) { if (h >= 2 || a >= 2) break; if (Number(r.winner_hsid) === home) h++; else a++; }
+  if (!h && !a) return { lines: ['GAME ' + Math.max(1, Number(g.game_no) || 1), 'OF 3'] };
+  if (h === a) return { lines: ['SERIES', `TIED ${h}-${a}`] };
+  const lead = h > a ? homeName : awayName, final = Math.max(h, a) >= 2;
+  return { lines: [lead, `${final ? 'WINS' : 'LEADS'} ${Math.max(h, a)}-${Math.min(h, a)}`], final };
 }
 
 /** The Digest's board for each school (Pete, Nov 24-25 2026): its game, then the 7 closest schools' games. */
@@ -126,8 +148,9 @@ export async function dailyBoardPictures(db: ImageDatabase, o: { date: string; s
     if (!home) { skipped.push(hsid); continue; }
     const near = nearbyOf.get(hsid) || [];
     const games: BoardGame[] = [home, ...(near.length ? nearbyGames(scores, home, near) : regionTopGames(scores, home, Number(home.region)))]
-      .map(g => ({ away: side(g, 'away'), home: side(g, 'home'), framed: g === home,
-        bracket: byGame.get([g.week, g.region, g.game_id].join('/'))?.stage === 'bracket' }));
+      .map(g => { const b = byGame.get([g.week, g.region, g.game_id].join('/'));
+        return { away: side(g, 'away'), home: side(g, 'home'), framed: g === home, bracket: b?.stage === 'bracket',
+          status: seriesStatus(bracket, b!, o.date, String(g.home_label ?? ''), String(g.away_label ?? '')) }; });
     pictures.push({ kind: 'board', file: `${o.date}/${hsid}.png`, html: ready(regionBoardHtml({ label: 'Region ' + home.region, games, medallion: o.assets.medallion, bracketIcon: o.assets.bracketIcon, fontCss: o.assets.fontCss })),
       selector: '#board', width: 1200, height: 2000, transparent: true });
   }
@@ -161,8 +184,11 @@ export async function gazetteTeamIds(db: ImageDatabase, o: { periodStart: string
 }
 
 /**
- * Bracket Madness for the week ending `date` (Pete, Nov 25 2026): four two-region
- * boards (shared), and each school's own pair with its game first between the red rules.
+ * Bracket Madness for the week ending `date` (Pete, Nov 29 2026): one board per region,
+ * 8 in all, in the Digest board's design (series scores, bracket icons), so the scores
+ * read full width on a phone; each region's write-ups follow its board. Upsets first,
+ * then the top seeds (bracketMadnessGames). The fan's own region is drawn per school,
+ * its game first between the red rules.
  */
 export async function bracketMadnessPictures(db: ImageDatabase, o: { date: string; season: string; hsids: number[]; assets: Assets }): Promise<Picture[]> {
   const bracket = await bracketRows(db, o.season);
@@ -175,17 +201,22 @@ export async function bracketMadnessPictures(db: ImageDatabase, o: { date: strin
     return { seed: g[which + '_seed'] ?? null, name: String(s[which + '_label'] ?? ''), series: seriesRecord(bracket, g, Number(g[which + '_hsid']), o.date),
       innings: (s[which + '_innings'] || []).map(String), runs: s[which + '_runs'] ?? '' };
   };
-  const region = (n: number, home: number | null) => ({ label: 'Region ' + n,
-    games: bracketMadnessGames(games.filter(r => Number(r.region) === n), home).map((g): BoardGame => ({ away: side(g, 'away'), home: side(g, 'home'),
-      framed: home != null && (Number(g.home_hsid) === home || Number(g.away_hsid) === home) })) });
-  const picture = (file: string, pair: readonly [number, number], home: number | null): Picture => ({ kind: 'bracket', file, selector: '#board', width: 1200, height: 1400, transparent: true,
-    html: ready(doubleRegionBoardHtml({ left: region(pair[0], home), right: region(pair[1], home), medallion: o.assets.medallion, fontCss: o.assets.fontCss })) });
-  const out = PAIRS.map(p => picture(`${o.date}/pair-${p[0]}-${p[1]}.png`, p, null));
+  const picture = (file: string, n: number, home: number | null): Picture | null => {
+    const list = bracketMadnessGames(games.filter(r => Number(r.region) === n), home).map((g): BoardGame => ({ away: side(g, 'away'), home: side(g, 'home'),
+      framed: home != null && (Number(g.home_hsid) === home || Number(g.away_hsid) === home), bracket: true,
+      status: seriesStatus(bracket, g, o.date, String(scores.get(`${g.region}/${g.game_id}`)!.home_label ?? ''), String(scores.get(`${g.region}/${g.game_id}`)!.away_label ?? '')) }));
+    if (!list.length) return null;
+    return { kind: 'bracket', file, selector: '#board', width: 1200, height: regionBoardHeight(list.length) + 20, transparent: true,
+      html: ready(regionBoardHtml({ label: 'Region ' + n, games: list, medallion: o.assets.medallion, bracketIcon: o.assets.bracketIcon, fontCss: o.assets.fontCss })) };
+  };
+  const out = REGIONS.map(n => picture(`${o.date}/region-${n}.png`, n, null));
   for (const hsid of o.hsids) {
-    const own = bracket.find(r => Number(r.home_hsid) === hsid || Number(r.away_hsid) === hsid);
-    if (own) out.push(picture(`${o.date}/${hsid}.png`, pairOf(Number(own.region)), hsid));
+    // A school knocked out of the bracket still gets its region's board (nothing framed).
+    const own = week.find(r => Number(r.home_hsid) === hsid || Number(r.away_hsid) === hsid)
+      || bracket.find(r => r.stage === 'bracket' && (Number(r.home_hsid) === hsid || Number(r.away_hsid) === hsid));
+    if (own) out.push(picture(`${o.date}/${hsid}.png`, Number(own.region), hsid));
   }
-  return out;
+  return out.filter((x): x is Picture => !!x);
 }
 
 // The proof's note (Pete, Nov 2026).

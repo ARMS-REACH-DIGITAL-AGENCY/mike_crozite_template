@@ -51,7 +51,7 @@ export type RenderedEdition = {
   hashes: { facts: string; subject: string; html: string; text: string; content: string };
 };
 export const FINISHED_LAYOUT_VERSION = 'daily-digest-phone9-v1';
-export const WEEKLY_LAYOUT_VERSION = 'gazette-drawer-v2';
+export const WEEKLY_LAYOUT_VERSION = 'gazette-drawer-v3';
 const STATE_NAMES: Record<string, string> = { AL:'Alabama',AK:'Alaska',AZ:'Arizona',AR:'Arkansas',CA:'California',CO:'Colorado',CT:'Connecticut',DE:'Delaware',DC:'District of Columbia',FL:'Florida',GA:'Georgia',HI:'Hawaii',ID:'Idaho',IL:'Illinois',IN:'Indiana',IA:'Iowa',KS:'Kansas',KY:'Kentucky',LA:'Louisiana',ME:'Maine',MD:'Maryland',MA:'Massachusetts',MI:'Michigan',MN:'Minnesota',MS:'Mississippi',MO:'Missouri',MT:'Montana',NE:'Nebraska',NV:'Nevada',NH:'New Hampshire',NJ:'New Jersey',NM:'New Mexico',NY:'New York',NC:'North Carolina',ND:'North Dakota',OH:'Ohio',OK:'Oklahoma',OR:'Oregon',PA:'Pennsylvania',RI:'Rhode Island',SC:'South Carolina',SD:'South Dakota',TN:'Tennessee',TX:'Texas',UT:'Utah',VT:'Vermont',VA:'Virginia',WA:'Washington',WV:'West Virginia',WI:'Wisconsin',WY:'Wyoming' };
 const iso = (value: unknown) => value instanceof Date ? value.toISOString().slice(0, 10) : String(value).slice(0, 10);
 const dayAfter = (date: string, offset = 1) => new Date(Date.parse(date + 'T00:00:00Z') + offset * 86400000).toISOString().slice(0, 10);
@@ -401,29 +401,34 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
       // SuperFans only (Pete, Nov 25 2026): their favorites from outside the home school.
       favorites: recipient.is_superfan && favRows.length ? { count: favRows.length, tables: { batters: fBat, pitchers: fPit, teamOpsPlus: null, teamFipMinus: null, totalWl: [0, 0] } } : undefined,
       links: { statDrawer: drawer },
-      // Bracket Madness: four two-region boards drawn once a week by
-      // src/lib/newsletter/newsletterImages.ts; the fan's own pair is drawn per
-      // school (its game first, between the red rules) and comes first.
+      // Bracket Madness (Pete, Nov 29 2026): one board per region, the fan's own region
+      // first (drawn for the school, its game between the red rules), then the other 7;
+      // under each board, that region's write-ups for the week (upsets, sweeps or next
+      // round's matchups), frozen with the edition.
       bracketMadness: madnessBase ? (() => {
-        const pairs = [[1, 2], [3, 4], [5, 6], [7, 8]];
-        const mine = pairs.find(p => p.includes(Number(game.region)));
+        // The school's bracket region, even after it is knocked out (its Total Runs games are in region 0).
+        const own = Number(story.tournamentEditorial?.homeRegion ?? game.region);
         const dir = `${madnessBase}/${iso(ready.period_end)}`;
-        const boards = [...(mine ? [{ url: `${dir}/${homeHsid}.png`, pair: mine }] : []),
-          ...pairs.filter(p => p !== mine).map(p => ({ url: `${dir}/pair-${p[0]}-${p[1]}.png`, pair: p }))];
+        const regions = [...(own >= 1 && own <= 8 ? [own] : []), ...[1, 2, 3, 4, 5, 6, 7, 8].filter(r => r !== own)];
+        const writeUps = (r: number) => (story.tournamentEditorial?.regions || []).find((x: { region: number }) => x.region === r)?.items
+          .map((m: { title: unknown; text: unknown }) => ({ title: publicText(m.title, 'write-up title'), text: publicText(m.text, 'write-up') })) || [];
         return { subtitle: `Week ${Number(ready.week)} finals: upsets first, then the top seeds, up to eight series in every region. Each series is best of three.`,
-          boards: boards.map(b => ({ url: b.url, alt: `Bracket Madness: Region ${b.pair[0]} and Region ${b.pair[1]} final scores` })) };
+          boards: regions.map(r => ({ url: r === own ? `${dir}/${homeHsid}.png` : `${dir}/region-${r}.png`, alt: `Bracket Madness: Region ${r} final scores`, writeUps: writeUps(r) })) };
       })() : undefined,
       // The Total Runs Leaderboards, drawn once a week by src/lib/newsletter/newsletterImages.ts
       // (the fan's own pair once per school, its row between the red rules), the fan's pair first.
       // Runs-only (knocked-out) games start in Week 4 (master_bracket stage 'total_runs').
       runsLeaders: leadersBase ? (() => {
         const pairs = [[1, 2], [3, 4], [5, 6], [7, 8]];
-        const mine = pairs.find(p => p.includes(Number(game.region)));
+        const mine = pairs.find(p => p.includes(Number(story.tournamentEditorial?.homeRegion ?? game.region)));
         const dir = `${leadersBase}/${iso(ready.period_end)}`;
         const boards = [...(mine ? [{ url: `${dir}/${homeHsid}.png`, pair: mine }] : []),
           ...pairs.filter(p => p !== mine).map(p => ({ url: `${dir}/pair-${p[0]}-${p[1]}.png`, pair: p }))];
         return { subtitle: `Season runs through Week ${Number(ready.week)}.${Number(ready.week) >= 4 ? ' Knocked-out schools keep scoring here.' : ''}`,
-          boards: boards.map(b => ({ url: b.url, alt: `Total Runs Leaderboard: Region ${b.pair[0]} and Region ${b.pair[1]}` })) };
+          // Teammates to Watch under each leaderboard: the frozen spotlights for its two regions.
+          boards: boards.map(b => ({ url: b.url, alt: `Total Runs Leaderboard: Region ${b.pair[0]} and Region ${b.pair[1]}`,
+            spotlights: (story.tournamentEditorial?.teammates || []).filter((m: { region?: number }) => m.region != null && b.pair.includes(Number(m.region)))
+              .map((m: { title: unknown; text: unknown }) => ({ title: publicText(m.title, 'spotlight title'), text: publicText(m.text, 'spotlight') })) })) };
       })() : undefined });
     rowKeys.weekly_player_lines = rows.weekly_player_lines.map(row => [iso(row.period_start), row.hsid, row.yatid, row.team_name]);
     rowKeys.weekly_box_scores = rows.weekly_box_scores.map(row => [row.season_key, row.region, row.game_id]);

@@ -57,7 +57,7 @@ export type WeeklyGazetteInput = {
   transactions?: { date: string; type: string; text: string }[];
   links: { statDrawer?: string };
   /** Bracket Madness (Pete, Nov 25 2026): the week's two-region boards, the fan's own pair first. */
-  bracketMadness?: { subtitle: string; boards: { url: string; alt: string }[] };
+  bracketMadness?: { subtitle: string; boards: { url: string; alt: string; writeUps?: { title: string; text: string }[] }[] };
   /**
    * It Ain't Over Till It's Over (the Week 4 TEST 2 proof): the four Total Runs
    * Leaderboards, the fan's own pair first, each with the coming week's spotlight
@@ -198,9 +198,10 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
   const sponsorHtml = input.sponsor ? P(input.sponsor.text).replace(
     sponsorLink ? esc(sponsorLink.label) : '\u0000', sponsorLink ? `<a href="${esc(sponsorLink.url)}" style="color:#19583f">${esc(sponsorLink.label)}</a>` : '') : '';
   const leaders = (input.runsLeaders?.boards || []).flatMap((b) => { const url = safeUrl(b.url); return url ? [{ ...b, url }] : []; });
-  const madness = (input.bracketMadness?.boards || []).flatMap((b) => { const url = safeUrl(b.url); return url ? [{ url, alt: b.alt }] : []; });
-  const ed=input.tournamentEditorial;
-  const editorialBlock=(heading:string,entries:{title:string;text:string}[])=>entries.length?`<div style="padding:18px 22px;border-bottom:1px solid #e1e4e8"><h2 style="margin:0 0 10px;font:bold 22px/1.15 Georgia,serif;text-transform:uppercase">${esc(heading)}</h2>${entries.map(x=>`<p style="margin:0 0 4px;font:bold 15px/1.25 Arial,Helvetica,sans-serif;color:#19583f">${esc(x.title)}</p>${P(x.text,';font-size:15px;line-height:1.45')}`).join('')}${drawer?`<p style="margin:0;font:13px Arial,sans-serif"><a href="${esc(drawer)}" style="color:#19583f">See the tournament bracket →</a></p>`:''}</div>`:'';
+  const madness = (input.bracketMadness?.boards || []).flatMap((b) => { const url = safeUrl(b.url); return url ? [{ url, alt: b.alt, writeUps: b.writeUps || [] }] : []; });
+  // A write-up or spotlight: a bold green title over its text, inside the text margins.
+  const items = (list: { title: string; text: string }[]) => list.length ? `<div style="padding:0 22px">` + list.map((m) => `<p style="margin:0 0 4px;font:bold 15px/1.35 Arial,Helvetica,sans-serif;color:#19583f">${esc(m.title)}</p>${P(m.text, ';font-size:15px;line-height:1.55')}`).join('') + `</div>` : '';
+  const firstSpot = leaders.findIndex((b) => (b.spotlights || []).length);
   const html = [
     `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(input.subject)}</title><style>${STYLE}</style></head><body style="margin:0;background:#e3e5dc"><div style="width:100%;max-width:600px;margin:0 auto;background:#ffffff;border-top:5px solid #19583f;color:#202820;font-family:Arial,Helvetica,sans-serif">`,
     masthead ? `<div style="padding:14px 12px 4px"><img src="${esc(masthead)}" width="600" alt="Yataboy Gazette" style="display:block;width:100%;max-width:600px;height:auto;margin:0 auto"></div>` : '',
@@ -229,26 +230,27 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
     ...input.story.paragraphs.map((p) => P(p)),
     `</div>`,
     board ? `<div style="padding:6px 0 18px">${WIDE(board, input.scoreboardAlt || 'Scoreboard')}</div>` : '',
-    `<div style="padding:0 22px 24px;border-bottom:3px solid #202820">`,
-    input.promo ? P(input.promo) : '',
-    sponsorHtml,
-    `<p style="margin:0;font:bold 20px/1.3 Georgia,serif">See you online!</p>`,
-    `</div>`,
-    madness.length || leaders.length ? `<div style="padding:26px 22px 0;text-align:left"><p style="margin:0 0 6px;font:bold 12px Arial,Helvetica,sans-serif;letter-spacing:.2em;color:#19583f">THE YAT?STATS ALUMNI FANTASY BASEBALL</p><h2 style="margin:0;font:bold 30px/1.15 Georgia,serif;text-align:left;text-transform:uppercase">Season-Long Tournament</h2></div>` : '',
+    `<div style="border-bottom:3px solid #202820"></div>`,
     madness.length ? `<div style="padding:26px 0 24px;border-bottom:3px solid #202820"><div style="padding:0 22px"><h2 style="margin:0 0 4px;font:bold 28px/1.15 Georgia,serif;text-align:left;text-transform:uppercase">Bracket Madness Around the Country</h2>`
       + `<p style="margin:0 0 16px;text-align:left;font:13px Arial,Helvetica,sans-serif;color:#666">${esc(input.bracketMadness!.subtitle)}</p></div>`
-      + madness.map((b) => `<div style="padding:0 0 16px">${WIDE(b.url, b.alt)}</div>`).join('') + `</div>` : '',
-    ed ? editorialBlock('Who’s advancing?', ed.advancing) + editorialBlock('Next round matchups', ed.nextRound) + editorialBlock('Deciding Game 3', ed.deciding) : '',
-    leaders.length ? `<div style="padding:26px 0 24px;border-bottom:3px solid #202820"><div style="padding:0 22px"><h2 style="margin:0 0 4px;font:bold 28px/1.15 Georgia,serif;text-align:left;text-transform:uppercase">It Ain't Over Till It's Over</h2>`
-      + `<p style="margin:0 0 16px;text-align:left;font:13px Arial,Helvetica,sans-serif;color:#666">${esc(input.runsLeaders!.subtitle)}</p></div>`
-      + leaders.map((b) => `<div style="padding:0 0 12px">${WIDE(b.url, b.alt)}</div>`
-        + ((b.spotlights || []).length ? `<div style="padding:0 22px">` + b.spotlights!.map((m) => `<p style="margin:0 0 4px;font:bold 15px/1.35 Arial,Helvetica,sans-serif;color:#19583f">${esc(m.title)}</p>${P(m.text, ';font-size:15px;line-height:1.55')}`).join('') + `</div>` : '')
+      // One board per region, each followed by its write-ups (Pete, Nov 29 2026): Game 1 week the
+      // upsets, Game 2 week the sweeps, Game 3 week next round's bracket matchups.
+      + madness.map((b) => `<div style="padding:0 0 12px">${WIDE(b.url, b.alt)}</div>` + items(b.writeUps) + `<div style="height:18px"></div>`).join('') + `</div>` : '',
+    leaders.length ? `<div style="padding:26px 0 24px;border-bottom:3px solid #202820"><div style="padding:0 22px"><h2 style="margin:0 0 4px;font:bold 28px/1.15 Georgia,serif;text-align:center;text-transform:uppercase">It Ain't Over Till It's Over</h2>`
+      + `<p style="margin:0 0 16px;text-align:center;font:13px Arial,Helvetica,sans-serif;color:#666">${esc(input.runsLeaders!.subtitle)}</p></div>`
+      // Teammates to Watch under each leaderboard (Pete, Nov 29 2026): runs-only games where
+      // players from the same team face each other; the heading over the first group.
+      + leaders.map((b, k) => `<div style="padding:0 0 12px">${WIDE(b.url, b.alt)}</div>`
+        + (k === firstSpot ? `<div style="padding:4px 22px 6px"><h3 style="margin:0;font:bold 22px/1.2 Georgia,serif;text-transform:uppercase">Most Runs Season Contest — Teammates to Watch</h3></div>` : '')
+        + items(b.spotlights || [])
         + `<div style="height:14px"></div>`).join('') + `</div>` : '',
-    ed ? editorialBlock('Most Runs Season Contest — teammates to watch', ed.teammates) : '',
     // Connect, Contribute, Remember (Pete, Nov 25 2026): the three feature stories, every
     // edition; a placeholder holds each spot until its story is supplied.
     ...FEATURES.map((f) => `<div style="padding:26px 22px 24px;border-bottom:3px solid #202820"><h2 style="margin:0 0 10px;font:bold 28px/1.15 Georgia,serif;text-align:left;text-transform:uppercase">${f.heading}</h2>`
       + (input.features?.[f.key]?.length ? input.features[f.key]!.map((t) => P(t)).join('') : `<p style="margin:0;font:italic 15px/1.6 Georgia,serif;color:#888">[${f.heading} feature story placeholder]</p>`) + `</div>`),
+    // The close (Pete, Nov 29 2026 order): the feature promotion, the sponsor's thanks, See you online!
+    `<div style="padding:24px 22px 28px">`, input.promo ? P(input.promo) : '', sponsorHtml,
+    `<p style="margin:0;font:bold 20px/1.3 Georgia,serif">See you online!</p>`, `</div>`,
     `</div></body></html>`,
   ].filter(Boolean).join('\n');
   const text = [
@@ -257,13 +259,11 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
     drawer ? `See each day of the week in the stat drawer: ${drawer}` : '',
     ...(favs && input.favorites ? ['SUPERFAN WEEKLY STATS', `Your ${input.favorites.count} favorites from outside ${school}.`, ...favs.text] : []),
     ...(favs && input.transactions?.length ? ["YOUR FAVORITES' TRANSACTIONS", ...input.transactions.map((t) => `${day(t.date, { month: 'short', day: 'numeric' })}: ${t.text}`)] : []),
-    `${school.toUpperCase()}'S WEEK`, input.story.title.toUpperCase(), greeting, ...input.story.paragraphs, input.promo || '', input.sponsor?.text || '', 'See you online!',
-    ...(madness.length || leaders.length ? ['THE YAT?STATS ALUMNI FANTASY BASEBALL SEASON-LONG TOURNAMENT'] : []),
-    ...(madness.length ? ['BRACKET MADNESS AROUND THE COUNTRY', input.bracketMadness!.subtitle, ...madness.map((b) => b.alt)] : []),
-    ...(ed ? [...(ed.advancing.length?['WHO’S ADVANCING?',...ed.advancing.flatMap(x=>[x.title,x.text])]:[]),...(ed.nextRound.length?['NEXT ROUND MATCHUPS',...ed.nextRound.flatMap(x=>[x.title,x.text])]:[]),...(ed.deciding.length?['DECIDING GAME 3',...ed.deciding.flatMap(x=>[x.title,x.text])]:[])] : []),
-    ...(leaders.length ? ["IT AIN'T OVER TILL IT'S OVER", input.runsLeaders!.subtitle, ...leaders.flatMap((b) => [b.alt, ...(b.spotlights || []).flatMap((m) => [m.title, m.text])])] : []),
-    ...(ed?.teammates.length ? ['MOST RUNS SEASON CONTEST — TEAMMATES TO WATCH',...ed.teammates.flatMap(x=>[x.title,x.text])] : []),
+    `${school.toUpperCase()}'S WEEK`, input.story.title.toUpperCase(), greeting, ...input.story.paragraphs,
+    ...(madness.length ? ['BRACKET MADNESS AROUND THE COUNTRY', input.bracketMadness!.subtitle, ...madness.flatMap((b) => [b.alt, ...b.writeUps.flatMap((m) => [m.title, m.text])])] : []),
+    ...(leaders.length ? ["IT AIN'T OVER TILL IT'S OVER", input.runsLeaders!.subtitle, ...leaders.flatMap((b, k) => [b.alt, ...(k === firstSpot ? ['MOST RUNS SEASON CONTEST — TEAMMATES TO WATCH'] : []), ...(b.spotlights || []).flatMap((m) => [m.title, m.text])])] : []),
     ...FEATURES.flatMap((f) => [f.heading.toUpperCase(), ...(input.features?.[f.key]?.length ? input.features[f.key]! : [`[${f.heading} feature story placeholder]`])]),
+    input.promo || '', input.sponsor?.text || '', 'See you online!',
   ].filter(Boolean).join('\n\n');
   return { html, text };
 }

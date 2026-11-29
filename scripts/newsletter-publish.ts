@@ -469,6 +469,10 @@ export function buildNewsletterPublication(input: PublicationInput) {
   // The week's lines by player, for the box score's counting stats and clubs.
   const weekLines = lines.filter(inWeek);
   const tournamentEditorial = week ? buildTournamentEditorial(rows, weekLines, week, cutoffAt) : undefined;
+  const seasonNames = new Map<number, string>();
+  for (const r of rows as unknown as { home_hsid: number | null; away_hsid: number | null; home_school_name?: string | null; away_school_name?: string | null }[])
+    for (const [h, n] of [[r.home_hsid, r.home_school_name], [r.away_hsid, r.away_school_name]] as const)
+      if (h != null && n && !seasonNames.has(Number(h))) seasonNames.set(Number(h), String(n));
   const sums = new Map<string, { r: number; rbi: number; so: number; w: number; l: number; sv: number; team: string; level: string; date: string }>();
   for (const l of weekLines) {
     const s = sums.get(l[1]) || { r: 0, rbi: 0, so: 0, w: 0, l: 0, sv: 0, team: '', level: '', date: '' };
@@ -514,7 +518,9 @@ export function buildNewsletterPublication(input: PublicationInput) {
     if (!group.length) continue;
     const idx = buildIndex(season, group);
     const byId = new Map(group.map((r) => [r.game_id, r]));
-    const name = (h: number) => idx.schools[h]?.[0] || String(h);
+    // A school not playing this week (e.g. next week's opponent) is named from its
+    // season rows, never shown as its number.
+    const name = (h: number) => idx.schools[h]?.[0] || seasonNames.get(h) || String(h);
     const schoolOf = (h: number): SchoolInfo => ({ name: name(h).replace(/\s*\([^)]*\)\s*$/, ''), city: input.schoolInfo?.[String(h)]?.city ?? null, nickname: input.schoolInfo?.[String(h)]?.nickname ?? null });
 
     for (const round of idx.rounds) for (const series of round.series as SeriesRow[]) {

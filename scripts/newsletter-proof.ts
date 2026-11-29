@@ -64,14 +64,14 @@ async function main() {
   if (Number(prefs.recipient.home_hsid) !== hsid) throw new Error(`Fan's home school is ${prefs.recipient.home_hsid}, not ${hsid}`);
   // The finished simulation results, from the isolated QA copy.
   const facts = await readOnly(qa, db => readFinishedEdition(db, { cadence: edition, date, email, seasonKey: '2027' }, async () => prefs));
-  // A Gazette published before the tournament editorial existed has none stored.
-  // Compute it with the production publish step inside a transaction that is
-  // always rolled back (nothing is written) and attach it to this proof only.
+  // The Gazette's story and tournament editorial are written by the publish step. A proof
+  // shows what the code under review writes: run that step inside a transaction that is
+  // always rolled back (nothing is written) and use its story for this proof only.
   let editorialNote = 'stored with the edition';
   if (edition === 'weekly') {
     const box = (facts.rows.weekly_box_scores as Record<string, any>[]).find(r => Number(r.home_hsid) === hsid || Number(r.away_hsid) === hsid);
     const side = box && Number(box.home_hsid) === hsid ? 'home_story' : 'away_story';
-    if (box && !box[side]?.tournamentEditorial) {
+    if (box) {
       const pool = new Pool({ connectionString: qa, max: 1, ssl: { rejectUnauthorized: false } });
       const db = await pool.connect();
       try {
@@ -80,9 +80,8 @@ async function main() {
         const prepared = await prepareNewsletterPublication(db, { season: '2027', cutoffAt: addDays(date, 7) + 'T11:00:00Z', expectedBranch: process.env.PROOF_QA_BRANCH || '',
           expectedEndpoint: host, publicationTarget: 'isolated', historicalReplay: true, periodStart: date });
         const fresh = (prepared.facts.boxes as Record<string, any>[]).find(r => Number(r.game_id) === Number(box.game_id) && Number(r.region) === Number(box.region));
-        const ed = fresh?.[side]?.tournamentEditorial;
-        if (ed) { box[side] = { ...box[side], tournamentEditorial: ed }; editorialNote = 'computed at proof time by the publish step (stored edition predates it); nothing written'; }
-        else editorialNote = 'none for this school this week';
+        if (fresh?.[side]) { box[side] = fresh[side]; editorialNote = 'story and editorial computed at proof time by the publish step under review; nothing written'; }
+        else editorialNote = 'publish step found no game for this school this week; stored story used';
       } finally { await db.query('ROLLBACK').catch(() => {}); db.release(); await pool.end(); }
     }
   }
