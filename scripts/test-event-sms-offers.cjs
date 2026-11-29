@@ -22,6 +22,20 @@ assert.equal(offers.eventSignupOfferFor(golf, '5005'), null, 'not at another sch
 assert.equal(offers.eventSignupOfferFor('https://hamilton.az.yatstats.com/?join=1', '5004'), null, 'no event link, no event offer');
 assert.equal(offers.eventSignupOfferFor('not a url', '5004'), null);
 
+const alumni = 'https://hamilton.az.yatstats.com/?join=1&utm_source=hamilton_alumni&utm_medium=qr&utm_campaign=hamilton_alumni_2026';
+assert.ok(offers.eventSignupOfferFor(alumni, '5004'), 'Hamilton alumni QR opens the free event offer');
+assert.equal(offers.eventSignupOfferFor(alumni, '5005'), null, 'other schools do not receive the Hamilton code');
+assert.equal(offers.eventOfferCampaign(alumni), 'hamilton_alumni_2026', 'separate event attribution');
+assert.equal(offers.EVENT_SIGNUP_OFFERS.hamilton_alumni_2026.promoCode, 'WOODSFIELD26');
+assert.match(offers.EVENT_SIGNUP_OFFERS.hamilton_alumni_2026.formNote, /1:00 PM/, 'correct dedication time');
+assert.match(offers.EVENT_SIGNUP_OFFERS.hamilton_alumni_2026.formNote, /Game follows/, 'game is after ceremony');
+assert.equal(promo.checkPromoCode('WOODSFIELD26').ok, true);
+assert.equal(promo.checkPromoCode('WOODSFIELD26').lifetime, false, 'alumni offer must not be lifetime');
+const alumniSms = offers.welcomeSmsMessage('Hamilton High School', offers.eventSignupOfferFor(alumni, '5004'));
+assert.match(alumniSms, /3-month/);
+assert.match(alumniSms, /WOODSFIELD26/);
+assert.ok(alumniSms.endsWith(offers.SMS_DISCLOSURE));
+
 for (const [campaign, offer] of Object.entries(offers.EVENT_SIGNUP_OFFERS)) {
   assert.ok(promo.checkPromoCode(offer.promoCode).ok, `${campaign}: its code is a real promo code`);
 }
