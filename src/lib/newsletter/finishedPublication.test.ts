@@ -335,13 +335,17 @@ test('the Gazette shows the school\'s banner and its final board of the week (Pe
     assert.doesNotMatch(withMadness, /region-7\.png|pair-|Season-Long Tournament/);
     // It Ain't Over: the Total Runs Leaderboards after Bracket Madness, the fan's pair first.
     process.env.NEWSLETTER_RUNS_LEADERBOARD_BASE = 'https://img.example.invalid/nl/gazette/leaders';
-    const withLeaders = renderFinishedEdition(facts).html;
+    const withLeaders = renderFinishedEdition(facts, { baseUrl: 'https://hamilton.az.yatstats.com/' }).html;
     // Two regions per leaderboard, 1-2 to 7-8 (the fan's pair, 7-8, drawn for the school), with Connect, Contribute and Remember between them.
-    const lat = ['Bracket Madness Around the Country', "It Ain't Over Till It's Over", 'Season runs through Week 1.', '/leaders/2026-03-29/pair-1-2.png', '>Connect<',
-      '/leaders/2026-03-29/pair-3-4.png', '>Contribute<', '/leaders/2026-03-29/pair-5-6.png', '>Remember<', '/leaders/2026-03-29/5004.png']
+    const lat = ['Bracket Madness Around the Country', "It Ain't Over Till It's Over", 'Season runs through Week 1.', '/leaders/2026-03-29/pair-1-2.png', 'A Field That Will Forever Connect Generations',
+      '/leaders/2026-03-29/pair-3-4.png', 'How to Contribute a Photo', '/leaders/2026-03-29/pair-5-6.png', 'The 2017 State Championship Team', '/leaders/2026-03-29/5004.png']
       .map(piece => withLeaders.indexOf(piece));
     assert.ok(lat.every((k, i) => k >= 0 && (i === 0 || k > lat[i - 1])), 'leaderboard order: ' + lat);
     assert.doesNotMatch(withLeaders, /Knocked-out schools/);
+    // Pete's stories (Nov 30 2026): pictures from the school's own site; never a placeholder.
+    assert.match(withLeaders, /src="https:\/\/hamilton\.az\.yatstats\.com\/img\/newsletter\/features\/hamilton-connect-coach-woods\.jpg"/);
+    assert.match(withLeaders, /src="https:\/\/hamilton\.az\.yatstats\.com\/img\/newsletter\/features\/contribute-photo\/step-8\.jpg"/);
+    assert.doesNotMatch(withLeaders, /placeholder/);
   } finally {
     for (const [k, v] of [['NEWSLETTER_GAZETTE_BANNER_BASE', saved.banner], ['NEWSLETTER_BOARD_IMAGE_BASE', saved.board], ['NEWSLETTER_BRACKET_MADNESS_BASE', saved.madness], ['NEWSLETTER_RUNS_LEADERBOARD_BASE', saved.leaders]] as const) if (v == null) delete process.env[k]; else process.env[k] = v;
   }
