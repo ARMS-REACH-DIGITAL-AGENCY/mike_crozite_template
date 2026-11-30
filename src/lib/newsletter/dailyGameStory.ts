@@ -76,9 +76,9 @@ function effect(before: number, oppBefore: number, after: number, opp: number) {
 /** Where the newsletters put the READ MORE link (Pete, Nov 30 2026): right after these words. */
 export const SETUP_BANG = 'culminates with a bang!';
 /** The Digest story's first line, on every day (the 8th, the 9th and extras too). */
-export function dailySetupLine(school: StoryTeam, opponent: StoryTeam, stage: string): string {
+export function dailySetupLine(school: StoryTeam, opponent: StoryTeam, stage: string, over = false): string {
   const ours = school.nickname ? `${school.name} ${school.nickname}` : `${school.name} alumni`;
-  return `In our alumni fantasy baseball tournament, your ${ours} are playing ${named(opponent)} this week in ${stage} of a season-long, 10-round tournament that ${SETUP_BANG}`;
+  return `In our alumni fantasy baseball tournament, your ${ours} ${over ? 'played' : 'are playing'} ${named(opponent)} this week in ${stage} of a season-long, 10-round tournament that ${SETUP_BANG}`;
 }
 
 export function dailyGameStory(f: DailyStoryFacts): { title: string; story: string } {
@@ -156,7 +156,7 @@ function finalStory(f: DailyStoryFacts, fin: NonNullable<DailyStoryFacts['final'
   const S = f.school.name, O = f.opponent.name, SS = S.toUpperCase(), OO = O.toUpperCase();
   const seed = `${f.key}/final/${S}`;
   const myHalf = f.schoolHome ? 'bottom' : 'top', theirHalf = f.schoolHome ? 'top' : 'bottom';
-  const sentences = [dailySetupLine(f.school, f.opponent, f.stage)];
+  const sentences = [dailySetupLine(f.school, f.opponent, f.stage, true)];
   let a = f.mineBefore, b = f.theirsBefore;
   sentences.push(a === b ? `It was ${a}-${b} after seven.` : `${a > b ? S : O} led ${Math.max(a, b)}-${Math.min(a, b)} after seven.`);
   const scoring: string[] = [];
