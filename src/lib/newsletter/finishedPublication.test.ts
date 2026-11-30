@@ -148,6 +148,9 @@ test('the supplied Daily Digest newspaper template retains its sections and chan
   assert.match(sited.html, /<img src="https:\/\/hamilton\.az\.yatstats\.com\/img\/newsletter\/daily-double\/5004-top\.jpg" alt="The Daily Double: Did you know\.\.\.\?"/);
   assert.match(sited.html, /<a href="https:\/\/www\.armsreachdigital\.agency\/pcmp"[^>]*><img src="https:\/\/hamilton\.az\.yatstats\.com\/img\/newsletter\/daily-double\/5004-right\.jpg"/);
   assert.match(sited.html, /<a href="https:\/\/hamilton\.az\.yatstats\.com\/\?utm_source=daily_digest[^"]*"[^>]*><img src="https:\/\/hamilton\.az\.yatstats\.com\/img\/newsletter\/daily-double\/5004-left\.jpg"/);
+  // Phones (Pete, Nov 30 2026): the cards one above the other under a burst one card wide.
+  assert.match(sited.html, /<div class="dd-stack"[^>]*display:none[^>]*>[\s\S]*5004-stack-top\.jpg[\s\S]*utm_source=daily_digest[^"]*"[^>]*><img src="[^"]*5004-stack-1\.jpg[\s\S]*pcmp"[^>]*><img src="[^"]*5004-stack-2\.jpg/);
+  assert.match(sited.html, /@media\(max-width:600px\)\{\.dd-wide\{display:none!important\}\.dd-stack\{display:block!important/);
   assert.match(sited.html, /A Field That Will Forever Connect Generations[\s\S]*How to Contribute a Photo[\s\S]*The 2017 State Championship Team/);
   // READ MORE after the setup line goes to the tournament page (Pete, Nov 30 2026).
   assert.equal(readMore('... a 10-round tournament that culminates with a bang! Hamilton led.', 'https://blog.yatstats.com/tournament/how-it-works?school=x'),
