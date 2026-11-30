@@ -6,6 +6,8 @@
  * Pictures live in public/img/newsletter/features and are served by the school's own site.
  */
 export type FeatureStory = {
+  /** Its address on the blog: blog.yatstats.com/<section>/<slug> (Pete, Nov 30 2026). */
+  slug: string;
   kicker?: string; title: string; byline?: string;
   image?: { path: string; alt: string };
   paragraphs: string[];
@@ -15,8 +17,7 @@ export type FeatureStory = {
   /** 'school': the fan's own school site; 'hamilton': hamilton.az.yatstats.com (a national story's home). */
   link?: { label: string; href: 'school' | 'hamilton' };
   button?: { label: string; href: 'school' };
-  /** The Daily Digest's short version (Pete, Nov 30 2026): which paragraphs, and a picture when the story has none. */
-  digestParagraphs?: number[];
+  /** The Daily Digest's picture when the story has none of its own. */
   digestImage?: { path: string; caption: string };
 };
 export type FeatureSet = { connect?: FeatureStory; contribute?: FeatureStory; remember?: FeatureStory };
@@ -25,6 +26,7 @@ const P = 'img/newsletter/features/';
 const STEP = (n: number, caption: string) => ({ path: `${P}contribute-photo/step-${n}.jpg`, caption });
 
 const CONTRIBUTE_PHOTO: FeatureStory = {
+  slug: 'photo',
   kicker: 'YAT?STATS NEWS / HOW TO CONTRIBUTE', title: 'How to Contribute a Photo',
   paragraphs: ['Every player has a story. Your photographs help preserve it. Here is how to contribute a high school photo using the Connect & Contribute Portal.'],
   steps: [
@@ -46,6 +48,7 @@ const CONTRIBUTE_PHOTO: FeatureStory = {
 
 // Connect, national (Pete, Nov 30 2026: this one happens to be Hamilton's Coach Woods).
 const CONNECT: FeatureStory = {
+    slug: 'woods',
     kicker: 'YAT?STATS NEWS | Hamilton, Arizona', title: 'A Field That Will Forever Connect Generations',
     image: { path: `${P}hamilton-connect-coach-woods.jpg`, alt: 'Mike Woods, Head Coach, Hamilton Huskies' },
     paragraphs: [
@@ -60,13 +63,12 @@ const CONNECT: FeatureStory = {
     ],
     closing: ['CONNECT. CONTRIBUTE. REMEMBER.', 'YAT?STATS NEWS — Beyond the Game. Behind the Stats.'],
     link: { label: 'hamilton.az.yatstats.com →', href: 'hamilton' },
-    // The Digest: the opening, the dedication and the invitation.
-    digestParagraphs: [0, 3, 7],
 };
 
 // Remember, per school.
 const REMEMBER: Record<number, FeatureStory> = {
   5004: {
+    slug: 'hamilton-2017-state-champions',
     kicker: 'YAT?STATS NEWS | Hamilton, Arizona', title: 'The 2017 State Championship Team',
     image: { path: `${P}hamilton-remember-2017-state-champions.jpg`, alt: 'Hamilton Huskies, 2017 State Champions' },
     paragraphs: ['23 Players who played on that team went on to play at the next level.'],
@@ -76,4 +78,28 @@ const REMEMBER: Record<number, FeatureStory> = {
 
 export function gazetteFeatures(hsid: number): FeatureSet {
   return { connect: CONNECT, contribute: CONTRIBUTE_PHOTO, remember: REMEMBER[hsid] };
+}
+
+/**
+ * The stories live online, on the blog (Pete, Nov 30 2026: "if we kept these Connect and Contribute
+ * stories online, like blog.yatstats.com/connect/woods, then the Digest can just include links to
+ * those blog posts. That was the original idea."). The Gazette prints them in full; the Digest links.
+ */
+export type FeatureSection = 'connect' | 'contribute' | 'remember';
+export const BLOG_BASE = 'https://blog.yatstats.com';
+export function blogStories(): { section: FeatureSection; story: FeatureStory; hsid?: number }[] {
+  return [
+    { section: 'connect', story: CONNECT },
+    { section: 'contribute', story: CONTRIBUTE_PHOTO },
+    ...Object.entries(REMEMBER).map(([hsid, story]) => ({ section: 'remember' as const, story, hsid: Number(hsid) })),
+  ];
+}
+export function blogStory(section: string, slug: string) {
+  return blogStories().find(x => x.section === section && x.story.slug === slug);
+}
+/** The story's blog address; a school's own site rides along so its buttons go back there. */
+export function blogUrl(section: FeatureSection, story: FeatureStory, school?: string): string {
+  const url = new URL(`/${section}/${story.slug}`, BLOG_BASE);
+  if (school) url.searchParams.set('school', school);
+  return url.toString();
 }

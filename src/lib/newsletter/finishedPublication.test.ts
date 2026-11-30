@@ -145,6 +145,10 @@ test('the supplied Daily Digest newspaper template retains its sections and chan
   assert.match(sited.html, /<a href="https:\/\/www\.armsreachdigital\.agency\/pcmp"[^>]*><img src="https:\/\/hamilton\.az\.yatstats\.com\/img\/newsletter\/payroll-impact-founding-partner\.jpg"/);
   assert.match(sited.html, /img\/newsletter\/features\/hamilton-woods-field-dedication-2026\.jpg/);
   assert.match(sited.html, /A Field That Will Forever Connect Generations[\s\S]*How to Contribute a Photo[\s\S]*The 2017 State Championship Team/);
+  // The stories live on the blog; the Digest links to them (Pete, Nov 30 2026).
+  for (const path of ['connect/woods', 'contribute/photo', 'remember/hamilton-2017-state-champions'])
+    assert.ok(sited.html.includes(`href="https://blog.yatstats.com/${path}?school=https%3A%2F%2Fhamilton.az.yatstats.com%2F"`), path);
+  assert.doesNotMatch(sited.html, /For 28 seasons, Coach Mike Woods/, 'the Digest links to the story instead of printing it');
   // Without a site address there are no pictures to show, and no placeholders either.
   assert.doesNotMatch(result.html, /The Daily Double: Did you know|>Connect<|is included in this edition/);
   // The simplified masthead (Pete, Nov 24 2026): white, no dateline, no

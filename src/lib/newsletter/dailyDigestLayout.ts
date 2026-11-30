@@ -162,7 +162,7 @@ function editorial(heading: string, item: DailyDigestEditorial | undefined): str
   const image = safeUrl(item.imageUrl, true);
   return `<section class="section editorial"><h2>${heading}</h2>${item.kicker ? `<div class="eyebrow">${escapeHtml(item.kicker)}</div>` : ''}<h3>${escapeHtml(item.title)}</h3>`
     + (image ? `<div style="margin:0 0 15px;line-height:0">${link(`<img src="${escapeHtml(image)}" alt="${escapeHtml(item.imageAlt || item.title)}" width="${item.imageNarrow ? 240 : 528}" style="display:block;width:${item.imageNarrow ? '60%' : '100%'};max-width:${item.imageNarrow ? 240 : 528}px;height:auto;margin:0 auto;border:0;border-radius:6px">`, item.url)}</div>` : '')
-    + `<p class="editorial-body" style="text-align:left">${escapeHtml(item.body)}</p>${safeUrl(item.url) ? link(`${escapeHtml(item.cta || 'Read more')} →`, item.url, 'button') : ''}</section>`;
+    + `${item.body ? `<p class="editorial-body" style="text-align:left">${escapeHtml(item.body)}</p>` : ''}${safeUrl(item.url) ? link(`${escapeHtml(item.cta || 'Read more')} →`, item.url, 'button') : ''}</section>`;
 }
 
 function editorialText(heading: string, item: DailyDigestEditorial | undefined): string {

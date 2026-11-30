@@ -5,7 +5,7 @@
 // No raw feeds, scorer, sender, sponsor lookup or database writes belong here.
 import { createHash } from 'node:crypto';
 import { newsletterImageBase } from './newsletterImages';
-import { gazetteFeatures } from './gazetteFeatures';
+import { gazetteFeatures, blogUrl } from './gazetteFeatures';
 import { dailyDouble, DAILY_DOUBLE_LOGO } from './dailyDouble';
 import { renderWeeklyGazetteLayout, type GazetteBatRow, type GazetteFeature, type GazettePitchRow, type GazetteTables } from './weeklyGazetteLayout';
 import { nearbyGames, regionTopGames } from './regionBoard';
@@ -298,14 +298,12 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
       built.dailyDoubleLogo = abs(DAILY_DOUBLE_LOGO);
       if (dd.news) built.dailyDouble = { imageUrl: abs(dd.news.path), url: dd.news.url, alt: dd.news.alt };
       built.sponsor = { name: dd.partner.name, imageUrl: abs(dd.partner.path), url: dd.partner.url };
+      // Connect, Contribute, Remember (Pete, Nov 30 2026): the stories live on the blog; the
+      // Digest shows each one's title and picture and links to it (the Gazette prints them in full).
       const f = gazetteFeatures(Number(recipient.home_hsid));
-      const url = (l?: { href: 'school' | 'hamilton' }) => l?.href === 'hamilton' ? 'https://hamilton.az.yatstats.com/' : home;
       for (const key of ['connect', 'contribute', 'remember'] as const) { const x = f[key]; if (!x) continue;
-        const body = (x.digestParagraphs ? x.digestParagraphs.map(i => x.paragraphs[i]) : x.paragraphs).filter(Boolean)
-          .concat(x.steps ? [x.steps.map(st => st.title.replace(/^\d+\s*·\s*/, '')).join(' → ')] : []).join('\n\n');
         const image = x.image || (x.digestImage ? { path: x.digestImage.path, alt: x.digestImage.caption } : undefined);
-        built[key] = { kicker: x.kicker, title: x.title, body, url: url(x.button || x.link),
-          cta: (x.button?.label || x.link?.label || 'Read more').replace(/\s*→\s*$/, ''),
+        built[key] = { kicker: x.kicker, title: x.title, body: '', url: blogUrl(key, x, home), cta: 'Read the story',
           imageUrl: image ? abs(image.path) : undefined, imageAlt: image?.alt, imageNarrow: !x.image && !!x.digestImage }; }
     }
     const presentation = { ...built, ...(facts.presentation?.daily || {}) };
