@@ -91,6 +91,9 @@ async function openNewsletterBrowser() {
 }
 async function captureNewsletterPicture(page: import('puppeteer-core').Page, p: Picture): Promise<Buffer> {
   await page.setViewport({ width: p.width, height: p.height, deviceScaleFactor: 1 });
+  // The page is reused: clear the previous picture's ready flag, or this one would be
+  // captured before its fonts load and its long names are fitted (Nov 29 2026).
+  await page.evaluate(() => { const w = window as unknown as { __ready?: boolean; __newsletterImageError?: string }; w.__ready = false; w.__newsletterImageError = undefined; });
   await page.setContent(p.html, { waitUntil: 'load' });
   await page.waitForFunction('window.__ready === true', { timeout: 15000 });
   const imageError = await page.evaluate(() => (window as unknown as { __newsletterImageError?: string }).__newsletterImageError);

@@ -50,8 +50,8 @@ export type RenderedEdition = {
   rowKeys: Record<string, unknown[]>; notes: string[];
   hashes: { facts: string; subject: string; html: string; text: string; content: string };
 };
-export const FINISHED_LAYOUT_VERSION = 'daily-digest-phone8-v2';
-const WEEKLY_LAYOUT_VERSION = 'gazette-test3-v1';
+export const FINISHED_LAYOUT_VERSION = 'daily-digest-phone9-v1';
+export const WEEKLY_LAYOUT_VERSION = 'gazette-drawer-v3';
 const STATE_NAMES: Record<string, string> = { AL:'Alabama',AK:'Alaska',AZ:'Arizona',AR:'Arkansas',CA:'California',CO:'Colorado',CT:'Connecticut',DE:'Delaware',DC:'District of Columbia',FL:'Florida',GA:'Georgia',HI:'Hawaii',ID:'Idaho',IL:'Illinois',IN:'Indiana',IA:'Iowa',KS:'Kansas',KY:'Kentucky',LA:'Louisiana',ME:'Maine',MD:'Maryland',MA:'Massachusetts',MI:'Michigan',MN:'Minnesota',MS:'Mississippi',MO:'Missouri',MT:'Montana',NE:'Nebraska',NV:'Nevada',NH:'New Hampshire',NJ:'New Jersey',NM:'New Mexico',NY:'New York',NC:'North Carolina',ND:'North Dakota',OH:'Ohio',OK:'Oklahoma',OR:'Oregon',PA:'Pennsylvania',RI:'Rhode Island',SC:'South Carolina',SD:'South Dakota',TN:'Tennessee',TX:'Texas',UT:'Utah',VT:'Vermont',VA:'Virginia',WA:'Washington',WV:'West Virginia',WI:'Wisconsin',WY:'Wyoming' };
 const iso = (value: unknown) => value instanceof Date ? value.toISOString().slice(0, 10) : String(value).slice(0, 10);
 const dayAfter = (date: string, offset = 1) => new Date(Date.parse(date + 'T00:00:00Z') + offset * 86400000).toISOString().slice(0, 10);
@@ -368,6 +368,9 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
       opsPlus: x.st.ops_plus ?? null, wl: wlOf(x.st.club_wl), b: Array.isArray(x.st.bat) ? x.st.bat.map(Number) : zero } as GazetteBatRow & { full: string })));
     const aPit = sortRows(alumniList.filter(x => Array.isArray(x.st.pit)).map(x => ({ full: String(x.row.player_name), name: nameAlumni(String(x.row.player_name)), logo: logo(x.st.teamid), bold: favoriteIds.has(yat(x.row.yatid)),
       fipMinus: x.st.fip_minus ?? null, wl: wlOf(x.st.club_wl), ...pitchFrom(x.st.pit, Array.isArray(x.st.pit) ? Number(x.st.pit[8]) : null) } as GazettePitchRow & { full: string })));
+    // Same default as the drawer: PA / pitching outs descending, with the
+    // existing deterministic name order as the tie-breaker.
+    aBat.sort((a,b)=>b.b[0]-a.b[0]); aPit.sort((a,b)=>b.outs-a.outs);
     const totalWl = alumniList.reduce((t, x) => { const w = wlOf(x.st.club_wl); return w ? [t[0] + w[0], t[1] + w[1]] as [number, number] : t; }, [0, 0] as [number, number]);
     const teamVal = (table: any, i: number) => { const v = table?.totals?.[i]; return v === '' || v == null || !Number.isFinite(Number(v)) ? null : Number(v); };
     const alumni: GazetteTables = { batters: aBat, pitchers: aPit, totalWl,
@@ -381,6 +384,7 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
       opsPlus: null, wl: null, b: Array.isArray(row.bat) ? row.bat.map(Number) : zero } as GazetteBatRow & { full: string })));
     const fPit = sortRows(favRows.filter(row => row.pitcher).map(row => ({ full: String(row.player_name || ''), name: nameFav(String(row.player_name || '')), logo: logo(row.teamid), bold: true,
       fipMinus: null, wl: null, ...pitchFrom(row.pit, null) } as GazettePitchRow & { full: string })));
+    fBat.sort((a,b)=>b.b[0]-a.b[0]); fPit.sort((a,b)=>b.outs-a.outs);
     const place = (facts.presentation?.schoolLocation || String(recipient.home_school_name || '').split(' — ').slice(1).join(' — ') || '').replace(/,\s*([A-Z]{2})$/, (_m: string, st: string) => ', ' + (STATE_NAMES[st] || st));
     const base = facts.presentation?.baseUrl;
     const drawer = base ? (() => { const u = new URL(base); u.hash = 'sec-fantasy'; return u.toString(); })() : undefined;
@@ -388,7 +392,7 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
       issueDateISO: dayAfter(iso(ready.period_end)), periodStartISO: iso(ready.period_start), periodEndISO: iso(ready.period_end),
       firstName: String(recipient.first_name || ''), mastheadUrl: gz.mastheadUrl, scoreboardUrl: gz.scoreboardUrl, scoreboardAlt: gz.scoreboardAlt,
       story: { title: publicText(story.title, 'gazette title'), paragraphs: story.paragraphs.map((p: unknown) => publicText(p, 'gazette letter')) },
-      alumniCount: alumniList.length, alumni,
+      alumniCount: alumniList.length, alumni, tournamentEditorial: story.tournamentEditorial,
       transactions: recipient.is_superfan ? (rows.newsletter_transactions || []).map(t => ({ date: iso(t.effective_date), type: publicText(t.transaction_type, 'transaction type'), text: publicText(t.description, 'transaction') })) : [],
       // The article's close (Pete, Nov 25 2026, word for word). Every school's sponsor is
       // American Solutions for Business today (public/img/splash-sponsors: Hamilton's own and global).
@@ -397,29 +401,33 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
       // SuperFans only (Pete, Nov 25 2026): their favorites from outside the home school.
       favorites: recipient.is_superfan && favRows.length ? { count: favRows.length, tables: { batters: fBat, pitchers: fPit, teamOpsPlus: null, teamFipMinus: null, totalWl: [0, 0] } } : undefined,
       links: { statDrawer: drawer },
-      // Bracket Madness: four two-region boards drawn once a week by
-      // src/lib/newsletter/newsletterImages.ts; the fan's own pair is drawn per
-      // school (its game first, between the red rules) and comes first.
+      // Bracket Madness (Pete, Nov 29 2026): one board per region, in order 1 to 8; the fan's own
+      // region is drawn for the school (its game between the red rules). Under each board, that
+      // region's write-ups for the week: a header, next round's matchups, then the stories.
       bracketMadness: madnessBase ? (() => {
-        const pairs = [[1, 2], [3, 4], [5, 6], [7, 8]];
-        const mine = pairs.find(p => p.includes(Number(game.region)));
+        const own = Number(story.tournamentEditorial?.homeRegion ?? game.region);
         const dir = `${madnessBase}/${iso(ready.period_end)}`;
-        const boards = [...(mine ? [{ url: `${dir}/${homeHsid}.png`, pair: mine }] : []),
-          ...pairs.filter(p => p !== mine).map(p => ({ url: `${dir}/pair-${p[0]}-${p[1]}.png`, pair: p }))];
+        const txt = (v: unknown, what: string) => publicText(v, what);
+        const writeUps = (r: number) => (story.tournamentEditorial?.regions || []).find((x: { region: number }) => x.region === r);
         return { subtitle: `Week ${Number(ready.week)} finals: upsets first, then the top seeds, up to eight series in every region. Each series is best of three.`,
-          boards: boards.map(b => ({ url: b.url, alt: `Bracket Madness: Region ${b.pair[0]} and Region ${b.pair[1]} final scores` })) };
+          boards: [1, 2, 3, 4, 5, 6, 7, 8].map(r => { const w = writeUps(r);
+            return { url: r === own ? `${dir}/${homeHsid}.png` : `${dir}/region-${r}.png`, alt: `Bracket Madness: Region ${r} final scores`,
+              heading: w?.heading ? txt(w.heading, 'write-up heading') : undefined,
+              pairs: (w?.pairs || []).map((x: { home: unknown; away: unknown }) => ({ home: txt(x.home, 'matchup'), away: txt(x.away, 'matchup') })),
+              writeUps: (w?.items || []).map((m: { title: unknown; text: unknown }) => ({ title: txt(m.title, 'write-up title'), text: txt(m.text, 'write-up') })) }; }) };
       })() : undefined,
-      // The Total Runs Leaderboards, drawn once a week by src/lib/newsletter/newsletterImages.ts
-      // (the fan's own pair once per school, its row between the red rules), the fan's pair first.
-      // Runs-only (knocked-out) games start in Week 4 (master_bracket stage 'total_runs').
+      // The Total Runs Leaderboards (Pete, Nov 30 2026): two regions per board, 1-2, 3-4, 5-6,
+      // 7-8 in order (the fan's own pair drawn for the school), each followed by its two
+      // regions' Most Runs matchups; Connect, Contribute and Remember sit between the boards.
       runsLeaders: leadersBase ? (() => {
-        const pairs = [[1, 2], [3, 4], [5, 6], [7, 8]];
-        const mine = pairs.find(p => p.includes(Number(game.region)));
+        const own = Number(story.tournamentEditorial?.homeRegion ?? game.region);
         const dir = `${leadersBase}/${iso(ready.period_end)}`;
-        const boards = [...(mine ? [{ url: `${dir}/${homeHsid}.png`, pair: mine }] : []),
-          ...pairs.filter(p => p !== mine).map(p => ({ url: `${dir}/pair-${p[0]}-${p[1]}.png`, pair: p }))];
+        const notes = (r: number) => (story.tournamentEditorial?.leaders || []).find((x: { region: number }) => x.region === r)?.items || [];
         return { subtitle: `Season runs through Week ${Number(ready.week)}.${Number(ready.week) >= 4 ? ' Knocked-out schools keep scoring here.' : ''}`,
-          boards: boards.map(b => ({ url: b.url, alt: `Total Runs Leaderboard: Region ${b.pair[0]} and Region ${b.pair[1]}` })) };
+          boards: [[1, 2], [3, 4], [5, 6], [7, 8]].map(pair => ({ url: pair.includes(own) ? `${dir}/${homeHsid}.png` : `${dir}/pair-${pair[0]}-${pair[1]}.png`,
+            alt: `Total Runs Leaderboard: Region ${pair[0]} and Region ${pair[1]}`,
+            heading: `Regions ${pair[0]} & ${pair[1]} · Most Runs matchups to watch`,
+            spotlights: pair.flatMap(notes).map((m: { title: unknown; text: unknown }) => ({ title: publicText(m.title, 'spotlight title'), text: publicText(m.text, 'spotlight') })) })) };
       })() : undefined });
     rowKeys.weekly_player_lines = rows.weekly_player_lines.map(row => [iso(row.period_start), row.hsid, row.yatid, row.team_name]);
     rowKeys.weekly_box_scores = rows.weekly_box_scores.map(row => [row.season_key, row.region, row.game_id]);

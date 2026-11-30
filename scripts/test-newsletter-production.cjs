@@ -26,3 +26,6 @@ require('./newsletter-season-line.test.ts');
 require('../src/lib/newsletter/recipientDirectory.test.ts');
 
 require('../src/lib/newsletter/rehearsalDeliveryGuard.test.ts');
+
+require('../src/lib/newsletter/tournamentEditorial.test.ts');
+require('../src/lib/newsletter/weeklyStory.test.ts');
