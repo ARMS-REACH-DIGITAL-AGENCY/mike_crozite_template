@@ -8,6 +8,7 @@ export const REVIEW_BASE='https://mike-crozite-template-git-test-a81a21-arms-rea
 const assets='https://raw.githubusercontent.com/ARMS-REACH-DIGITAL-AGENCY/mike_crozite_template/ccr-0ad18095-umgndf/nl';
 export const REHEARSAL_IMAGE_ENV={
   NEWSLETTER_BOARD_IMAGE_BASE:assets+'/digest',
+  NEWSLETTER_DIGEST_MASTHEAD_BASE:assets+'/digest/masthead',
   NEWSLETTER_GAZETTE_BANNER_BASE:assets+'/gazette/banner',
   NEWSLETTER_TEAM_LOGO_BASE:assets+'/gazette/logo',
   NEWSLETTER_BRACKET_MADNESS_BASE:assets+'/gazette/bracket',

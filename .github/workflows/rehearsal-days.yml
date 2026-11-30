@@ -78,6 +78,7 @@ jobs:
       - name: Start the reader (the site, on the QA database)
         env:
           NEWSLETTER_BOARD_IMAGE_BASE: ${{ env.NL }}/digest
+          NEWSLETTER_DIGEST_MASTHEAD_BASE: ${{ env.NL }}/digest/masthead
           NEWSLETTER_GAZETTE_BANNER_BASE: ${{ env.NL }}/gazette/banner
           NEWSLETTER_TEAM_LOGO_BASE: ${{ env.NL }}/gazette/logo
           NEWSLETTER_BRACKET_MADNESS_BASE: ${{ env.NL }}/gazette/bracket
@@ -94,6 +95,7 @@ jobs:
         env:
           REHEARSAL_LIVE_FAN_TOKEN: ${{ secrets.REHEARSAL_LIVE_FAN_TOKEN }}
           NEWSLETTER_BOARD_IMAGE_BASE: ${{ env.NL }}/digest
+          NEWSLETTER_DIGEST_MASTHEAD_BASE: ${{ env.NL }}/digest/masthead
           NEWSLETTER_GAZETTE_BANNER_BASE: ${{ env.NL }}/gazette/banner
           NEWSLETTER_TEAM_LOGO_BASE: ${{ env.NL }}/gazette/logo
           NEWSLETTER_BRACKET_MADNESS_BASE: ${{ env.NL }}/gazette/bracket
