@@ -66,7 +66,8 @@ export type WeeklyGazetteInput = {
   /** The close (Pete, Nov 25 2026): a thank-you to the home team's main sponsor, in the sponsor's own words. */
   sponsor?: { name: string; text: string; link?: { label: string; url: string } };
   /** The three feature stories' paragraphs; a placeholder shows until each is supplied. */
-  features?: { connect?: string[]; contribute?: string[]; remember?: string[] };
+  /** Connect, Contribute, Remember (Pete, Nov 30 2026): full stories, pictures as absolute URLs. */
+  features?: Partial<Record<'connect' | 'contribute' | 'remember', GazetteFeature>>;
   /** The article's promotion of the edition's Connect, Contribute and Remember features. */
   promo?: string;
   runsLeaders?: { subtitle: string; boards: { url: string; alt: string; heading?: string; spotlights?: { title: string; text: string }[] }[] };
@@ -180,6 +181,27 @@ function tables(t: GazetteTables): { html: string; text: string[] } {
 const WIDE = (url: string, alt: string) => `<img src="${esc(url)}" width="600" alt="${esc(alt)}" style="display:block;width:100%;max-width:600px;height:auto;margin:0 auto;border:0">`;
 const STYLE = '.p{padding:22px 22px}.h{text-align:center;font:bold 30px/1.1 Georgia,serif;margin:0 0 12px}.k{text-align:center;font:bold 10px Arial;letter-spacing:.17em;color:#19583f;margin:0 0 6px}.sec{border-bottom:3px solid #202820}@media only screen and (max-width:600px){.lz td.lzc{display:block!important;width:100%!important;padding:0!important}.lz td.lzg{display:none!important}.dr td{padding-left:0!important;padding-right:0!important}.dr td:first-child{padding-left:2px!important}}';
 const FEATURES = [{ key: 'connect', heading: 'Connect' }, { key: 'contribute', heading: 'Contribute' }, { key: 'remember', heading: 'Remember' }] as const;
+export type GazetteFeature = { kicker?: string; title: string; image?: { url: string; alt: string }; paragraphs: string[];
+  steps?: { title: string; text: string; images: { url: string; caption: string }[] }[]; closing?: string[]; link?: { label: string; url: string }; button?: { label: string; url: string } };
+// One feature story, in the edition's text margins; its picture runs the full width.
+function featureHtml(heading: string, f: GazetteFeature): string {
+  const pic = (u: string, alt: string) => safeUrl(u) ? `<img src="${esc(safeUrl(u)!)}" alt="${esc(alt)}" width="600" style="display:block;width:100%;max-width:600px;height:auto;border:0">` : '';
+  const stepPics = (imgs: { url: string; caption: string }[]) => imgs.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:4px 0 14px"><tr>`
+    + imgs.map((m) => `<td valign="top" width="50%" style="width:50%;padding:0 6px 0 0;font:12px/1.35 Arial,Helvetica,sans-serif;color:#555">${safeUrl(m.url) ? `<img src="${esc(safeUrl(m.url)!)}" alt="${esc(m.caption)}" width="260" style="display:block;width:100%;max-width:260px;height:auto;border:1px solid #d7dacd;border-radius:8px">` : ''}<div style="padding-top:6px">${esc(m.caption)}</div></td>`).join('')
+    + (imgs.length === 1 ? '<td width="50%"></td>' : '') + `</tr></table>` : '';
+  return `<div style="padding:26px 0 24px;border-top:3px solid #202820;border-bottom:3px solid #202820;margin-bottom:18px"><div style="padding:0 22px">`
+    + `<p style="margin:0 0 6px;font:bold 12px Arial,Helvetica,sans-serif;letter-spacing:.2em;color:#19583f;text-transform:uppercase">${esc(heading)}${f.kicker ? ` · ${esc(f.kicker)}` : ''}</p>`
+    + `<h2 style="margin:0 0 14px;font:bold 26px/1.2 Georgia,serif;text-align:left;text-transform:uppercase">${esc(f.title)}</h2></div>`
+    + (f.image ? `<div style="padding:0 0 16px">${pic(f.image.url, f.image.alt)}</div>` : '')
+    + `<div style="padding:0 22px">` + f.paragraphs.map((t) => P(t)).join('')
+    + (f.steps || []).map((st) => `<h3 style="margin:18px 0 6px;font:bold 18px/1.25 Arial,Helvetica,sans-serif;text-transform:uppercase">${esc(st.title)}</h3>${P(st.text)}${stepPics(st.images)}`).join('')
+    + (f.closing || []).map((t) => `<p style="margin:14px 0 0;font:bold 17px/1.4 Georgia,serif;text-align:center">${esc(t)}</p>`).join('')
+    + (f.link && safeUrl(f.link.url) ? `<p style="margin:14px 0 0;font:bold 14px Arial,Helvetica,sans-serif"><a href="${esc(safeUrl(f.link.url)!)}" style="color:#19583f">${esc(f.link.label)}</a></p>` : '')
+    + (f.button && safeUrl(f.button.url) ? `<p style="margin:18px 0 0;text-align:center"><a href="${esc(safeUrl(f.button.url)!)}" style="display:inline-block;padding:14px 26px;background:#111;color:#fff;font:bold 15px Arial,Helvetica,sans-serif;letter-spacing:.06em;text-decoration:none;text-transform:uppercase;border-radius:4px">${esc(f.button.label)}</a></p>` : '')
+    + `</div></div>`;
+}
+const featureText = (heading: string, f: GazetteFeature) => [heading.toUpperCase(), f.kicker || '', f.title.toUpperCase(), ...f.paragraphs,
+  ...(f.steps || []).flatMap((st) => [st.title.toUpperCase(), st.text]), ...(f.closing || []), f.link ? `${f.link.label} ${f.link.url}` : '', f.button ? `${f.button.label}: ${f.button.url}` : ''];
 const P = (text: string, extra = '') => `<p style="margin:0 0 14px;font:17px/1.7 Georgia,serif${extra}">${esc(text)}</p>`;
 
 export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: string; text: string } {
@@ -252,8 +274,9 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
     ...[0, 1, 2, 3].map((g) => {
       const group = leaders.slice(g, g + 1).map((b) => `<div style="padding:0 0 12px">${WIDE(b.url, b.alt)}</div>` + heading(b.heading) + items(b.spotlights || []) + `<div style="height:16px"></div>`).join('');
       const f = FEATURES[g];
-      const feature = f ? `<div style="padding:26px 22px 24px;border-top:3px solid #202820;border-bottom:3px solid #202820;margin-bottom:18px"><h2 style="margin:0 0 10px;font:bold 28px/1.15 Georgia,serif;text-align:left;text-transform:uppercase">${f.heading}</h2>`
-        + (input.features?.[f.key]?.length ? input.features[f.key]!.map((t) => P(t)).join('') : `<p style="margin:0;font:italic 15px/1.6 Georgia,serif;color:#888">[${f.heading} feature story placeholder]</p>`) + `</div>` : '';
+      // A school without a story for this slot shows no block (never a placeholder to real fans).
+      const story = f ? input.features?.[f.key] : undefined;
+      const feature = f && story ? featureHtml(f.heading, story) : '';
       // Without leaderboards the three features still run, one after another.
       return leaders.length ? group + feature : feature;
     }),
@@ -269,7 +292,7 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
     ...(madness.length ? ['BRACKET MADNESS AROUND THE COUNTRY', input.bracketMadness!.subtitle, ...madness.flatMap((b) => [b.alt, b.heading || '', ...b.pairs.map((m) => `${m.home} vs. ${m.away}`), ...b.writeUps.flatMap((m) => [m.title, m.text])])] : []),
     ...(leaders.length ? ["IT AIN'T OVER TILL IT'S OVER", input.runsLeaders!.subtitle] : []),
     ...[0, 1, 2, 3].flatMap((g) => [...leaders.slice(g, g + 1).flatMap((b) => [b.alt, b.heading || '', ...(b.spotlights || []).flatMap((m) => [m.title, m.text])]),
-      ...(FEATURES[g] ? [FEATURES[g].heading.toUpperCase(), ...(input.features?.[FEATURES[g].key]?.length ? input.features[FEATURES[g].key]! : [`[${FEATURES[g].heading} feature story placeholder]`])] : [])]),
+      ...(FEATURES[g] && input.features?.[FEATURES[g].key] ? featureText(FEATURES[g].heading, input.features[FEATURES[g].key]!) : [])]),
   ].filter(Boolean).join('\n\n');
   return { html, text };
 }

@@ -5,7 +5,8 @@
 // No raw feeds, scorer, sender, sponsor lookup or database writes belong here.
 import { createHash } from 'node:crypto';
 import { newsletterImageBase } from './newsletterImages';
-import { renderWeeklyGazetteLayout, type GazetteBatRow, type GazettePitchRow, type GazetteTables } from './weeklyGazetteLayout';
+import { gazetteFeatures } from './gazetteFeatures';
+import { renderWeeklyGazetteLayout, type GazetteBatRow, type GazetteFeature, type GazettePitchRow, type GazetteTables } from './weeklyGazetteLayout';
 import { nearbyGames, regionTopGames } from './regionBoard';
 import { renderDailyDigestLayout, type DailyDigestPresentation, type DailyDigestSlot } from './dailyDigestLayout';
 
@@ -401,6 +402,17 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
       // SuperFans only (Pete, Nov 25 2026): their favorites from outside the home school.
       favorites: recipient.is_superfan && favRows.length ? { count: favRows.length, tables: { batters: fBat, pitchers: fPit, teamOpsPlus: null, teamFipMinus: null, totalWl: [0, 0] } } : undefined,
       links: { statDrawer: drawer },
+      // Connect, Contribute, Remember (Pete, Nov 30 2026): pictures and links from the school's
+      // own public site (in a simulation the review site needs a login, so its asset address).
+      features: (() => { const site = options.assetBaseUrl || base; if (!site) return undefined;
+        const abs = (path: string) => new URL('/' + path, site).toString(), home = new URL('/', site).toString();
+        const set = gazetteFeatures(homeHsid), out: Partial<Record<'connect' | 'contribute' | 'remember', GazetteFeature>> = {};
+        for (const key of ['connect', 'contribute', 'remember'] as const) { const f = set[key]; if (!f) continue;
+          out[key] = { kicker: f.kicker, title: f.title, paragraphs: f.paragraphs, closing: f.closing,
+            image: f.image ? { url: abs(f.image.path), alt: f.image.alt } : undefined,
+            steps: f.steps?.map((st) => ({ title: st.title, text: st.text, images: st.images.map((m) => ({ url: abs(m.path), caption: m.caption })) })),
+            link: f.link ? { label: f.link.label, url: f.link.href === 'hamilton' ? 'https://hamilton.az.yatstats.com/' : home } : undefined, button: f.button ? { label: f.button.label, url: home } : undefined }; }
+        return out; })(),
       // Bracket Madness (Pete, Nov 29 2026): one board per region, in order 1 to 8; the fan's own
       // region is drawn for the school (its game between the red rules). Under each board, that
       // region's write-ups for the week: a header, next round's matchups, then the stories.
