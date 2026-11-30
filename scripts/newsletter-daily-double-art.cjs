@@ -1,5 +1,5 @@
 // Draws the Digest's Daily Double (Pete, Nov 30 2026) as one 1200 px picture; cut it into the
-// slices in public/img/newsletter/daily-double (top band 0-352 px, then one slice per card).
+// slices in public/img/newsletter/daily-double (top band 0 to the cards' top, then one slice per card).
 //   node scripts/newsletter-daily-double-art.cjs out.png pair "<flyer>::PROGRAM ANNOUNCEMENT::fit" "<card>::SPONSOR ANNOUNCEMENT::cover"
 // The Daily Double as Pete drew it (Nov 30 2026): the flat-bottomed DAILY DOUBLE starburst spans the width over the cards, the DID YOU KNOW...? callout
 // sits on top, tucked under the lettering,
@@ -8,8 +8,8 @@ const { chromium } = require('playwright'); const fs = require('fs'); const path
 const [,, out, variant, ...cards] = process.argv; // cards: "image::badge::mode"
 const b64 = (f) => 'data:' + (f.endsWith('.png') ? 'image/png' : f.endsWith('.webp') ? 'image/webp' : 'image/jpeg') + ';base64,' + fs.readFileSync(f).toString('base64');
 (async () => {
-  const W = 1200, CW = 470, CH = 658, TOP = 352, GAP = 36;
-  const LW = 1176, LTOP = 8, FLAT = LTOP + Math.round(LW * 300 / 1080); // the starburst's flat bottom edge
+  const W = 1200, CW = 450, CH = 630, GAP = 36, PILL = Math.round(CW * 1.06);
+  const LW = 1196, LTOP = 6, FLAT = LTOP + Math.round(LW * 300 / 1080), TOP = FLAT + 14; // the starburst's flat bottom edge; the cards tuck under it
   const n = cards.length, total = n * CW + (n - 1) * GAP, x0 = (W - total) / 2;
   const font = fs.readFileSync(path.join(process.cwd(), 'public/fonts/lilita-one-latin.woff2')).toString('base64');
   const logo = b64(path.join(process.cwd(), 'public/img/newsletter/daily-double/logo-flat.png'));
@@ -24,8 +24,11 @@ const b64 = (f) => 'data:' + (f.endsWith('.png') ? 'image/png' : f.endsWith('.we
   const H = TOP + CH + 22 + 70 + 24;
   const html = `<html><head><style>@font-face{font-family:Lilita;src:url(data:font/woff2;base64,${font}) format('woff2')}
     body{margin:0;background:#fff}#c{position:relative;width:${W}px;height:${H}px;background:#fff;overflow:hidden}
-    .callout{position:absolute;z-index:3;transform:translate(-50%,-50%);white-space:nowrap;background:#fff;border:6px solid #173b21;border-radius:18px;padding:10px 34px 7px;font:400 50px/1 Lilita,sans-serif;letter-spacing:1px;color:#173b21;box-shadow:0 0 0 5px #fff,0 5px 12px rgba(0,0,0,.3)}
-    .badge{position:absolute;transform:translateX(-50%);white-space:nowrap;background:#d0021b;border:5px solid #173b21;border-radius:16px;padding:8px 26px 6px;font:400 34px/1 Lilita,sans-serif;letter-spacing:1px;color:#f6d66b;-webkit-text-stroke:2px #173b21;paint-order:stroke fill;text-shadow:0 3px 0 #173b21;box-shadow:0 0 0 4px #fff,0 4px 10px rgba(0,0,0,.25)}
+    .badge,.callout{position:absolute;box-sizing:border-box;width:${PILL}px;text-align:center;white-space:nowrap;border:5px solid #173b21;border-radius:16px;padding:8px 10px 6px;font:400 34px/1 Lilita,sans-serif;letter-spacing:1px;box-shadow:0 0 0 4px #fff,0 4px 10px rgba(0,0,0,.25)}
+    .badge{transform:translateX(-50%);background:#d0021b;color:#f6d66b;-webkit-text-stroke:2px #173b21;paint-order:stroke fill;text-shadow:0 3px 0 #173b21}
+    .callout{z-index:3;transform:translate(-50%,-50%);background:#fff;color:#173b21}
+    .callout:before{content:"";position:absolute;left:50%;bottom:-25px;transform:translateX(-50%);border-left:17px solid transparent;border-right:17px solid transparent;border-top:21px solid #173b21}
+    .callout:after{content:"";position:absolute;left:50%;bottom:-16px;transform:translateX(-50%);border-left:11px solid transparent;border-right:11px solid transparent;border-top:14px solid #fff}
   </style></head><body><div id="c">${cardHtml}<div class="callout" style="left:${W / 2}px;top:${FLAT}px">DID YOU KNOW...?</div><img src="${logo}" style="position:absolute;left:${(W - LW) / 2}px;top:${LTOP}px;width:${LW}px;z-index:0;filter:drop-shadow(7px 0 0 #fff) drop-shadow(-7px 0 0 #fff) drop-shadow(0 7px 0 #fff) drop-shadow(0 -7px 0 #fff) drop-shadow(0 3px 6px rgba(0,0,0,.25))"></div></body></html>`;
   const b = await chromium.launch(); const p = await b.newPage({ deviceScaleFactor: 1 });
   await p.setContent(html); await p.evaluate(() => document.fonts.ready); await p.evaluate(() => Promise.all([...document.images].map(i => i.decode())));
