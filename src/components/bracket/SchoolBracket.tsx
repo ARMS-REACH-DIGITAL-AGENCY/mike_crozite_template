@@ -24,7 +24,7 @@ import { createPortal } from 'react-dom';
 import {
   type ActiveRosterPlayer, type GameBox, type GameRow, type Index, type LbGame,
   LAST_WEEK, LBT_ROUNDS, REGIONS, WORLD_SERIES, Face, Styles,
-  StatsDot, abbr, bracketKnockouts, correctedRosterGame, fmtDate, fmtRange, loadActiveRoster, loadBoxes, refreshBoxes, loadIndex, loadLb, place, previewDate, rankRegion, shortName, standings,
+  StatsDot, abbr, bracketKnockouts, bracketWinner, correctedRosterGame, fmtDate, fmtRange, loadActiveRoster, loadBoxes, refreshBoxes, loadIndex, loadLb, place, previewDate, rankRegion, shortName, standings,
 } from './gallery';
 import { type CurrentPlayerIdentity, type Star, type WeekCard, calendar, leadWeek, loadCurrentPlayerIdentities, loadStars, masterGames, records, liveBoard, runsThrough, schoolSeason, starLine } from './schoolSeason';
 import { type FantasyStageKey, selectStage, stageKeyForWeek, useBracketNav } from './bracketNav';
@@ -528,6 +528,8 @@ function RegionColumn({ index, lb, me, final, decided, onRules }: { index: Index
   // the school's second loss in a round's series is final (decided: the last final week).
   const knockouts = useMemo(() => bracketKnockouts(index), [index]);
   const alive = (h: number) => { const k = knockouts.get(h); return !k || k.week > decided; };
+  // The last school standing gets the trophy in place of the bracket mark (Pete, Nov 30 2026).
+  const winner = useMemo(() => bracketWinner(index, decided, knockouts), [index, decided, knockouts]);
   const listRef = useRef<HTMLDivElement | null>(null);
   // Bring this school's line into view (inside the list only).
   useEffect(() => {
@@ -655,7 +657,7 @@ function RegionColumn({ index, lb, me, final, decided, onRules }: { index: Index
             {!seeded && <span className="rk">{`R${region}-S${index.schools[s.h]?.[2] ?? '—'}`}</span>}
             <a href={`/${s.h}#sec-fantasy`}>{seeded && <b className="sd">{view === 'az' ? `R${region} ` : ''}#{index.schools[s.h]?.[2] ?? '—'}</b>}{shortName(index.schools[s.h]?.[0] || '')}<small>{place(index.schools[s.h]?.[0] || '')}</small></a>
             {/* The runs and the bracket mark are one unit (Pete, Nov 30 2026). */}
-            <span className="rf"><span className="n">{s.rf}</span><span className="bm">{alive(s.h) && <BracketMark4 />}</span></span>
+            <span className="rf"><span className="n">{s.rf}</span><span className="bm">{s.h === winner ? <span className="yfp-lb-trophy" role="img" aria-label="Bracket champion">🏆</span> : alive(s.h) && <BracketMark4 />}</span></span>
           </li>
         ))}</ol>
       </div>
@@ -1416,6 +1418,7 @@ export default function SchoolBracket({ hsid }: { hsid: string }) {
         .yfp-lb li .rf .bm { display:inline-flex; align-items:center; width:1.6em; }
         .yfp-lb-mark { display:block; width:1.6em; height:.8em; background-color:#ffd34f; -webkit-mask:url('/img/nav/fantasy-bracket-4.png') left center / contain no-repeat; mask:url('/img/nav/fantasy-bracket-4.png') left center / contain no-repeat; }
         body.light-theme .yfp-lb-mark { background-color:#b8901a; }
+        .yfp-lb-trophy { display:block; font-size:.95em; line-height:1; }
         /* The seed is quiet, as on the scoreboard (.yfp-green-seed; Pete, Nov 24 2026). */
         .yfp-lb li a .sd, .yfp-lb li.me a .sd { margin-right:.4em; font:400 .72em/1 var(--yfp-sb),"Arial Narrow",Oswald,sans-serif; color:var(--yfp-muted,rgba(255,255,255,.6)); font-variant-numeric:tabular-nums; }
         .yfz-panel .yfp-lb li a small { margin-left:6px; color:var(--yfp-muted); font-size:.78em; font-weight:400; }

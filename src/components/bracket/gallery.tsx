@@ -258,6 +258,18 @@ export function bracketKnockouts(index: Index) {
   }
   return out;
 }
+// The bracket winner (Pete, Nov 30 2026): the winner of the last round's one series, once the
+// other finalist's second loss in it is final (decided: the last final week). Null until then.
+export function bracketWinner(index: Index, decided: number, knockouts = bracketKnockouts(index)): number | null {
+  const last = [...index.rounds].sort((a, b) => b.r - a.r)[0];
+  if (!last || last.series.length !== 1) return null;
+  const s = last.series[0];
+  for (const [winner, loser] of [[s[1], s[2]], [s[2], s[1]]]) {
+    const k = knockouts.get(loser);
+    if (k && k.round === last.r && k.week <= decided) return winner;
+  }
+  return null;
+}
 export const ip = (outs: number) => `${Math.floor(outs / 3)}.${outs % 3}`;
 export const rate = (v: number) => (v >= 1 ? v.toFixed(3) : v.toFixed(3).replace(/^0/, ''));
 

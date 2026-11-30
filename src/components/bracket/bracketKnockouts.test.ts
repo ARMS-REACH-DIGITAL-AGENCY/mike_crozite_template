@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Index, GameRow } from './gallery';
-import { bracketKnockouts } from './gallery';
+import { bracketKnockouts, bracketWinner } from './gallery';
 
 const day = (n: number) => new Date(Date.UTC(2027, 1, 1) + n * 86400000).toISOString().slice(0, 10);
 const weeks = Array.from({ length: 34 }, (_, i) => [day(i * 7), day(i * 7 + 6)] as [string, string]);
@@ -29,4 +29,16 @@ test('a game not yet decided knocks no one out', () => {
   const index = { season: 2027, weeks, schools: {}, rounds: [{ r: 1, name: 'Round 1', start: '', end: '', series: [
     [3, 2, 1, 1, 128, 2, [1, 0], [g(1, 2), [2, 2, 2, 1, 'runs', [], null] as GameRow]]] }] } as unknown as Index;
   assert.equal(bracketKnockouts(index).size, 0);
+});
+
+test('the bracket winner gets the trophy once the other finalist has lost twice', () => {
+  // Round 10, weeks 28-30: school 2 wins games 1 and 2.
+  const final = [[28, 28, 2, 1, 'runs', [], 2], [29, 29, 2, 1, 'runs', [], 2], [30, 30, 2, 1, 'runs', [], 1]] as GameRow[];
+  const index = { season: 2027, weeks, schools: {}, rounds: [
+    { r: 9, name: 'Round 9', start: '', end: '', series: [[0, 2, 3, 1, 4, 2, [2, 0], [[25, 25, 2, 3, 'runs', [], 2], [26, 26, 2, 3, 'runs', [], 2]]], [0, 1, 4, 2, 3, 1, [2, 0], [[25, 25, 1, 4, 'runs', [], 1], [26, 26, 1, 4, 'runs', [], 1]]]] },
+    { r: 10, name: 'Round 10', start: '', end: '', series: [[0, 2, 1, 1, 2, 2, [2, 1], final]] },
+  ] } as unknown as Index;
+  assert.equal(bracketWinner(index, 28), null);
+  assert.equal(bracketWinner(index, 29), 2);
+  assert.equal(bracketWinner(index, 30), 2);
 });
