@@ -584,23 +584,29 @@ export function buildNewsletterPublication(input: PublicationInput) {
             // extras keep the bracket's own story after it.
             let told = { title: st.title, story: dailySetupLine(storyTeam(me, mine ? row.home_seed : row.away_seed),
               storyTeam(mine ? g[3] : g[2], mine ? row.away_seed : row.home_seed), 'Round ' + row.round) + ' ' + st.summary };
-            if (saved.storyInning >= 0 && saved.storyInning <= 6 && box) {
-              const kk = saved.storyInning, runsAt = g[5] || [];
+            if (saved.storyInning >= 0 && box && (saved.storyInning <= 6 || saved.isFinal)) {
+              const kk = saved.isFinal ? 7 : saved.storyInning, runsAt = g[5] || [];
               const at = (i: number, homeSide: boolean) => Number(runsAt[i * 2 + (homeSide ? 0 : 1)] || 0);
               let mb = 0, tb = 0;
               for (let i = 0; i < kk; i++) { mb += at(i, mine); tb += at(i, !mine); }
               const mySide = mine ? box.h : box.a, oppSide = mine ? box.a : box.h;
-              const prior = row.stage === 'bracket' ? rows.filter((r) => r.stage === 'bracket' && r.region === row.region && r.round === row.round
-                && r.series_no === row.series_no && r.game_no < row.game_no) as (Row & { winner_hsid?: number | null })[] : [];
+              // The series so far, for every best-of-3 (bracket and Total Runs alike).
+              const prior = rows.filter((r) => r.stage === row.stage && r.region === row.region && r.round === row.round
+                && r.series_no === row.series_no && r.game_no < row.game_no) as (Row & { winner_hsid?: number | null })[];
               told = dailyGameStory({
                 key: season.season_key + '/' + region + '/' + g[0], k: kk,
                 school: storyTeam(me, mine ? row.home_seed : row.away_seed), opponent: storyTeam(mine ? g[3] : g[2], mine ? row.away_seed : row.home_seed),
                 schoolHome: mine,
                 stage: 'Round ' + row.round,
                 bracket: row.stage === 'bracket', gameNo: row.game_no,
-                series: row.stage === 'bracket' ? { mine: prior.filter((r) => Number(r.winner_hsid) === me).length, theirs: prior.filter((r) => r.winner_hsid != null && Number(r.winner_hsid) !== me).length } : undefined,
+                series: { mine: prior.filter((r) => Number(r.winner_hsid) === me).length, theirs: prior.filter((r) => r.winner_hsid != null && Number(r.winner_hsid) !== me).length },
                 mineBefore: mb, theirsBefore: tb, mine: at(kk, mine), theirs: at(kk, !mine),
-                myStars: starsOf(mySide.days?.[kk] || []), theirStars: starsOf(oppSide.days?.[kk] || []),
+                myStars: saved.isFinal ? [] : starsOf(mySide.days?.[kk] || []), theirStars: saved.isFinal ? [] : starsOf(oppSide.days?.[kk] || []),
+                // The final (4 a.m. Monday): the 8th, the 9th and any extra inning, in fantasy terms only.
+                final: saved.isFinal ? { round: Number(row.round),
+                  late: Array.from({ length: Math.max(0, Math.floor(runsAt.length / 2) - 7) }, (_, j) => ({ inning: j + 8, mine: at(j + 7, mine), theirs: at(j + 7, !mine) }))
+                    .filter((inn, j, all) => j < 2 || inn.mine || inn.theirs || all.slice(j + 1).some(x => x.mine || x.theirs)),
+                  won: g[6] == null ? null : Number(g[6]) === me } : undefined,
               });
             }
             stories.push({

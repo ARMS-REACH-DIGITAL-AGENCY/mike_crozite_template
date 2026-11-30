@@ -25,6 +25,11 @@ export type DailyStoryFacts = {
   series?: { mine: number; theirs: number };
   mineBefore: number; theirsBefore: number; mine: number; theirs: number;
   myStars: StoryStar[]; theirStars: StoryStar[];
+  /** The game is over (it ends at 4 a.m. Monday): the 8th, the 9th and any extra inning, then the
+   * final. mineBefore/theirsBefore are the runs through the 7th. Told in the fantasy game's own
+   * terms only (Pete, Nov 30 2026: no "the 9th is the alumni's real clubs"); the scoring is
+   * explained in its own box under the scoreboard. */
+  final?: { round: number; late: { inning: number; mine: number; theirs: number }[]; won: boolean | null };
 };
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -75,6 +80,7 @@ export function dailySetupLine(school: StoryTeam, opponent: StoryTeam, stage: st
 }
 
 export function dailyGameStory(f: DailyStoryFacts): { title: string; story: string } {
+  if (f.final) return finalStory(f, f.final);
   const seed = `${f.key}/${f.k}/${f.school.name}`;
   const day = DAYS[f.k] || '', inning = ORD(f.k + 1);
   const S = f.school.name, O = f.opponent.name;
@@ -140,5 +146,44 @@ export function dailyGameStory(f: DailyStoryFacts): { title: string; story: stri
   } else {
     title = star && star.kind === 'pit' ? `${last(star.name).toUpperCase()} HOLDS THE LINE` : pick([`ZEROS ON ${day.toUpperCase()}`, `A ${day.toUpperCase()} STANDOFF`, `NOBODY BLINKS IN THE ${inning.toUpperCase()}`], seed + 't');
   }
+  return { title, story: sentences.join(' ') };
+}
+
+// The game's last chapter: the late innings, the final and where the series stands.
+function finalStory(f: DailyStoryFacts, fin: NonNullable<DailyStoryFacts['final']>): { title: string; story: string } {
+  const S = f.school.name, O = f.opponent.name, SS = S.toUpperCase(), OO = O.toUpperCase();
+  const seed = `${f.key}/final/${S}`;
+  const myHalf = f.schoolHome ? 'bottom' : 'top', theirHalf = f.schoolHome ? 'top' : 'bottom';
+  const sentences = [dailySetupLine(f.school, f.opponent, f.stage)];
+  let a = f.mineBefore, b = f.theirsBefore;
+  sentences.push(a === b ? `It was ${a}-${b} after seven.` : `${a > b ? S : O} led ${Math.max(a, b)}-${Math.min(a, b)} after seven.`);
+  const scoring: string[] = [];
+  for (const inn of fin.late) {
+    const halves = [{ mineSide: !f.schoolHome, n: f.schoolHome ? inn.theirs : inn.mine }, { mineSide: f.schoolHome, n: f.schoolHome ? inn.mine : inn.theirs }];
+    for (const h of halves) {
+      if (!h.n) continue;
+      const [before, oppBefore] = h.mineSide ? [a, b] : [b, a];
+      if (h.mineSide) a += h.n; else b += h.n;
+      const [after, oppAfter] = h.mineSide ? [a, b] : [b, a];
+      const answer = halves[0].n > 0 && h === halves[1];
+      scoring.push(answer
+        ? `${h.mineSide ? S : O} answered in the bottom half ${effect(before, oppBefore, after, oppAfter)}.`
+        : `${h.mineSide ? S : O} ${pick(['pushed across', 'scratched out', 'added'], seed + inn.inning + h.mineSide)} ${runs(h.n)} in the ${h.mineSide ? myHalf : theirHalf} of the ${ORD(inn.inning)} ${effect(before, oppBefore, after, oppAfter)}.`);
+    }
+  }
+  sentences.push(scoring.length ? scoring.join(' ') : `Neither side scored after that.`);
+  const extra = fin.late.some(i => i.inning >= 10);
+  const won = fin.won ?? (a > b);
+  sentences.push(`Final${extra ? ` in ${fin.late.length + 7} innings` : ''}: ${won ? `${S} ${a}, ${O} ${b}` : `${O} ${b}, ${S} ${a}`}.`);
+  // The series after this game.
+  const w = (f.series?.mine || 0) + (won ? 1 : 0), l = (f.series?.theirs || 0) + (won ? 0 : 1);
+  const clinchedNow = (won && w === 2 && (f.series?.mine || 0) < 2) || (!won && l === 2 && (f.series?.theirs || 0) < 2);
+  let series: string;
+  if (w >= 2 && won && clinchedNow) series = f.bracket ? `${S} wins the series ${w}-${l} and moves on to Round ${fin.round + 1}.` : `${S} wins the series ${w}-${l}.`;
+  else if (l >= 2 && !won && clinchedNow) series = f.bracket ? `${O} wins the series ${l}-${w}. ${S} plays on in the Most Runs Tournament, where every run still counts.` : `${O} wins the series ${l}-${w}.`;
+  else if (w + l >= 3) series = `The series ends ${Math.max(w, l)}-${Math.min(w, l)}, ${w > l ? S : O}.`;
+  else series = w === l ? `The series is tied ${w}-${l}.` : `${w > l ? S : O} leads the series ${Math.max(w, l)}-${Math.min(w, l)}.`;
+  sentences.push(series);
+  const title = clinchedNow ? `${won ? SS : OO} WINS THE SERIES` : won ? `${SS} WINS, ${a}-${b}` : `${OO} WINS, ${b}-${a}`;
   return { title, story: sentences.join(' ') };
 }
