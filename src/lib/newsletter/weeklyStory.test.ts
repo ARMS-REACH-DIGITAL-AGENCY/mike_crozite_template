@@ -19,6 +19,9 @@ test('mid-series: result, series status, who led the way', () => {
   const away = weeklyStory(g(1, 1, 8, 1), 15525, [g(1, 1, 8, 1)], info, '2026-03-23', '2026-03-29', '2026-03-30');
   assert.equal(away.title, 'Campo Verde falls to Hamilton, 8-1.');
   assert.equal(away.paragraphs[1], 'No Campo Verde alumni played this week.');
+  // The closing paragraph (Pete, Nov 29 2026: it was missing), without repeating the status.
+  assert.equal(s.paragraphs.length, 3);
+  assert.equal(s.paragraphs[2], 'Game 2 starts today and ends on Sunday. Be sure to check out the regional leaderboards below.');
 });
 
 test('series over: the TEST 3 sweep letter with the next opponent', () => {

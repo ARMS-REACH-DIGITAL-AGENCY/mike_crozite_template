@@ -59,6 +59,8 @@ async function main() {
     const page = await browser.newPage({ deviceScaleFactor: 1 });
     for (const p of pictures) {
       await page.setViewportSize({ width: p.width, height: p.height });
+      // The page is reused: clear the previous picture's ready flag first (Nov 29 2026).
+      await page.evaluate(() => { const w = window as unknown as { __ready?: boolean; __newsletterImageError?: string }; w.__ready = false; w.__newsletterImageError = undefined; });
       await page.setContent(p.html);
       await page.waitForFunction(() => (window as unknown as { __ready?: boolean }).__ready === true, null, { timeout: 15000 });
       const imageError = await page.evaluate(() => (window as unknown as { __newsletterImageError?: string }).__newsletterImageError);

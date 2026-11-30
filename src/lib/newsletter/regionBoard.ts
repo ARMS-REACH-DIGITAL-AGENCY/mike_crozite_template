@@ -23,7 +23,9 @@ export type BoardSide = {
 /** framed: the fan's own school's game, between red rules (Pete, Nov 24 2026). */
 /** bracket: a bracket game, marked with the bracket icon as in search (Pete, Nov 29 2026);
  *  a Total Runs game shows its series score without it. */
-export type BoardGame = { away: BoardSide; home: BoardSide; framed?: boolean; bracket?: boolean };
+/** status: the series in words for the whole game (Pete, Nov 29 2026), e.g. ['SERIES', 'TIED 1-1'],
+ *  ['HAMILTON', 'LEADS 2-0'], ['HAMILTON', 'WINS 2-1']; final: the series is decided. */
+export type BoardGame = { away: BoardSide; home: BoardSide; framed?: boolean; bracket?: boolean; status?: { lines: [string, string]; final?: boolean } };
 export type RegionBoardInput = {
   /** "REGION 3" */
   label: string;
@@ -46,8 +48,11 @@ const FOOT = 108;          // after the last rule: footer and bottom bar
 const CELL_X = 532, CELL_RIGHT = 1182, COLS = 11, GAP = 6;
 const CELL_W = (CELL_RIGHT - CELL_X - GAP * (COLS - 1)) / COLS;
 const NAME_RIGHT = 513;
+const COL_X = 14, COL_W = 160;   // the left column: bracket icon and the series in words
 const ASC = 0.952;          // Oswald: baseline below the top of a line-height:1 box
 
+// A gold record indicates a clinched series, not the winner of a single game.
+export function seriesClinched(record:string):boolean { return /^([23])-[01]$/.test(record); }
 function esc(value: unknown): string {
   return String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);
 }
@@ -130,19 +135,28 @@ export function regionBoardHtml(input: RegionBoardInput): string {
     parts.push(text(label, { size: 32, baseline: 309, center: cellLeft(i) + CELL_W / 2 + 0.75, width: 80, color: YELLOW, weight: 600, spacing: 1.5 })));
   // Games: away on top, home below.
   input.games.forEach((game, g) => {
-    // A bracket game carries the bracket icon, beside its series score, centred on the game.
-    if (game.bracket && input.bracketIcon) {
-      const size = 44, mid = TOP + g * BLOCK + 16 + 70;
-      parts.push(`<div style="position:absolute;left:98px;top:${mid - size / 2}px;width:${size}px;height:${size}px;background:${YELLOW};`
-        + `-webkit-mask:url('${esc(input.bracketIcon)}') center/contain no-repeat;mask:url('${esc(input.bracketIcon)}') center/contain no-repeat"></div>`);
+    // The left column, centred on the game (Pete, Nov 29 2026): the bracket icon for a bracket
+    // game, then the series in words, one line for the whole game instead of a record per row.
+    {
+      const mid = TOP + g * BLOCK + 16 + 70, icon = game.bracket && input.bracketIcon ? 38 : 0;
+      const st = game.status, textH = st ? 54 + (st.lines[0].length > 10 ? 27 : 0) : 0, gap = icon && st ? 8 : 0;
+      let y = mid - (icon + gap + textH) / 2;
+      if (icon) {
+        parts.push(`<div style="position:absolute;left:${COL_X + (COL_W - icon) / 2}px;top:${y}px;width:${icon}px;height:${icon}px;background:${YELLOW};`
+          + `-webkit-mask:url('${esc(input.bracketIcon!)}') center/contain no-repeat;mask:url('${esc(input.bracketIcon!)}') center/contain no-repeat"></div>`);
+        y += icon + gap;
+      }
+      if (st) parts.push(`<div style="position:absolute;left:${COL_X}px;top:${y}px;width:${COL_W}px;text-align:center;font:600 25px/27px Oswald,sans-serif;letter-spacing:.5px;`
+        + `color:${st.final ? YELLOW : MUTED};text-transform:uppercase"><div style="overflow-wrap:anywhere">${esc(st.lines[0])}</div><div style="white-space:nowrap">${esc(st.lines[1])}</div></div>`);
     }
     (['away', 'home'] as const).forEach((sideKey, row) => {
       const side = game[sideKey];
       const top = TOP + g * BLOCK + 16 + row * 72;
       const base = top + 52;
-      if (side.series) parts.push(text(`(${esc(side.series)})`, { size: 23, baseline: base - 6, left: 28, color: MUTED, weight: 600, spacing: 0.5 }));
       const seed = side.seed == null || side.seed === '' ? '' : `<span style="font-size:25px;letter-spacing:0.6px;font-weight:500;color:${YELLOW};vertical-align:11px;margin-right:10px">(#${esc(side.seed)})</span>`;
-      parts.push(text(`${seed}${esc(side.name.toUpperCase())}`, { size: 37, baseline: base, right: NAME_RIGHT, color: WHITE, weight: 500, spacing: 0.5 }));
+      // Long names shrink to fit (class "nm"), clear of the series score and bracket icon.
+      parts.push(`<div class="nm" style="position:absolute;top:${(base - ASC * 37).toFixed(2)}px;right:${W - NAME_RIGHT}px;max-width:${NAME_RIGHT - COL_X - COL_W - 12}px;text-align:right;`
+        + `font:500 37px/1 Oswald,sans-serif;letter-spacing:0.5px;color:${WHITE};white-space:nowrap">${seed}${esc(side.name.toUpperCase())}</div>`);
       for (let i = 0; i < 10; i++) {
         const v = side.innings[i];
         if (v == null || v === '') continue;
@@ -151,7 +165,7 @@ export function regionBoardHtml(input: RegionBoardInput): string {
       if (side.runs != null && side.runs !== '') parts.push(text(esc(side.runs), { size: 37, baseline: base, center: cellLeft(10) + CELL_W / 2, width: CELL_W, color: YELLOW, weight: 650 }));
     });
   });
-  parts.push(text('YAT?STATS ALUMNI BASEBALL · BRACKET TOURNAMENT', { size: 31, baseline: H - 49, center: 598, width: 1100, color: YELLOW, weight: 620, spacing: 3.18 }));
+  parts.push(text('YAT?STATS ALUMNI BASEBALL · BRACKET TOURNAMENT', { size: 31, baseline: H - 59, center: 598, width: 1100, color: YELLOW, weight: 620, spacing: 3.18 }));
   return `<!doctype html><html><head><meta charset="utf-8"><style>${input.fontCss}html,body{margin:0;padding:0;background:transparent}</style></head>`
     + `<body><div id="board" style="position:relative;width:${W}px;height:${H}px;overflow:hidden">${parts.join('')}</div></body></html>`;
 }
@@ -202,7 +216,7 @@ export function doubleRegionBoardHtml(input: DoubleBoardInput): string {
       (['away', 'home'] as const).forEach((key, row) => {
         const s = game[key];
         const base = D_TOP + g * D_BLOCK + 10 + row * (D_ROW + 4) + 27;
-        if (s.series) parts.push(text(`(${esc(s.series)})`, { size: 14, baseline: base - 3, left: x0 + 8, color: MUTED, weight: 600 }));
+        if (s.series) parts.push(text(`${seriesClinched(s.series)?'&#10003; ':''}(${esc(s.series)})`, { size: 14, baseline: base - 3, left: x0 + 8, color: seriesClinched(s.series)?YELLOW:MUTED, weight: seriesClinched(s.series)?800:600 }));
         const seed = s.seed == null || s.seed === '' ? '' : `<span style="font-size:14px;font-weight:500;color:${YELLOW};vertical-align:7px;margin-right:6px">(#${esc(s.seed)})</span>`;
         parts.push(`<div class="nm" style="position:absolute;top:${(base - ASC * 22).toFixed(2)}px;right:${W - (x0 + D_NAME)}px;max-width:212px;text-align:right;font:500 22px/1 Oswald,sans-serif;letter-spacing:.3px;color:${WHITE};white-space:nowrap">${seed}${esc(s.name.toUpperCase())}</div>`);
         for (let i = 0; i < 10; i++) { const v = s.innings[i]; if (v != null && v !== '') parts.push(text(esc(v), { size: 21, baseline: base, center: cell(x0, i) + D_CELL / 2, width: D_CELL, color: WHITE, weight: 650 })); }
@@ -213,9 +227,10 @@ export function doubleRegionBoardHtml(input: DoubleBoardInput): string {
   parts.unshift(`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="position:absolute;left:0;top:0">${shapes.join('')}</svg>`);
   parts.push(text(esc(input.left.label.toUpperCase()), { size: 41, baseline: 234, left: 141, color: WHITE, weight: 650, spacing: 3.3 }));
   parts.push(text(esc(input.right.label.toUpperCase()), { size: 41, baseline: 234, right: 1059, color: WHITE, weight: 650, spacing: 3.3 }));
-  parts.push(text('YAT?STATS ALUMNI BASEBALL · BRACKET TOURNAMENT', { size: 31, baseline: H - 49, center: 598, width: 1100, color: YELLOW, weight: 620, spacing: 3.18 }));
+  parts.push(text('YAT?STATS ALUMNI BASEBALL · BRACKET TOURNAMENT', { size: 31, baseline: H - 59, center: 598, width: 1100, color: YELLOW, weight: 620, spacing: 3.18 }));
   // A long school name shrinks until it fits its 212px space.
   const fit = `<script>for(const e of document.querySelectorAll('.nm')){let s=22;while(e.scrollWidth>212&&s>13){s-=1;e.style.fontSize=s+'px';}}</script>`;
+  parts.push(text('GOLD CHECK = SERIES CLINCHED', {size:18,baseline:H-28,center:600,width:900,color:YELLOW,weight:600,spacing:1.1}));
   return `<!doctype html><html><head><meta charset="utf-8"><style>${input.fontCss}html,body{margin:0;padding:0;background:transparent}</style></head>`
     + `<body><div id="board" style="position:relative;width:${W}px;height:${H}px;overflow:hidden">${parts.join('')}</div>${fit}</body></html>`;
 }
@@ -247,7 +262,8 @@ export type LeaderRow = { place: number; seed: number | string | null; name: str
 export type LeaderSide = { label: string; rows: LeaderRow[]; summary: string };
 export type LeaderboardInput = { left: LeaderSide; right: LeaderSide; note: string; medallion?: string; fontCss: string };
 
-const L_TOP = 306, L_ROW = 58, L_FOOT = 150;
+// Rows enlarged, no place column (Pete, Nov 29 2026 mockup): the order already ranks them.
+const L_TOP = 310, L_ROW = 74, L_FOOT = 150;
 
 export function runsLeaderboardHtml(input: LeaderboardInput): string {
   const n = Math.max(input.left.rows.length, input.right.rows.length, 1);
@@ -263,19 +279,18 @@ export function runsLeaderboardHtml(input: LeaderboardInput): string {
   ];
   const parts: string[] = [];
   for (const [side, x0] of [[input.left, 24], [input.right, 616]] as const) {
-    parts.push(text(esc(side.label.toUpperCase()), { size: 24, baseline: 292, left: x0 + 8, color: YELLOW, weight: 600, spacing: 1.5 }));
-    parts.push(text('RUNS', { size: 24, baseline: 292, center: x0 + 516, width: 100, color: YELLOW, weight: 600, spacing: 1.5 }));
+    parts.push(text(esc(side.label.toUpperCase()), { size: 28, baseline: 294, left: x0 + 8, color: YELLOW, weight: 600, spacing: 1.5 }));
+    parts.push(text('RUNS', { size: 28, baseline: 294, center: x0 + 516, width: 100, color: YELLOW, weight: 600, spacing: 1.5 }));
     shapes.push(`<rect x="${x0}" y="300" width="560" height="3" fill="${RULE}"/>`);
     side.rows.forEach((row, i) => {
       const y = L_TOP + i * L_ROW;
       shapes.push(`<rect x="${x0 + 476}" y="${y + 6}" width="80" height="${L_ROW - 12}" fill="${CELL}"/>`);
       shapes.push(`<rect x="${x0}" y="${y + L_ROW - 2}" width="560" height="2" fill="${row.framed ? RED : RULE}"/>`);
       if (row.framed) shapes.push(`<rect x="${x0}" y="${y - 3}" width="560" height="5" fill="${RED}"/>`, `<rect x="${x0}" y="${y + L_ROW - 3}" width="560" height="5" fill="${RED}"/>`);
-      const base = y + 40;
-      parts.push(text(`(${row.place})`, { size: 16, baseline: base - 2, left: x0 + 8, color: MUTED, weight: 600 }));
-      const seed = row.seed == null || row.seed === '' ? '' : `<span style="font-size:16px;font-weight:500;color:${YELLOW};vertical-align:9px;margin-right:7px">(#${esc(row.seed)})</span>`;
-      parts.push(`<div class="nm" style="position:absolute;top:${(base - ASC * 26).toFixed(2)}px;right:${W - (x0 + 462)}px;max-width:390px;text-align:right;font:500 26px/1 Oswald,sans-serif;letter-spacing:.4px;color:${WHITE};white-space:nowrap">${seed}${esc(row.name.toUpperCase())}</div>`);
-      parts.push(text(String(row.runs), { size: 27, baseline: base, center: x0 + 516, width: 80, color: YELLOW, weight: 650 }));
+      const base = y + 51;
+      const seed = row.seed == null || row.seed === '' ? '' : `<span style="font-size:23px;font-weight:500;color:${YELLOW};vertical-align:12px;margin-right:9px">(#${esc(row.seed)})</span>`;
+      parts.push(`<div class="nm" style="position:absolute;top:${(base - ASC * 36).toFixed(2)}px;right:${W - (x0 + 462)}px;max-width:450px;text-align:right;font:500 36px/1 Oswald,sans-serif;letter-spacing:.4px;color:${WHITE};white-space:nowrap">${seed}${esc(row.name.toUpperCase())}</div>`);
+      parts.push(text(String(row.runs), { size: 36, baseline: base, center: x0 + 516, width: 80, color: YELLOW, weight: 650 }));
     });
     const sy = L_TOP + n * L_ROW + 30;
     parts.push(`<div style="position:absolute;top:${sy - 14}px;left:${x0 + 8}px;width:540px;font:400 17px/1.3 Arial,Helvetica,sans-serif;color:${WHITE}">${esc(side.summary)}</div>`);

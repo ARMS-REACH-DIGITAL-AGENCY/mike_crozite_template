@@ -1,3 +1,5 @@
+import type { TournamentEditorial } from './tournamentEditorial';
+import { fitEmailText } from './emailFit';
 /**
  * The YAT-A-BOY Weekly Gazette (Pete, Nov 24 2026): the markup of the approved
  * TEST 3 proof, docs/newsletter-reference/gazette-round1-test3-2026-11-13.html,
@@ -48,13 +50,14 @@ export type WeeklyGazetteInput = {
   scoreboardAlt?: string;
   story: { title: string; paragraphs: string[] };
   alumniCount: number;
+  tournamentEditorial?: TournamentEditorial;
   alumni: GazetteTables;
   favorites?: { count: number; tables: GazetteTables };
   /** The fan's favorites' transactions that week, in MLB's own words (Pete, Nov 24 2026). */
   transactions?: { date: string; type: string; text: string }[];
   links: { statDrawer?: string };
   /** Bracket Madness (Pete, Nov 25 2026): the week's two-region boards, the fan's own pair first. */
-  bracketMadness?: { subtitle: string; boards: { url: string; alt: string }[] };
+  bracketMadness?: { subtitle: string; boards: { url: string; alt: string; heading?: string; pairs?: { home: string; away: string }[]; writeUps?: { title: string; text: string }[] }[] };
   /**
    * It Ain't Over Till It's Over (the Week 4 TEST 2 proof): the four Total Runs
    * Leaderboards, the fan's own pair first, each with the coming week's spotlight
@@ -66,7 +69,7 @@ export type WeeklyGazetteInput = {
   features?: { connect?: string[]; contribute?: string[]; remember?: string[] };
   /** The article's promotion of the edition's Connect, Contribute and Remember features. */
   promo?: string;
-  runsLeaders?: { subtitle: string; boards: { url: string; alt: string; spotlights?: { title: string; text: string }[] }[] };
+  runsLeaders?: { subtitle: string; boards: { url: string; alt: string; heading?: string; spotlights?: { title: string; text: string }[] }[] };
 };
 
 const esc = (value: unknown): string => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#x27;' }[c]!));
@@ -95,9 +98,10 @@ const BAT_COLS: Col[] = [['OPS+', 25], ...['AB', 'H', '2B', '3B', 'HR', 'BB', 'H
 const PIT_COLS: Col[] = [['FIP-', 25], ...['IP', 'H', 'R', 'ER', 'HR', 'BB', 'HBP', 'K'].map((l) => [l, 17]), ['WHIP', 28], ['K/BB', 28], ['FIP', 28], [CLUB_WL_LABEL, 25]].map(([label, w]) => ({ label: label as string, w: w as number }));
 // Row lines come from the table's own rules (no per-cell styling), which keeps the
 // email under Gmail's 102 KB clipping limit.
-const GRID = `<table class="dr" width="100%" cellpadding="1" cellspacing="0" border="1" frame="void" rules="rows" role="presentation" style="width:100%;table-layout:auto;border-collapse:collapse;border-color:${LINE};margin:0 0 18px;font:10px/21px Arial,Helvetica,sans-serif;color:#121212;white-space:nowrap">`;
-const gridHead = (title: string, cols: Col[]) => `<tr><td style="padding:5px 2px;background:${HEAD_BG};color:${HEAD_C};font:bold 10px/1 Arial,sans-serif;text-align:left;white-space:nowrap">${title}</td>`
-  + cols.map(c => `<td style="padding:5px 1px;background:${HEAD_BG};color:${HEAD_C};font:bold 9px/1 Arial,sans-serif;text-align:center;white-space:nowrap">${c.label}</td>`).join('') + '</tr>';
+const GRID = `<table class="dr" width="100%" cellpadding="0" cellspacing="0" border="1" frame="void" rules="rows" role="presentation" style="width:100%;table-layout:fixed;border-collapse:collapse;border-color:${LINE};margin:0 0 18px;font:10px/21px Arial,Helvetica,sans-serif;color:#121212;white-space:nowrap">`;
+const colPct=(c:Col)=> (c.w/360*100).toFixed(3)+'%';
+const gridHead = (title: string, cols: Col[]) => `<tr><td width="25%" style="width:25%;padding:5px 2px;background:${HEAD_BG};color:${HEAD_C};font:bold 10px/1 Arial,sans-serif;text-align:left;white-space:nowrap">${title}</td>`
+  + cols.map(c => `<td width="${colPct(c)}" style="width:${colPct(c)};padding:5px 0;background:${HEAD_BG};color:${HEAD_C};font:bold ${fitEmailText(c.label,c.w*0.84,9,true,6.5)}px/1 Arial,sans-serif;text-align:center;white-space:nowrap">${c.label}</td>`).join('') + '</tr>';
 const cell = (v: string | number) => `<td>${v}</td>`;
 const goldCell = (v: string) => `<td style="color:${GOLD_C};font-weight:700">${v}</td>`;
 const nameCell = (row: { name: string; logo?: string; bold?: boolean }) => {
@@ -105,12 +109,12 @@ const nameCell = (row: { name: string; logo?: string; bold?: boolean }) => {
   const art = logo
     ? `<img src="${esc(logo)}" width="17" height="17" alt="" style="display:inline-block;width:17px;height:17px;margin-right:3px;vertical-align:middle;border:0">`
     : '<span style="display:inline-block;width:17px;height:17px;margin-right:3px;vertical-align:middle"></span>';
-  return `<td align="left" style="padding:0 2px;white-space:nowrap">${art}<span style="vertical-align:middle">${esc(row.name)}</span></td>`;
+  return `<td align="left" style="padding:0 2px;white-space:nowrap">${art}<span style="vertical-align:middle;font-size:${fitEmailText(row.name,56,10,!!row.bold,6.5)}px">${esc(row.name)}</span></td>`;
 };
 const rowOpen = (bold?: boolean) => `<tr align="center"${bold ? ' style="font-weight:800;color:#000"' : ''}>`;
 const totalRow = (label: string, cells: string[]) => `<tr align="center" style="font-weight:700"><td align="left" style="padding-left:2px;text-transform:uppercase">${label}</td>` + cells.join('') + '</tr>';
 // Transactions keep the same header and row lines.
-const TABLE = GRID;
+const TABLE = GRID.replace('table-layout:fixed','table-layout:auto').replace('class="dr"','class="transactions"');
 const HEAD = (first: string, cols: string[]) => `<tr><td width="52" style="width:52px;padding:5px 0 5px 6px;background:${HEAD_BG};color:${HEAD_C};font:600 11px/1 ${HEAD_FONT};text-align:left;border-radius:5px 0 0 5px">${first}</td>`
   + cols.map((c) => `<td style="padding:5px 6px;background:${HEAD_BG};color:${HEAD_C};font:600 10px/1 ${HEAD_FONT};text-align:left;border-radius:0 5px 5px 0">${c}</td>`).join('') + '</tr>';
 
@@ -131,7 +135,11 @@ function pitchCells(p: { outs: number; h: number; r: number; er: number; hr: num
 }
 
 // Each stat cell shrunk to its column when its number is too wide (e.g. 21-20, 1.006).
-const fitCells = (cells: string[], _cols: Col[], _bold: boolean) => cells;
+const fitCells = (cells: string[], cols: Col[], bold: boolean) => cells.map((html,i) => {
+  const value=html.replace(/<[^>]+>/g,''); const size=fitEmailText(value,(cols[i]?.w||17)*0.84,10,bold,6.5);
+  if(size===10)return html;
+  return html.replace(/<td(?: style="([^"]*)")?>/,(_m,style)=>`<td style="${style?style+';':''}font-size:${size}px">`);
+});
 const fitRow = (cells: string[], cols: Col[], bold: boolean) => fitCells(cells, cols, bold).join('');
 
 function tables(t: GazetteTables): { html: string; text: string[] } {
@@ -169,8 +177,8 @@ function tables(t: GazetteTables): { html: string; text: string[] } {
 }
 
 // A scoreboard picture across the newsletter's full width (720px).
-const WIDE = (url: string, alt: string) => `<img src="${esc(url)}" width="720" alt="${esc(alt)}" style="display:block;width:100%;max-width:720px;height:auto;margin:0 auto;border:0">`;
-const STYLE = '.p{padding:22px 22px}.h{text-align:center;font:bold 30px/1.1 Georgia,serif;margin:0 0 12px}.k{text-align:center;font:bold 10px Arial;letter-spacing:.17em;color:#19583f;margin:0 0 6px}.sec{border-bottom:3px solid #202820}@media only screen and (max-width:600px){.lz td.lzc{display:block!important;width:100%!important;padding:0!important}.lz td.lzg{display:none!important}.dr td{font-size:9px!important;padding-left:1px!important;padding-right:1px!important}.dr td:first-child{font-size:10px!important}}';
+const WIDE = (url: string, alt: string) => `<img src="${esc(url)}" width="600" alt="${esc(alt)}" style="display:block;width:100%;max-width:600px;height:auto;margin:0 auto;border:0">`;
+const STYLE = '.p{padding:22px 22px}.h{text-align:center;font:bold 30px/1.1 Georgia,serif;margin:0 0 12px}.k{text-align:center;font:bold 10px Arial;letter-spacing:.17em;color:#19583f;margin:0 0 6px}.sec{border-bottom:3px solid #202820}@media only screen and (max-width:600px){.lz td.lzc{display:block!important;width:100%!important;padding:0!important}.lz td.lzg{display:none!important}.dr td{padding-left:0!important;padding-right:0!important}.dr td:first-child{padding-left:2px!important}}';
 const FEATURES = [{ key: 'connect', heading: 'Connect' }, { key: 'contribute', heading: 'Contribute' }, { key: 'remember', heading: 'Remember' }] as const;
 const P = (text: string, extra = '') => `<p style="margin:0 0 14px;font:17px/1.7 Georgia,serif${extra}">${esc(text)}</p>`;
 
@@ -190,9 +198,18 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
   const sponsorHtml = input.sponsor ? P(input.sponsor.text).replace(
     sponsorLink ? esc(sponsorLink.label) : '\u0000', sponsorLink ? `<a href="${esc(sponsorLink.url)}" style="color:#19583f">${esc(sponsorLink.label)}</a>` : '') : '';
   const leaders = (input.runsLeaders?.boards || []).flatMap((b) => { const url = safeUrl(b.url); return url ? [{ ...b, url }] : []; });
-  const madness = (input.bracketMadness?.boards || []).flatMap((b) => { const url = safeUrl(b.url); return url ? [{ url, alt: b.alt }] : []; });
+  const madness = (input.bracketMadness?.boards || []).flatMap((b) => { const url = safeUrl(b.url); return url ? [{ url, alt: b.alt, heading: b.heading, pairs: b.pairs || [], writeUps: b.writeUps || [] }] : []; });
+  // A write-up or spotlight: a bold green title over its text, inside the text margins.
+  const items = (list: { title: string; text: string }[]) => list.length ? `<div style="padding:0 22px">` + list.map((m) => `<p style="margin:0 0 4px;font:bold 15px/1.35 Arial,Helvetica,sans-serif;color:#19583f">${esc(m.title)}</p>${P(m.text, ';font-size:15px;line-height:1.55')}`).join('') + `</div>` : '';
+  // The header over a board's write-ups (Pete, Nov 29 2026).
+  const heading = (h?: string) => h ? `<div style="padding:4px 22px 10px"><h3 style="margin:0;font:bold 19px/1.25 Georgia,serif;text-transform:uppercase;border-bottom:2px solid #19583f;padding-bottom:6px">${esc(h)}</h3></div>` : '';
+  // Next round's matchups, home over visitor, in two columns (one column on a narrow phone).
+  const matchups = (pairs: { home: string; away: string }[]) => pairs.length ? `<div style="padding:0 22px 12px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">`
+    + Array.from({ length: Math.ceil(pairs.length / 2) }, (_, i) => `<tr>` + pairs.slice(i * 2, i * 2 + 2).map((m) => `<td valign="top" width="50%" style="width:50%;padding:6px 6px 8px 0;font:13px/1.35 Arial,Helvetica,sans-serif;color:#202820">`
+      + `<div style="font-weight:bold">${esc(m.home)}</div><div style="color:#666;font-size:11px;letter-spacing:.05em">VS.</div><div style="font-weight:bold">${esc(m.away)}</div></td>`).join('') + (pairs.length % 2 && i === Math.ceil(pairs.length / 2) - 1 ? '<td width="50%"></td>' : '') + `</tr>`).join('')
+    + `</table></div>` : '';
   const html = [
-    `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(input.subject)}</title><style>${STYLE}</style></head><body style="margin:0;background:#e3e5dc"><div style="max-width:720px;margin:0 auto;background:#ffffff;border-top:5px solid #19583f;color:#202820;font-family:Arial,Helvetica,sans-serif">`,
+    `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(input.subject)}</title><style>${STYLE}</style></head><body style="margin:0;background:#e3e5dc"><div style="width:100%;max-width:600px;margin:0 auto;background:#ffffff;border-top:5px solid #19583f;color:#202820;font-family:Arial,Helvetica,sans-serif">`,
     masthead ? `<div style="padding:14px 12px 4px"><img src="${esc(masthead)}" width="600" alt="Yataboy Gazette" style="display:block;width:100%;max-width:600px;height:auto;margin:0 auto"></div>` : '',
     `<div style="padding:0 22px"><table width="100%" cellpadding="0" cellspacing="0" style="border-bottom:1px solid #202820">`,
     `<tr><td style="padding:8px 0;font:bold 11px Arial,Helvetica,sans-serif">${esc(school.toUpperCase())}<br><span style="font-weight:normal;color:#666">${esc(input.schoolPlace)}</span></td><td align=right style="padding:8px 0;font:bold 11px Arial,Helvetica,sans-serif">WEEKLY EDITION · WEEK ${input.week}<br><span style="font-weight:normal;color:#666">${esc(issue)}</span></td></tr></table>`,
@@ -217,26 +234,29 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
     `<div style="padding:26px 22px 0"><p style="margin:0 0 8px;text-align:left;font:bold 12px Arial,Helvetica,sans-serif;letter-spacing:.2em;color:#19583f">${esc(school.toUpperCase())}'S WEEK</p>`,
     `<h2 style="margin:0 0 14px;font:bold 24px/1.2 Georgia,serif;text-align:left;text-transform:uppercase"><span style="display:inline-block">${esc(input.story.title)}</span></h2>${P(greeting, ';margin-bottom:6px')}`,
     ...input.story.paragraphs.map((p) => P(p)),
+    // The article's close belongs to the article, above the board (Pete, Nov 29 2026).
+    input.promo ? P(input.promo) : '', sponsorHtml,
+    `<p style="margin:0 0 6px;font:bold 20px/1.3 Georgia,serif">See you online!</p>`,
     `</div>`,
     board ? `<div style="padding:6px 0 18px">${WIDE(board, input.scoreboardAlt || 'Scoreboard')}</div>` : '',
-    `<div style="padding:0 22px 24px;border-bottom:3px solid #202820">`,
-    input.promo ? P(input.promo) : '',
-    sponsorHtml,
-    `<p style="margin:0;font:bold 20px/1.3 Georgia,serif">See you online!</p>`,
-    `</div>`,
-    madness.length || leaders.length ? `<div style="padding:26px 22px 0;text-align:left"><p style="margin:0 0 6px;font:bold 12px Arial,Helvetica,sans-serif;letter-spacing:.2em;color:#19583f">THE YAT?STATS ALUMNI FANTASY BASEBALL</p><h2 style="margin:0;font:bold 30px/1.15 Georgia,serif;text-align:left;text-transform:uppercase">Season-Long Tournament</h2></div>` : '',
+    `<div style="border-bottom:3px solid #202820"></div>`,
     madness.length ? `<div style="padding:26px 0 24px;border-bottom:3px solid #202820"><div style="padding:0 22px"><h2 style="margin:0 0 4px;font:bold 28px/1.15 Georgia,serif;text-align:left;text-transform:uppercase">Bracket Madness Around the Country</h2>`
       + `<p style="margin:0 0 16px;text-align:left;font:13px Arial,Helvetica,sans-serif;color:#666">${esc(input.bracketMadness!.subtitle)}</p></div>`
-      + madness.map((b) => `<div style="padding:0 0 16px">${WIDE(b.url, b.alt)}</div>`).join('') + `</div>` : '',
-    leaders.length ? `<div style="padding:26px 0 24px;border-bottom:3px solid #202820"><div style="padding:0 22px"><h2 style="margin:0 0 4px;font:bold 28px/1.15 Georgia,serif;text-align:left;text-transform:uppercase">It Ain't Over Till It's Over</h2>`
-      + `<p style="margin:0 0 16px;text-align:left;font:13px Arial,Helvetica,sans-serif;color:#666">${esc(input.runsLeaders!.subtitle)}</p></div>`
-      + leaders.map((b) => `<div style="padding:0 0 12px">${WIDE(b.url, b.alt)}</div>`
-        + ((b.spotlights || []).length ? `<div style="padding:0 22px">` + b.spotlights!.map((m) => `<p style="margin:0 0 4px;font:bold 15px/1.35 Arial,Helvetica,sans-serif;color:#19583f">${esc(m.title)}</p>${P(m.text, ';font-size:15px;line-height:1.55')}`).join('') + `</div>` : '')
-        + `<div style="height:14px"></div>`).join('') + `</div>` : '',
-    // Connect, Contribute, Remember (Pete, Nov 25 2026): the three feature stories, every
-    // edition; a placeholder holds each spot until its story is supplied.
-    ...FEATURES.map((f) => `<div style="padding:26px 22px 24px;border-bottom:3px solid #202820"><h2 style="margin:0 0 10px;font:bold 28px/1.15 Georgia,serif;text-align:left;text-transform:uppercase">${f.heading}</h2>`
-      + (input.features?.[f.key]?.length ? input.features[f.key]!.map((t) => P(t)).join('') : `<p style="margin:0;font:italic 15px/1.6 Georgia,serif;color:#888">[${f.heading} feature story placeholder]</p>`) + `</div>`),
+      // One board per region, each followed by its write-ups (Pete, Nov 29 2026): Game 1 week the
+      // upsets, Game 2 week the sweeps, Game 3 week next round's bracket matchups.
+      + madness.map((b) => `<div style="padding:0 0 12px">${WIDE(b.url, b.alt)}</div>` + heading(b.heading) + matchups(b.pairs) + items(b.writeUps) + `<div style="height:18px"></div>`).join('') + `</div>` : '',
+    // It Ain't Over Till It's Over (Pete, Nov 30 2026): four two-region leaderboards, each followed
+    // by its Most Runs matchups; Connect, Contribute and Remember sit between them.
+    leaders.length ? `<div style="padding:26px 0 0"><div style="padding:0 22px"><h2 style="margin:0 0 4px;font:bold 28px/1.15 Georgia,serif;text-align:center;text-transform:uppercase">It Ain't Over Till It's Over</h2>`
+      + `<p style="margin:0 0 16px;text-align:center;font:13px Arial,Helvetica,sans-serif;color:#666">${esc(input.runsLeaders!.subtitle)}</p></div></div>` : '',
+    ...[0, 1, 2, 3].map((g) => {
+      const group = leaders.slice(g, g + 1).map((b) => `<div style="padding:0 0 12px">${WIDE(b.url, b.alt)}</div>` + heading(b.heading) + items(b.spotlights || []) + `<div style="height:16px"></div>`).join('');
+      const f = FEATURES[g];
+      const feature = f ? `<div style="padding:26px 22px 24px;border-top:3px solid #202820;border-bottom:3px solid #202820;margin-bottom:18px"><h2 style="margin:0 0 10px;font:bold 28px/1.15 Georgia,serif;text-align:left;text-transform:uppercase">${f.heading}</h2>`
+        + (input.features?.[f.key]?.length ? input.features[f.key]!.map((t) => P(t)).join('') : `<p style="margin:0;font:italic 15px/1.6 Georgia,serif;color:#888">[${f.heading} feature story placeholder]</p>`) + `</div>` : '';
+      // Without leaderboards the three features still run, one after another.
+      return leaders.length ? group + feature : feature;
+    }),
     `</div></body></html>`,
   ].filter(Boolean).join('\n');
   const text = [
@@ -246,10 +266,10 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
     ...(favs && input.favorites ? ['SUPERFAN WEEKLY STATS', `Your ${input.favorites.count} favorites from outside ${school}.`, ...favs.text] : []),
     ...(favs && input.transactions?.length ? ["YOUR FAVORITES' TRANSACTIONS", ...input.transactions.map((t) => `${day(t.date, { month: 'short', day: 'numeric' })}: ${t.text}`)] : []),
     `${school.toUpperCase()}'S WEEK`, input.story.title.toUpperCase(), greeting, ...input.story.paragraphs, input.promo || '', input.sponsor?.text || '', 'See you online!',
-    ...(madness.length || leaders.length ? ['THE YAT?STATS ALUMNI FANTASY BASEBALL SEASON-LONG TOURNAMENT'] : []),
-    ...(madness.length ? ['BRACKET MADNESS AROUND THE COUNTRY', input.bracketMadness!.subtitle, ...madness.map((b) => b.alt)] : []),
-    ...(leaders.length ? ["IT AIN'T OVER TILL IT'S OVER", input.runsLeaders!.subtitle, ...leaders.flatMap((b) => [b.alt, ...(b.spotlights || []).flatMap((m) => [m.title, m.text])])] : []),
-    ...FEATURES.flatMap((f) => [f.heading.toUpperCase(), ...(input.features?.[f.key]?.length ? input.features[f.key]! : [`[${f.heading} feature story placeholder]`])]),
+    ...(madness.length ? ['BRACKET MADNESS AROUND THE COUNTRY', input.bracketMadness!.subtitle, ...madness.flatMap((b) => [b.alt, b.heading || '', ...b.pairs.map((m) => `${m.home} vs. ${m.away}`), ...b.writeUps.flatMap((m) => [m.title, m.text])])] : []),
+    ...(leaders.length ? ["IT AIN'T OVER TILL IT'S OVER", input.runsLeaders!.subtitle] : []),
+    ...[0, 1, 2, 3].flatMap((g) => [...leaders.slice(g, g + 1).flatMap((b) => [b.alt, b.heading || '', ...(b.spotlights || []).flatMap((m) => [m.title, m.text])]),
+      ...(FEATURES[g] ? [FEATURES[g].heading.toUpperCase(), ...(input.features?.[FEATURES[g].key]?.length ? input.features[FEATURES[g].key]! : [`[${FEATURES[g].heading} feature story placeholder]`])] : [])]),
   ].filter(Boolean).join('\n\n');
   return { html, text };
 }
