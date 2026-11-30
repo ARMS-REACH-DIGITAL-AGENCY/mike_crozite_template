@@ -1,7 +1,7 @@
 import { fillHomeSchoolName, formatSchoolLabel } from "@/lib/armsLabels";
 import { NextRequest, NextResponse } from "next/server";
 import { lookupGHLContactByEmail, getGHLLocationId, syncYatstatsContact } from "@/lib/gohighlevel";
-import { getUserProfile, upsertUserProfile } from "@/lib/userProfile";
+import { EmailInUseError, getUserProfile, upsertUserProfile } from "@/lib/userProfile";
 import { isSuperfan } from "@/lib/entitlements";
 import { query } from "@/lib/db";
 import { canonicalSchoolUrls } from "@/lib/schoolDirectoryRouting";
@@ -176,6 +176,10 @@ export async function POST(request: NextRequest) {
       subscriptionStatus: profile.subscription_status ?? null,
     };
   } catch (error) {
+    // A new sign-in on an email another account already holds is refused (Pete, Nov 30 2026).
+    if (error instanceof EmailInUseError) {
+      return NextResponse.json({ success: false, error: error.message, reason: "email_in_use" }, { status: 409 });
+    }
     console.error("Error in login API (returning partial response):", error);
 
     payload = {

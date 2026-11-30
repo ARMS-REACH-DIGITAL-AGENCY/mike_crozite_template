@@ -2,7 +2,7 @@ import { fillHomeSchoolName, formatSchoolLabel } from "@/lib/armsLabels";
 import { NextRequest, NextResponse, after } from "next/server";
 import { lookupGHLContactByEmail, createGHLContact, getGHLLocationId, syncYatstatsContact, syncYatstatsSmsConsent, sendYatstatsSms, addGHLContactTags } from "@/lib/gohighlevel";
 import { eventSignupOfferFor, eventOfferCampaign, welcomeSmsMessage } from "@/lib/eventSmsOffers";
-import { getUserProfile, upsertUserProfile } from "@/lib/userProfile";
+import { EmailInUseError, getUserProfile, upsertUserProfile } from "@/lib/userProfile";
 import { isSuperfan } from "@/lib/entitlements";
 import { query } from "@/lib/db";
 import { canonicalSchoolUrls } from "@/lib/schoolDirectoryRouting";
@@ -309,6 +309,10 @@ export async function POST(request: NextRequest) {
     clearLegacySessionCookies(response, cookieDomain);
     return response;
   } catch (error: any) {
+    // One email, one fan account (Pete, Nov 30 2026): the JOIN form shows "Please sign in" on 409.
+    if (error instanceof EmailInUseError) {
+      return NextResponse.json({ error: error.message, reason: "email_in_use" }, { status: 409 });
+    }
     console.error("Register API error:", error);
     return NextResponse.json(
       {

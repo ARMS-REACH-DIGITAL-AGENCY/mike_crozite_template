@@ -104,6 +104,45 @@ export async function getUserProfileByStripeSubscriptionId(
 }
 
 /**
+ * One email, one fan account, one home hub (Pete, Nov 30 2026). A second account on an email
+ * that already has one (e.g. the same email joined on another school's hub) would be a loophole:
+ * a Fan could collect several home hubs' favorites for free. So a new account, or a change of an
+ * account's email, is refused when another account already holds that email. An account always
+ * keeps its own email; accounts that already share one are not locked out.
+ */
+export class EmailInUseError extends Error {
+  readonly status = 409;
+  constructor(readonly homeHsid: string | null, readonly homeSchoolName: string | null) {
+    super('This email already has a YAT?STATS account. Please sign in.');
+    this.name = 'EmailInUseError';
+  }
+}
+
+const normEmail = (email: string | null | undefined) => String(email || '').trim().toLowerCase();
+
+/** The other account that already holds this email, if any. */
+export async function otherAccountWithEmail(firebaseUid: string, email: string | null | undefined) {
+  const e = normEmail(email);
+  if (!e) return null;
+  const res = await query<{ firebase_uid: string; home_hsid: string | null; home_school_name: string | null }>(
+    `SELECT firebase_uid, home_hsid, home_school_name FROM user_profiles
+      WHERE lower(btrim(email)) = $1 AND firebase_uid <> $2 ORDER BY created_at LIMIT 1`,
+    [e, firebaseUid]
+  );
+  return res.rows[0] ?? null;
+}
+
+/** Throws EmailInUseError unless this account may hold this email. */
+export async function assertEmailAvailable(firebaseUid: string, email: string | null | undefined): Promise<void> {
+  const e = normEmail(email);
+  if (!e) return;
+  const own = await query<{ email: string }>(`SELECT lower(btrim(email)) AS email FROM user_profiles WHERE firebase_uid = $1`, [firebaseUid]);
+  if (own.rows[0]?.email === e) return; // its own email, unchanged
+  const other = await otherAccountWithEmail(firebaseUid, e);
+  if (other) throw new EmailInUseError(other.home_hsid, other.home_school_name);
+}
+
+/**
  * Create or update the user profile for a given Firebase UID.
  * Safe to call on every login — does not overwrite plan with 'fan' if already 'superfan'.
  *
@@ -121,6 +160,7 @@ export async function upsertUserProfile(
   firebaseUid: string,
   data: Partial<Omit<UserProfile, 'firebase_uid' | 'created_at' | 'updated_at'>> & { email: string }
 ): Promise<UserProfile> {
+  await assertEmailAvailable(firebaseUid, data.email);
   const res = await query<UserProfile>(
     `INSERT INTO user_profiles (
        firebase_uid, email, first_name, last_name,
@@ -174,6 +214,19 @@ export async function activateSuperfan(
   stripeSubscriptionId: string,
   email?: string | null
 ): Promise<void> {
+  // One email, one account (Pete, Nov 30 2026). A payment for an existing account always activates
+  // it; the email typed at Stripe replaces the account's email only when no other account holds it.
+  // A payment that would open a second account on a taken email is not turned into an account
+  // (checkout refuses it up front, so this is only a backstop) and is logged for a refund.
+  const other = await otherAccountWithEmail(firebaseUid, email);
+  if (other) {
+    const own = await query(`SELECT 1 FROM user_profiles WHERE firebase_uid = $1`, [firebaseUid]);
+    if (!own.rows.length) {
+      console.error(`[one-email-one-account] Stripe payment for a new account on an email another account holds; not activated (customer=${stripeCustomerId}, subscription=${stripeSubscriptionId})`);
+      return;
+    }
+    email = null;
+  }
   await query(
     `INSERT INTO user_profiles (
        firebase_uid,

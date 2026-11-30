@@ -8,7 +8,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
-import { getUserProfile, upsertUserProfile } from "@/lib/userProfile";
+import { EmailInUseError, getUserProfile, upsertUserProfile } from "@/lib/userProfile";
 
 export const runtime = "nodejs";
 
@@ -89,6 +89,10 @@ export async function POST(req: NextRequest) {
       }
       existingCustomer = profile.stripe_customer_id;
     } catch (profileError) {
+      // Never take payment for a second account on an email that already has one (Pete, Nov 30 2026).
+      if (profileError instanceof EmailInUseError) {
+        return NextResponse.json({ error: profileError.message, reason: "email_in_use" }, { status: 409 });
+      }
       console.error(
         "Stripe checkout profile lookup/upsert failed; continuing with customer_email fallback:",
         profileError

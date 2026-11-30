@@ -14,6 +14,7 @@
 
 import { query } from '@/lib/db';
 import { syncUserProfileToArms } from '@/lib/armsProfileSync';
+import { EmailInUseError, assertEmailAvailable } from '@/lib/userProfile';
 
 interface PromoDef {
   /** Months the grant lasts. null = lifetime. */
@@ -34,7 +35,7 @@ export function checkPromoCode(rawCode: string): { ok: true; label: string; life
 
 export type RedeemResult =
   | { ok: true; expiresAt: string | null }
-  | { ok: false; reason: 'invalid' | 'already_redeemed'; error: string; status: number };
+  | { ok: false; reason: 'invalid' | 'already_redeemed' | 'email_in_use'; error: string; status: number };
 
 export async function redeemPromoCode(
   firebaseUid: string,
@@ -45,6 +46,14 @@ export async function redeemPromoCode(
   const def = PROMO_CODES[code];
   if (!def) {
     return { ok: false, reason: 'invalid', error: 'That code is not valid.', status: 400 };
+  }
+
+  // One email, one account (Pete, Nov 30 2026): a code never opens a second account on an email.
+  try {
+    await assertEmailAvailable(firebaseUid, email);
+  } catch (error) {
+    if (error instanceof EmailInUseError) return { ok: false, reason: 'email_in_use', error: error.message, status: 409 };
+    throw error;
   }
 
   const existing = await query<{ promo_code: string | null }>(

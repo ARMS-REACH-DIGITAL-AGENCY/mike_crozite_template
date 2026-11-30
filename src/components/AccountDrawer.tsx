@@ -481,6 +481,13 @@ export default function AccountDrawerContent({ subdomain, schoolName, initialTab
         });
 
         const loginData = await loginRes.json();
+        // One email, one fan account (Pete, Nov 30 2026): a second account on a taken email is refused.
+        if (loginRes.status === 409) {
+          if (auth) await signOut(auth).catch(() => {});
+          setMessage(loginData?.error || 'This email already has a YAT?STATS account. Please sign in with it.');
+          setMessageType('error');
+          return;
+        }
 
         const firstName =
           loginData?.firstName ||
@@ -674,6 +681,13 @@ export default function AccountDrawerContent({ subdomain, schoolName, initialTab
         });
 
         const loginData = await loginRes.json();
+        // One email, one fan account (Pete, Nov 30 2026): a second account on a taken email is refused.
+        if (loginRes.status === 409) {
+          if (auth) await signOut(auth).catch(() => {});
+          setMessage(loginData?.error || 'This email already has a YAT?STATS account. Please sign in with it.');
+          setMessageType('error');
+          return;
+        }
 
         const firstName =
           loginData?.firstName ||
@@ -792,7 +806,11 @@ export default function AccountDrawerContent({ subdomain, schoolName, initialTab
         const err = new Error(regData?.error || 'Failed to sync to CRM') as Error & {
           isEmailTaken?: boolean;
         };
-        if (registerResponse.status === 409) err.isEmailTaken = true;
+        if (registerResponse.status === 409) {
+          err.isEmailTaken = true;
+          // The server refused a second account on this email: remove the sign-in just made for it.
+          await cred.user.delete().catch(() => {});
+        }
         throw err;
       }
 
