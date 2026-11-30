@@ -49,3 +49,11 @@ test('every school in a write-up carries its seed, city and state (Pete, Nov 29 
  const up=selectTournamentEditorial(buildTournamentEditorial(w1,[],1,'2026-04-06T11:00:00Z'),1,3).regions!.find(r=>r.region===3)!;
  assert.match(up.items[1].text,/No. 65 School 4 \(Town 4, TX\) beat No. 64 School 3 \(Town 3, AZ\)/);
 });
+test('write-ups name the big-league alumni: MLB first, never lower levels (Pete, Nov 29 2026)',()=>{
+ const line=(h:string,id:string,name:string,club:string,level:string):Parameters<typeof buildTournamentEditorial>[1][number]=>[h,id,name,'2026-04-03','b',[4,4,1],'123',club,level,level,'Opp',[0,0,0,0],true,'9'];
+ const w1=[game(1,2,3,4,64,65,4)];
+ const lines=[line('4','YAT1','Cody Bellinger','Chicago Cubs','MLB'),line('4','YAT2','Joe Minor','Lake Elsinore Storm','HIGH-A'),line('3','YAT3','Drew Swift','Reno Aces','TRIPLE-A')];
+ const up=selectTournamentEditorial(buildTournamentEditorial(w1,lines,1,'2026-04-06T11:00:00Z'),1,3).regions!.find(r=>r.region===3)!;
+ assert.match(up.items[1].text,/Big-league names on both sides: Cody Bellinger \(Chicago Cubs, MLB\) for School 4, Drew Swift \(Reno Aces, TRIPLE-A\) for School 3\./);
+ assert.doesNotMatch(up.items[1].text,/Joe Minor/);
+});
