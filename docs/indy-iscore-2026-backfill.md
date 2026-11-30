@@ -16,9 +16,9 @@ The QA hostname is checked against the named branch's Neon compute. The script e
 
 Rerun the same command to resume. Existing box scores are never downloaded or modified; missing expected player lines in an existing checkpoint are reported and produce a nonzero exit. New games save atomically. A final list status alone is insufficient: box must confirm the game ID, status 3 and at least one overall line. Counts exclude other season UUIDs. New game date retains the provider's scheduled date prefix unless a stored schedule supplies its authoritative date; local dates for other leagues are not yet verified. Abbreviations are retained from the stored schedule or the source, never invented.
 
-**Production command (only after completed QA and Pete's explicit approval; independently verify the production writer hostname):**
+**Production command (only after completed QA and Pete's explicit approval; production writer hostname independently verified from Neon default branch and docs/handoff-2026-11-25.md):**
 ```sh
-DATABASE_URL="$APPROVED_PRODUCTION_DATABASE_URL" ISCORE_BACKFILL_PRODUCTION_HOST="$APPROVED_PRODUCTION_DB_HOST" node scripts/indy-iscore-backfill.cjs --production --confirm-production
+DATABASE_URL="$APPROVED_PRODUCTION_DATABASE_URL" ISCORE_BACKFILL_PRODUCTION_HOST=ep-tiny-bird-a44r67gp.us-east-1.aws.neon.tech node scripts/indy-iscore-backfill.cjs --production --confirm-production
 ```
 
-QA execution and fixture test: not yet run in this environment. Local runtime cannot reach iScore and the available GitHub connector has no workflow dispatch or shell. No production writes.
+QA execution and fixture test: not yet verified. Local runtime cannot reach iScore; branch-only CI runner requested with existing QA_DATABASE_URL secret. Never use production credentials in QA. No production writes. The real source fixture in src/lib/indyIscoreBoxScore.test.ts independently corroborates gameStatusId=3 for the Sep 13 ALPB game.

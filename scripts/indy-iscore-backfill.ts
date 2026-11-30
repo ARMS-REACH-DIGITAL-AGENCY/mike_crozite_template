@@ -10,6 +10,8 @@ import { iscoreBoxScoreLines } from '../src/lib/indyIscoreBoxScore';
 
 const QA_HOST = 'ep-shy-forest-a4s3qsv6.us-east-1.aws.neon.tech';
 const QA_POOLER = QA_HOST.replace('.us-east-1', '-pooler.us-east-1');
+const PROD_HOST = 'ep-tiny-bird-a44r67gp.us-east-1.aws.neon.tech';
+const PROD_POOLER = PROD_HOST.replace('.us-east-1', '-pooler.us-east-1');
 const SOURCE = 'iscore_central';
 const args = process.argv.slice(2);
 const isQa = args.length === 1 && args[0] === '--qa';
@@ -20,7 +22,7 @@ if (!connectionString) throw new Error('Explicit DATABASE_URL is required; no en
 const host = new URL(connectionString).hostname;
 if (isQa && host !== QA_HOST && host !== QA_POOLER) throw new Error('Refusing non-QA database host.');
 if (isProd && (!process.env.ISCORE_BACKFILL_PRODUCTION_HOST || host !== process.env.ISCORE_BACKFILL_PRODUCTION_HOST
-  || host === QA_HOST || host === QA_POOLER)) throw new Error('Refusing unconfirmed production database host.');
+  || (host !== PROD_HOST && host !== PROD_POOLER))) throw new Error('Refusing unconfirmed production database host.');
 const pool = new Pool({ connectionString, max: 1, ssl: { rejectUnauthorized: false }, connectionTimeoutMillis: 15000 });
 const query: IndyQuery = (sql, params) => pool.query(sql, params);
 const delay = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
