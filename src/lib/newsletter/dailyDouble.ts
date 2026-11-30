@@ -39,19 +39,27 @@ const IN_THE_NEWS: Record<number, DailyDoubleCard> = {
 // - wide: the two cards side by side under the wide burst. 1200 px, shown at 600 (computers).
 // - stack: one card wide, the cards one above the other under a burst as wide as the card (Pete,
 //   Nov 30 2026: "when they're stacked, the daily double becomes the same width as the one card").
-//   700 px, shown at 350. Phones get it; a school with only the sponsor card always gets it.
-export type DailyDoubleSlices = { top: string; cells: { path: string; width: number; link?: 'news' | 'partner' }[] };
+//   700 px, shown at 350 (phones).
+// The burst and the sponsor's card are the same for every school. The left card is the school's
+// own announcement (Hamilton's flyer), or else its default card (Pete, Nov 30 2026: "We need a
+// default program announcement for EVERY SCHOOL"), drawn once per school with its masthead
+// (newsletterImages.dailyDoubleDefaultPictures): `default` marks that slice.
+export type DailyDoubleSlices = { top: string; cells: { path: string; width: number; link?: 'news' | 'partner'; default?: 'left' | 'stack' }[] };
 export type DailyDoubleArt = { wide?: DailyDoubleSlices; stack: DailyDoubleSlices };
 const ART = 'img/newsletter/daily-double/';
+const PARTNER_WIDE = { path: `${ART}pair-partner.jpg`, width: 300, link: 'partner' as const };
+const PARTNER_STACK = { path: `${ART}stack-partner.jpg`, width: 350, link: 'partner' as const };
 const ART_BY_SCHOOL: Record<number, DailyDoubleArt> = {
   5004: {
-    wide: { top: `${ART}5004-top.jpg`, cells: [{ path: `${ART}5004-left.jpg`, width: 300, link: 'news' }, { path: `${ART}5004-right.jpg`, width: 300, link: 'partner' }] },
-    stack: { top: `${ART}5004-stack-top.jpg`, cells: [{ path: `${ART}5004-stack-1.jpg`, width: 350, link: 'news' }, { path: `${ART}5004-stack-2.jpg`, width: 350, link: 'partner' }] },
+    wide: { top: `${ART}pair-top.jpg`, cells: [{ path: `${ART}5004-left.jpg`, width: 300, link: 'news' }, PARTNER_WIDE] },
+    stack: { top: `${ART}stack-top.jpg`, cells: [{ path: `${ART}5004-stack-1.jpg`, width: 350, link: 'news' }, PARTNER_STACK] },
   },
 };
-// A school without its own announcement: the sponsor card alone, one card wide.
-const ART_PARTNER_ONLY: DailyDoubleArt = { stack: { top: `${ART}partner-stack-top.jpg`, cells: [{ path: `${ART}partner-stack-1.jpg`, width: 350, link: 'partner' }] } };
+const ART_DEFAULT: DailyDoubleArt = {
+  wide: { top: `${ART}pair-top.jpg`, cells: [{ path: '', width: 300, link: 'news', default: 'left' }, PARTNER_WIDE] },
+  stack: { top: `${ART}stack-top.jpg`, cells: [{ path: '', width: 350, link: 'news', default: 'stack' }, PARTNER_STACK] },
+};
 
 export function dailyDouble(hsid: number): { news?: DailyDoubleCard; partner: typeof FOUNDING_PARTNER; art: DailyDoubleArt } {
-  return { news: IN_THE_NEWS[hsid], partner: FOUNDING_PARTNER, art: IN_THE_NEWS[hsid] && ART_BY_SCHOOL[hsid] ? ART_BY_SCHOOL[hsid] : ART_PARTNER_ONLY };
+  return { news: IN_THE_NEWS[hsid], partner: FOUNDING_PARTNER, art: IN_THE_NEWS[hsid] && ART_BY_SCHOOL[hsid] ? ART_BY_SCHOOL[hsid] : ART_DEFAULT };
 }

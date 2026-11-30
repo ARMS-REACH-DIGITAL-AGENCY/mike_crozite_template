@@ -50,6 +50,9 @@ function database(facts = fixture()) {
     if (sql.includes(' FROM newsletter_favorites ')) return { rows: facts.selection.favorites.map(yatid => ({ yatid })) };
     if (sql.includes(' FROM user_scoreboard_schools ')) return { rows: facts.selection.picks };
     if (sql.includes(' FROM school_nearest_schools ')) return { rows: (facts.selection.nearby || []).map(neighbor_hsid => ({ neighbor_hsid })) };
+    // Where names link (Pete, Dec 1 2026): saved school addresses, and favorites' schools.
+    if (sql.includes(' FROM school_success ')) return { rows: values[0].map((hsid: number) => ({ hsid, microsite_url: `https://school-${hsid}.example.invalid` })) };
+    if (sql.includes(' FROM yat_school_links ')) return { rows: [] };
     for (const [name, rows] of Object.entries(facts.rows)) if (sql.includes(' FROM ' + name + ' ')) {
       if (name === 'daily_stat_lines') return { rows: rows.filter(row => values[1].includes(row.yatid)) };
       return { rows };
@@ -118,7 +121,8 @@ test('daily layout keeps saved values', () => {
   assert.match(result.html, /Saved batter \(Club, MLB\): 2-for-4, HR/);
   assert.doesNotMatch(result.html, /pipeline|approved_by|review-copy|commissioner/i);
   assert.match(result.html, /https:\/\/isolated\.example\.invalid\/5004\?asof=2026-03-25/);
-  assert.doesNotMatch(result.html, /https:\/\/yatstats\.com/);
+  // Only the shared footer's four tours (Pete's own addresses) go to yatstats.com.
+  assert.doesNotMatch(result.html.replace(/https:\/\/yatstats\.com\/(?:fans|programs|players|partners)\//g, ''), /https:\/\/yatstats\.com/);
   assert.equal(result.facts.presentation?.baseUrl, 'https://isolated.example.invalid/5004?asof=2026-03-25');
   assert.deepEqual(result.hashes, renderFinishedEdition(result.facts).hashes);
   assert.equal(result.hashes.html, createHash('sha256').update(result.html).digest('hex'));
@@ -134,8 +138,10 @@ test('the supplied Daily Digest newspaper template retains its sections and chan
   // Pete, Nov 30 2026: no Fantasy Desk label; the Daily Double logo and its two cards; the
   // Gazette's Connect, Contribute and Remember; CONNECT. CONTRIBUTE. REMEMBER. to close.
   // Real stats first, then the turn into the fantasy game (Pete, Nov 30 2026).
-  const sections = ['YOUR HOMETOWN. THEIR NEXT CHAPTER.', 'MY FAVORITES', 'YAT?STATS Alumni Fantasy Bracket Tournament', 'data-slot="',
-    'alt="The Daily Double: Did you know...?"', '>Connect<', '>Contribute<', '>Remember<', 'CONNECT. CONTRIBUTE. REMEMBER.</div>'];
+  // Pete, Dec 1 2026: the green bars carry the logo and two-line titles; MORE TO READ is the
+  // CLUBHOUSE BULLETIN BOARD; the shared footer closes.
+  const sections = ['YOUR HOMETOWN. THEIR NEXT CHAPTER.', 'MY FAVORITES', 'Alumni Fantasy Baseball<br>Bracket Tournament', 'data-slot="',
+    'alt="The Daily Double: Did you know...?"', 'Clubhouse Bulletin Board', '>Connect<', '>Contribute<', '>Remember<', 'CONNECT. CONTRIBUTE. REMEMBER.</div>', '928-928-2228', 'info@yatstats.com'];
   const sited = renderFinishedEdition(facts, { baseUrl: 'https://hamilton.az.yatstats.com/' });
   const documentBody = sited.html.slice(sited.html.indexOf('<body')).toLowerCase();
   let previous = -1;
@@ -145,11 +151,11 @@ test('the supplied Daily Digest newspaper template retains its sections and chan
   assert.doesNotMatch(sited.text, /FANTASY DESK|is included in this edition/);
   // The founding partner: the gallery's sponsor card, linked to its funnel; Hamilton's flyer beside it.
   // Pete's arch design (Nov 30 2026): one picture in slices; each card's slice links to its card.
-  assert.match(sited.html, /<img src="https:\/\/hamilton\.az\.yatstats\.com\/img\/newsletter\/daily-double\/5004-top\.jpg" alt="The Daily Double: Did you know\.\.\.\?"/);
-  assert.match(sited.html, /<a href="https:\/\/www\.armsreachdigital\.agency\/pcmp"[^>]*><img src="https:\/\/hamilton\.az\.yatstats\.com\/img\/newsletter\/daily-double\/5004-right\.jpg"/);
+  assert.match(sited.html, /<img src="https:\/\/hamilton\.az\.yatstats\.com\/img\/newsletter\/daily-double\/pair-top\.jpg" alt="The Daily Double: Did you know\.\.\.\?"/);
+  assert.match(sited.html, /<a href="https:\/\/www\.armsreachdigital\.agency\/pcmp"[^>]*><img src="https:\/\/hamilton\.az\.yatstats\.com\/img\/newsletter\/daily-double\/pair-partner\.jpg"/);
   assert.match(sited.html, /<a href="https:\/\/hamilton\.az\.yatstats\.com\/\?utm_source=daily_digest[^"]*"[^>]*><img src="https:\/\/hamilton\.az\.yatstats\.com\/img\/newsletter\/daily-double\/5004-left\.jpg"/);
   // Phones (Pete, Nov 30 2026): the cards one above the other under a burst one card wide.
-  assert.match(sited.html, /<div class="dd-stack"[^>]*display:none[^>]*>[\s\S]*5004-stack-top\.jpg[\s\S]*utm_source=daily_digest[^"]*"[^>]*><img src="[^"]*5004-stack-1\.jpg[\s\S]*pcmp"[^>]*><img src="[^"]*5004-stack-2\.jpg/);
+  assert.match(sited.html, /<div class="dd-stack"[^>]*display:none[^>]*>[\s\S]*stack-top\.jpg[\s\S]*utm_source=daily_digest[^"]*"[^>]*><img src="[^"]*5004-stack-1\.jpg[\s\S]*pcmp"[^>]*><img src="[^"]*stack-partner\.jpg/);
   assert.match(sited.html, /@media\(max-width:600px\)\{\.dd-wide\{display:none!important\}\.dd-stack\{display:block!important/);
   assert.match(sited.html, /A Field That Will Forever Connect Generations[\s\S]*How to Contribute a Photo[\s\S]*The 2017 State Championship Team/);
   // READ MORE after the setup line goes to the tournament page (Pete, Nov 30 2026).
@@ -174,7 +180,7 @@ test('the supplied Daily Digest newspaper template retains its sections and chan
   assert.match(noPicture.html, /The Daily Digest Report<\/div>/, 'without the picture, the same three lines in text');
   // A simulation links to the review site (login required), but its pictures load from the school's public address.
   const simulated = renderFinishedEdition(facts, { baseUrl: 'https://review.example.invalid/5004#sec-fantasy', assetBaseUrl: 'https://hamilton.az.yatstats.com/', simulation: true });
-  assert.match(simulated.html, /<img src="https:\/\/hamilton\.az\.yatstats\.com\/img\/newsletter\/daily-double\/5004-top\.jpg"/);
+  assert.match(simulated.html, /<img src="https:\/\/hamilton\.az\.yatstats\.com\/img\/newsletter\/daily-double\/pair-top\.jpg"/);
   assert.doesNotMatch(simulated.html, /review\.example\.invalid\/img\/newsletter/);
   assert.match(result.html, /board-crown/);
   assert.doesNotMatch(result.html, /TEST REPLAY|DESIGN PROOF|Commissioner|needs_decision/);

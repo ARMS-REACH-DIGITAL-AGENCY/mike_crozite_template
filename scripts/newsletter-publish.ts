@@ -511,14 +511,16 @@ export function buildNewsletterPublication(input: PublicationInput) {
       const text = shoutLine(p[0], kind).replace(/^\([^)]*\):\s*/, '');
       const lastLine = mine[mine.length - 1];
       out.push({ name: p[1], kind, value: Number(value), club: shortClub(lastLine[7]), level: lastLine[9], line: text,
-        homers: kind === 'bat' ? mine.reduce((n, l) => n + (l[5][5] || 0), 0) : 0, featured: featured.has(p[0]) });
+        homers: kind === 'bat' ? mine.reduce((n, l) => n + (l[5][5] || 0), 0) : 0, featured: featured.has(p[0]),
+        // Who he is, so the Digest can link his name, his school and his club (Pete, Dec 1 2026).
+        yatid: p[0], hsid: Number(lastLine[0]) || null, teamid: lastLine[13] || null });
     }
     return out;
   });
   const storyTeam = (h: number, seed: number | null) => {
     const full = seasonNames.get(h) || '';
     const place = full.match(/\(([^)]*)\)\s*$/)?.[1]?.replace(/\s*,\s*/, ', ') || null;
-    return { name: shortName(full || String(h)).replace(/\s*\([^)]*\)\s*$/, ''), seed, place, nickname: input.schoolInfo?.[String(h)]?.nickname ?? null };
+    return { name: shortName(full || String(h)).replace(/\s*\([^)]*\)\s*$/, ''), seed, place, nickname: input.schoolInfo?.[String(h)]?.nickname ?? null, hsid: h };
   };
 
   for (const region of regions) {

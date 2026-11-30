@@ -4,8 +4,10 @@
 // finished lines, scores and table cells are printed without scoring math.
 // No raw feeds, scorer, sender, sponsor lookup or database writes belong here.
 import { createHash } from 'node:crypto';
-import { newsletterImageBase, schoolLogoUrl } from './newsletterImages';
-import { gazetteFeatures, blogUrl, TOURNAMENT } from './gazetteFeatures';
+import { newsletterImageBase, schoolLogoUrl, dailyDoubleDefaultFile } from './newsletterImages';
+import { tagsIn, schoolUrl, type LinkBook } from './newsletterLinks';
+import { chromeAssets } from './newsletterChrome';
+import { gazetteFeatures, blogUrl, TOURNAMENT, defaultRemember, featureHref } from './gazetteFeatures';
 import { dailyDouble, DAILY_DOUBLE_LOGO, type DailyDoubleSlices } from './dailyDouble';
 import { renderWeeklyGazetteLayout, type GazetteBatRow, type GazetteFeature, type GazettePitchRow, type GazetteTables } from './weeklyGazetteLayout';
 import { nearbyGames, regionTopGames } from './regionBoard';
@@ -36,6 +38,12 @@ export type FinishedEdition = {
     gazette?: { mastheadUrl?: string; scoreboardUrl?: string; scoreboardAlt?: string; teamLogoBase?: string };
     provenance?: Record<string, unknown>;
   };
+  /**
+   * Where the edition's names link (Pete, Dec 1 2026): every school it mentions, by hsid, at its
+   * saved address (school_success.microsite_url, never derived), and the school whose page each
+   * favorite from another school lives under (yat_school_links). Read with the rows.
+   */
+  links?: { schools: Record<string, string>; playerSchools?: Record<string, number> };
   /** nearby: the 7 schools closest to the home school, nearest first (school_nearest_schools). */
   selection: { seasonKey: string; region: number | null; favorites: string[]; picks: Row[]; nearby?: number[] };
   rows: {
@@ -184,8 +192,30 @@ export async function readFinishedEdition(db: ReadDatabase, request: EditionRequ
   rows.newsletter_transactions = favorites.length
     ? (await db.query('SELECT * FROM newsletter_transactions WHERE cadence=$1 AND period_start=$2 AND yatid=ANY($3::text[]) ORDER BY effective_date, transaction_id', [request.cadence, request.date, favorites])).rows
     : [];
+  const links = await readLinks(db, rows, Number(recipient.home_hsid));
   return clone({ version: 'finished-publication-v1', ready, recipient, control: controls[0],
-    selection: { seasonKey: request.seasonKey, region: selected[0] ? Number(selected[0].region) : request.region ?? null, favorites, picks, ...(nearby.length ? { nearby } : {}) }, rows });
+    selection: { seasonKey: request.seasonKey, region: selected[0] ? Number(selected[0].region) : request.region ?? null, favorites, picks, ...(nearby.length ? { nearby } : {}) }, rows, links });
+}
+
+/** The addresses an edition's names link to (Pete, Dec 1 2026). A missing table means no links. */
+async function readLinks(db: ReadDatabase, rows: FinishedEdition['rows'], home: number): Promise<NonNullable<FinishedEdition['links']>> {
+  const missing = (err: { code?: string }) => { if (err?.code === '42P01') return { rows: [] as Row[] }; throw err; };
+  const ids = new Set<number>([home]);
+  for (const t of tagsIn(JSON.stringify(rows))) { const h = t.kind === 's' ? Number(t.id) : t.kind === 'p' ? Number(t.hsid) : NaN; if (Number.isInteger(h) && h > 0) ids.add(h); }
+  for (const r of [...rows.daily_stat_lines, ...rows.weekly_player_lines]) if (Number(r.hsid) > 0) ids.add(Number(r.hsid));
+  // The Gazette's favorites from other schools carry no school: one of the schools the site lists
+  // him under (yat_school_links, the person's schools by YAT ID; the lowest hsid, so it is stable).
+  const playerSchools: Record<string, number> = {};
+  const others = (rows.weekly_player_totals || []).map(r => String(r.yatid));
+  if (others.length) for (const r of (await db.query('SELECT DISTINCT ON (yatid) yatid, hsid FROM yat_school_links WHERE yatid=ANY($1::text[]) AND hsid IS NOT NULL ORDER BY yatid, hsid', [others]).catch(missing)).rows) {
+    playerSchools[String(r.yatid)] = Number(r.hsid); ids.add(Number(r.hsid));
+  }
+  const schools: Record<string, string> = {};
+  for (const r of (await db.query("SELECT hsid, microsite_url FROM school_success WHERE hsid=ANY($1::int[]) AND microsite_url LIKE 'https://%' ORDER BY hsid, microsite_url", [[...ids]]).catch(missing)).rows) {
+    // One saved address per school; a school with two rows keeps its first.
+    schools[String(r.hsid)] ??= String(r.microsite_url);
+  }
+  return { schools, ...(Object.keys(playerSchools).length ? { playerSchools } : {}) };
 }
 
 const esc = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]!));
@@ -282,6 +312,14 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
   let dailyLayout: { html: string; text: string } | undefined;
   let gazetteLayout: { html: string; text: string } | undefined;
   const rowKeys: Record<string, unknown[]> = {}, notes: string[] = [];
+  // Where names link (Pete, Dec 1 2026): saved school addresses; teams open Global Search on the
+  // fan's own school's page.
+  const homeHsid0 = Number(recipient.home_hsid);
+  const book: LinkBook = { schools: facts.links?.schools || {} };
+  const assetSite = options.assetBaseUrl || link;
+  book.hub = schoolUrl(book, homeHsid0) || (assetSite ? new URL('/', assetSite).toString() : undefined);
+  const hub = book.hub;
+  const chrome = assetSite ? chromeAssets(path => new URL('/' + path, assetSite).toString()) : undefined;
   if (cadence === 'daily') {
     const favoriteIds = new Set(facts.selection.favorites.map(yat));
     for (const row of rows.daily_stat_lines) if (!favoriteIds.has(yat(row.yatid))) throw new Error('Daily edition includes a player outside the recipient favorites');
@@ -299,10 +337,20 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
       built.tournamentUrl = blogUrl('tournament', TOURNAMENT, home);
       if (dd.news) built.dailyDouble = { imageUrl: abs(dd.news.path), url: dd.news.url, alt: dd.news.alt };
       built.sponsor = { name: dd.partner.name, imageUrl: abs(dd.partner.path), url: dd.partner.url };
-      const slices = (x: DailyDoubleSlices) => ({ top: abs(x.top), cells: x.cells.map(c => ({ url: abs(c.path), width: c.width,
-        href: c.link === 'news' ? dd.news?.url : c.link === 'partner' ? dd.partner.url : undefined,
-        alt: c.link === 'news' ? dd.news?.alt || '' : c.link === 'partner' ? dd.partner.alt : '' })) });
-      built.dailyDoubleArt = { wide: dd.art.wide ? slices(dd.art.wide) : undefined, stack: slices(dd.art.stack) };
+      // A school without news of its own: its default card, drawn with its masthead, linked to its
+      // 2027 team in Global Search (Pete, Nov 30 2026; the /t/2027 page lists next-level alumni,
+      // which a 2027 team has none of yet). The 2027 team's Team ID is C + hsid (CLAUDE.md).
+      const mastBase = newsletterImageBase('masthead', options.imageEnv);
+      const teamPage = hub ? (() => { const u = new URL(hub); u.searchParams.set('teamSearch', 'C' + Number(recipient.home_hsid)); return u.toString(); })() : undefined;
+      const newsUrl = dd.news?.url || teamPage;
+      const newsAlt = dd.news?.alt || `${publicText(school.split(' — ')[0], 'school')}: 2027 team news coming soon. See the 2027 team.`;
+      const slices = (x: DailyDoubleSlices) => ({ top: abs(x.top), cells: x.cells.map(c => ({
+        url: c.default ? (mastBase ? `${mastBase}/${dailyDoubleDefaultFile(Number(recipient.home_hsid), c.default === 'stack')}` : '') : abs(c.path), width: c.width,
+        href: c.link === 'news' ? newsUrl : c.link === 'partner' ? dd.partner.url : undefined,
+        alt: c.link === 'news' ? newsAlt : c.link === 'partner' ? dd.partner.alt : '' })) });
+      const art = { wide: dd.art.wide ? slices(dd.art.wide) : undefined, stack: slices(dd.art.stack) };
+      // Without a picture address there is no default card: no Daily Double rather than a hole.
+      if ([...(art.wide?.cells || []), ...art.stack.cells].every(c => c.url)) built.dailyDoubleArt = art;
       // Connect, Contribute, Remember (Pete, Nov 30 2026): the stories live on the blog; the
       // Digest shows each one's title and picture and links to it (the Gazette prints them in full).
       const f = gazetteFeatures(Number(recipient.home_hsid));
@@ -310,6 +358,11 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
         const image = x.image || (x.digestImage ? { path: x.digestImage.path, alt: x.digestImage.caption } : undefined);
         built[key] = { kicker: x.kicker, title: x.title, body: '', url: blogUrl(key, x, home), cta: 'Read the story',
           imageUrl: image ? abs(image.path) : undefined, imageAlt: image?.alt, imageNarrow: !x.image && !!x.digestImage }; }
+      // Every school has a Remember story (Pete, Nov 30 2026): until it has its own, the generic one,
+      // straight to its All-Time Next-Level List, with its crest.
+      if (!f.remember && hub) { const name = publicText(school.split(' — ')[0], 'school'), x = defaultRemember(name);
+        built.remember = { kicker: x.kicker, title: x.title, body: x.paragraphs[0], url: featureHref('alltime', hub), cta: `See ${name}'s All-Time list`,
+          imageUrl: schoolLogoUrl(Number(recipient.home_hsid)) || undefined, imageAlt: `${name} logo`, imageNarrow: true }; }
     }
     const presentation = { ...built, ...(facts.presentation?.daily || {}) };
     const schoolParts = school.split(' — ');
@@ -322,7 +375,7 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
       firstName: String(recipient.first_name || ''), isSuperfan: Boolean(recipient.is_superfan),
       favoriteCount: favoriteIds.size,
       regionLabel: facts.selection.region == null ? undefined : 'Region ' + facts.selection.region,
-      favoriteRows: rows.daily_stat_lines.map((row, index, all) => ({ player_name: publicText(row.player_name, 'player name'),
+      favoriteRows: rows.daily_stat_lines.map((row, index, all) => ({ player_name: publicText(row.player_name, 'player name'), yatid: yat(row.yatid), hsid: row.hsid ?? undefined,
         team_name: publicText(row.team_name, 'team name'), level: publicText(row.level, 'level'), line: publicText(row.line, 'daily stat line'),
         // Once per player, under his last line of the day.
         next_game: all.slice(index + 1).some(other => yat(other.yatid) === yat(row.yatid)) ? undefined : nextGame(row) })),
@@ -339,7 +392,7 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
       // the school's public address. A simulation's links go to the review site, which needs a
       // login, so its logo still comes from the school's public address (Pete, Nov 29 2026).
       presentation: { mastheadImage: newsletterImageBase('masthead', options.imageEnv) ? `${newsletterImageBase('masthead', options.imageEnv)}/${Number(recipient.home_hsid)}.png` : undefined,
-        schoolLogo: schoolLogoUrl(Number(recipient.home_hsid)), ...presentation, links: { home: section('sec-active'), favorites: section('sec-active'),
+        schoolLogo: schoolLogoUrl(Number(recipient.home_hsid)), chrome, linkBook: book, ...presentation, links: { home: section('sec-active'), favorites: section('sec-active'),
         scoreboard: section('sec-fantasy'), ...presentation.links } },
     });
     rowKeys.daily_stat_lines = rows.daily_stat_lines.map(row => [iso(row.stats_date), row.stat_line_id]);
@@ -391,9 +444,14 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
     const zero = [0, 0, 0, 0, 0, 0, 0, 0, 0];
     const alumniList = rows.weekly_player_lines.map(row => ({ row, st: (row.stats || {}) as Record<string, any> }));
     const nameAlumni = shortNames(alumniList.map(x => publicText(x.row.player_name, 'player name')));
-    const aBat = sortRows(alumniList.filter(x => Array.isArray(x.st.bat) || !Array.isArray(x.st.pit)).map(x => ({ full: String(x.row.player_name), name: nameAlumni(String(x.row.player_name)), logo: logo(x.st.teamid), bold: favoriteIds.has(yat(x.row.yatid)),
+    // Every name links to the player's profile (Pete, Dec 1 2026).
+    // The tables use the site's own short profile link, /<hsid>/p/<YAT ID>, which opens the same
+    // profile (src/app/[hsid]/p/[playerId]); shorter keeps the Gazette under Gmail's 102 KB clip.
+    const profile = (yatid: unknown, hsid: unknown, _name: unknown) => { const site = hsid == null ? undefined : schoolUrl(book, Number(hsid));
+      return site && /^YAT\d{6,}$/.test(String(yatid)) ? `${site}${Number(hsid)}/p/${String(yatid)}` : undefined; };
+    const aBat = sortRows(alumniList.filter(x => Array.isArray(x.st.bat) || !Array.isArray(x.st.pit)).map(x => ({ full: String(x.row.player_name), name: nameAlumni(String(x.row.player_name)), logo: logo(x.st.teamid), bold: favoriteIds.has(yat(x.row.yatid)), url: profile(x.row.yatid, x.row.hsid, x.row.player_name),
       opsPlus: x.st.ops_plus ?? null, wl: wlOf(x.st.club_wl), b: Array.isArray(x.st.bat) ? x.st.bat.map(Number) : zero } as GazetteBatRow & { full: string })));
-    const aPit = sortRows(alumniList.filter(x => Array.isArray(x.st.pit)).map(x => ({ full: String(x.row.player_name), name: nameAlumni(String(x.row.player_name)), logo: logo(x.st.teamid), bold: favoriteIds.has(yat(x.row.yatid)),
+    const aPit = sortRows(alumniList.filter(x => Array.isArray(x.st.pit)).map(x => ({ full: String(x.row.player_name), name: nameAlumni(String(x.row.player_name)), logo: logo(x.st.teamid), bold: favoriteIds.has(yat(x.row.yatid)), url: profile(x.row.yatid, x.row.hsid, x.row.player_name),
       fipMinus: x.st.fip_minus ?? null, wl: wlOf(x.st.club_wl), ...pitchFrom(x.st.pit, Array.isArray(x.st.pit) ? Number(x.st.pit[8]) : null) } as GazettePitchRow & { full: string })));
     // Same default as the drawer: PA / pitching outs descending, with the
     // existing deterministic name order as the tie-breaker.
@@ -407,9 +465,10 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
     const alumniIds = new Set(alumniList.map(x => yat(x.row.yatid)));
     const favRows = (rows.weekly_player_totals || []).filter(row => favoriteIds.has(yat(row.yatid)) && !alumniIds.has(yat(row.yatid)));
     const nameFav = shortNames(favRows.map(row => String(row.player_name || '')));
-    const fBat = sortRows(favRows.filter(row => !row.pitcher).map(row => ({ full: String(row.player_name || ''), name: nameFav(String(row.player_name || '')), logo: logo(row.teamid), bold: true,
+    const favSchool = (yatid: unknown) => facts.links?.playerSchools?.[String(yatid)];
+    const fBat = sortRows(favRows.filter(row => !row.pitcher).map(row => ({ full: String(row.player_name || ''), name: nameFav(String(row.player_name || '')), logo: logo(row.teamid), bold: true, url: profile(row.yatid, favSchool(row.yatid), row.player_name),
       opsPlus: null, wl: null, b: Array.isArray(row.bat) ? row.bat.map(Number) : zero } as GazetteBatRow & { full: string })));
-    const fPit = sortRows(favRows.filter(row => row.pitcher).map(row => ({ full: String(row.player_name || ''), name: nameFav(String(row.player_name || '')), logo: logo(row.teamid), bold: true,
+    const fPit = sortRows(favRows.filter(row => row.pitcher).map(row => ({ full: String(row.player_name || ''), name: nameFav(String(row.player_name || '')), logo: logo(row.teamid), bold: true, url: profile(row.yatid, favSchool(row.yatid), row.player_name),
       fipMinus: null, wl: null, ...pitchFrom(row.pit, null) } as GazettePitchRow & { full: string })));
     fBat.sort((a,b)=>b.b[0]-a.b[0]); fPit.sort((a,b)=>b.outs-a.outs);
     const place = (facts.presentation?.schoolLocation || String(recipient.home_school_name || '').split(' — ').slice(1).join(' — ') || '').replace(/,\s*([A-Z]{2})$/, (_m: string, st: string) => ', ' + (STATE_NAMES[st] || st));
@@ -427,17 +486,21 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
       sponsor: { name: 'American Solutions for Business', text: GAZETTE_SPONSOR_TEXT, link: { label: 'peteismyagent.com', url: 'https://peteismyagent.com' } },
       // SuperFans only (Pete, Nov 25 2026): their favorites from outside the home school.
       favorites: recipient.is_superfan && favRows.length ? { count: favRows.length, tables: { batters: fBat, pitchers: fPit, teamOpsPlus: null, teamFipMinus: null, totalWl: [0, 0] } } : undefined,
-      links: { statDrawer: drawer, readMore: (options.assetBaseUrl || base) ? blogUrl('tournament', TOURNAMENT, new URL('/', options.assetBaseUrl || base).toString()) : undefined },
+      linkBook: book, chrome,
+      // Every scoreboard picture is one link, to the fan's school's tournament section (Pete, Dec 1 2026).
+      links: { statDrawer: drawer, boards: drawer, hub, readMore: (options.assetBaseUrl || base) ? blogUrl('tournament', TOURNAMENT, new URL('/', options.assetBaseUrl || base).toString()) : undefined },
       // Connect, Contribute, Remember (Pete, Nov 30 2026): pictures and links from the school's
       // own public site (in a simulation the review site needs a login, so its asset address).
       features: (() => { const site = options.assetBaseUrl || base; if (!site) return undefined;
-        const abs = (path: string) => new URL('/' + path, site).toString(), home = new URL('/', site).toString();
+        const abs = (path: string) => new URL('/' + path, site).toString(), home = hub || new URL('/', site).toString();
         const set = gazetteFeatures(homeHsid), out: Partial<Record<'connect' | 'contribute' | 'remember', GazetteFeature>> = {};
+        // Every school has a Remember story: the generic one until it has its own (Pete, Nov 30 2026).
+        if (!set.remember) set.remember = defaultRemember(publicText(school.split(' — ')[0], 'school'));
         for (const key of ['connect', 'contribute', 'remember'] as const) { const f = set[key]; if (!f) continue;
           out[key] = { kicker: f.kicker, title: f.title, paragraphs: f.paragraphs, closing: f.closing, inset: f.inset,
             image: f.image ? { url: abs(f.image.path), alt: f.image.alt } : undefined,
             steps: f.steps?.map((st) => ({ title: st.title, text: st.text, images: st.images.map((m) => ({ url: abs(m.path), caption: m.caption })) })),
-            link: f.link ? { label: f.link.label, url: f.link.href === 'hamilton' ? 'https://hamilton.az.yatstats.com/' : home } : undefined, button: f.button ? { label: f.button.label, url: home } : undefined }; }
+            link: f.link ? { label: f.link.label, url: featureHref(f.link.href, home, f.link.hash) } : undefined, button: f.button ? { label: f.button.label, url: featureHref(f.button.href, home) } : undefined }; }
         return out; })(),
       // Bracket Madness (Pete, Nov 29 2026): one board per region, in order 1 to 8; the fan's own
       // region is drawn for the school (its game between the red rules). Under each board, that
@@ -460,11 +523,21 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
       runsLeaders: leadersBase ? (() => {
         const own = Number(story.tournamentEditorial?.homeRegion ?? game.region);
         const dir = `${leadersBase}/${iso(ready.period_end)}`;
-        const notes = (r: number) => (story.tournamentEditorial?.leaders || []).find((x: { region: number }) => x.region === r)?.items || [];
+        const leaderOf = (r: number) => (story.tournamentEditorial?.leaders || []).find((x: { region: number }) => x.region === r);
+        const notes = (r: number) => leaderOf(r)?.items || [];
+        // Which round and game the matchups are, and when (Pete, Dec 1 2026): "Round 4, Game 3 ·
+        // Week 12, Jun 8–14", or at a new round "Round 5 matchups — starting Mon, Jun 15".
+        const nextMonday = dayAfter(iso(ready.period_end));
+        const short = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' });
+        const when = (pair: number[]) => { const n = pair.map(r => leaderOf(r)?.next).find(Boolean) as { round: number; gameNo: number; week: number } | undefined;
+          if (!n) return 'Most Runs matchups to watch';
+          if (Number(n.gameNo) === 1) return `Round ${n.round} matchups — starting Mon, ${short(nextMonday)}`;
+          const end = dayAfter(nextMonday, 6), sameMonth = end.slice(5, 7) === nextMonday.slice(5, 7);
+          return `Round ${n.round}, Game ${n.gameNo} · Week ${n.week}, ${short(nextMonday)}–${sameMonth ? Number(end.slice(8)) : short(end)}`; };
         return { subtitle: `Season runs through Week ${Number(ready.week)}.${Number(ready.week) >= 4 ? ' Knocked-out schools keep scoring here.' : ''}`,
           boards: [[1, 2], [3, 4], [5, 6], [7, 8]].map(pair => ({ url: pair.includes(own) ? `${dir}/${homeHsid}.png` : `${dir}/pair-${pair[0]}-${pair[1]}.png`,
             alt: `Total Runs Leaderboard: Region ${pair[0]} and Region ${pair[1]}`,
-            heading: `Regions ${pair[0]} & ${pair[1]} · Most Runs matchups to watch`,
+            heading: `Regions ${pair[0]} & ${pair[1]} · ${when(pair)}`, jump: `Regions ${pair[0]} & ${pair[1]} Leaderboard`,
             spotlights: pair.flatMap(notes).map((m: { title: unknown; text: unknown }) => ({ title: publicText(m.title, 'spotlight title'), text: publicText(m.text, 'spotlight') })) })) };
       })() : undefined });
     rowKeys.weekly_player_lines = rows.weekly_player_lines.map(row => [iso(row.period_start), row.hsid, row.yatid, row.team_name]);

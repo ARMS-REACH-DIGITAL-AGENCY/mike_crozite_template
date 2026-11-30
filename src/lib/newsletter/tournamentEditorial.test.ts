@@ -1,5 +1,8 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import { buildTournamentEditorial,selectTournamentEditorial } from './tournamentEditorial';
+import { buildTournamentEditorial,selectTournamentEditorial as selectTagged } from './tournamentEditorial';
+import { untag } from './newsletterLinks';
+// The write-ups carry link tags (newsletterLinks.ts); these tests read the words.
+const selectTournamentEditorial=(...a:Parameters<typeof selectTagged>)=>JSON.parse(untag(JSON.stringify(selectTagged(...a)))) as ReturnType<typeof selectTagged>;
 import { seriesClinched } from './regionBoard';
 import { fitEmailText } from './emailFit';
 const game=(week:number,series:number,h:number,a:number,hs:number,as:number,w:number|null,more:Record<string,unknown>={})=>({stage:'bracket',region:3,round:1,series_no:series,game_no:week,week,status:w?'final':'scheduled',locked_at:w?'2026-04-06T10:59:00Z':null,home_hsid:h,away_hsid:a,home_seed:hs,away_seed:as,home_school_name:'School '+h,away_school_name:'School '+a,home_runs:w===a?2:5,away_runs:w===a?5:2,winner_hsid:w,...more});

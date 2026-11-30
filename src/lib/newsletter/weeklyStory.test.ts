@@ -1,7 +1,10 @@
 // The Gazette letter worded as the approved proofs (docs/newsletter-reference/).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { weeklyStory, type StoryGame, type StoryPlayer } from './weeklyStory';
+import { weeklyStory as storyTagged, type StoryGame, type StoryPlayer } from './weeklyStory';
+import { untag } from './newsletterLinks';
+// The letter carries link tags (newsletterLinks.ts); these tests read the words.
+const weeklyStory = (...a: Parameters<typeof storyTagged>) => JSON.parse(untag(JSON.stringify(storyTagged(...a)))) as ReturnType<typeof storyTagged>;
 
 const info = (h: number) => ({ 5004: { name: 'Hamilton', city: 'Chandler, AZ', nickname: 'Huskies' }, 15525: { name: 'Campo Verde', city: 'Gilbert, AZ', nickname: 'Coyotes' }, 13700: { name: 'Aledo', city: 'Aledo, TX', nickname: 'Bearcats' } } as Record<number, { name: string; city: string; nickname: string }>)[h];
 const swift: StoryPlayer = ['YAT1', 'Drew Swift', 'TRIPLE-A', 0, [18, 16, 5, 1, 1, 0, 2, 0, 0], 0, 150, null, [3, 0]];
