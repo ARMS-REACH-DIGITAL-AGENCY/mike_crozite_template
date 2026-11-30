@@ -500,16 +500,10 @@ function RulesDrawer({ onClose }: { onClose: () => void }) {
 // The narrow column (a profile's teammates): the Most Runs Scored
 // Leaderboards through the last final week (live: through this week's days so far) - all 8 regions, or every school
 // A-Z (like the teammates' A-Z / Year). Opens on this school.
-// A 4-team bracket (Pete, Nov 30 2026): the site's bracket icon cut down to two pairs, a final
-// and the winner's line, drawn in the scoreboard's yellow with a dark green outline.
-const BRACKET4 = 'M2 3H8V8H2M2 12H8V17H2M8 5.5H15V14.5H8M15 10H22';
+// A 4-team bracket (Pete, Nov 30 2026): the top half of the site's own 8-team bracket icon
+// (public/img/nav/fantasy-bracket.png, cut to public/img/nav/fantasy-bracket-4.png), in the gold.
 function BracketMark4() {
-  return (
-    <svg className="yfp-lb-mark" viewBox="0 0 24 20" role="img" aria-label="Still in the bracket">
-      <path d={BRACKET4} className="o" />
-      <path d={BRACKET4} className="i" />
-    </svg>
-  );
+  return <span className="yfp-lb-mark" role="img" aria-label="Still in the bracket" />;
 }
 
 function RegionColumn({ index, lb, me, final, decided, onRules }: { index: Index; lb: LbGame[]; me: number; final: number; decided: number; onRules: () => void }) {
@@ -584,7 +578,7 @@ function RegionColumn({ index, lb, me, final, decided, onRules }: { index: Index
       const runsW = Math.ceil(Math.max(22, rfHead ? textW(rfHead) + 8 : 0));
       list.style.setProperty('--lb-runs-w', `${runsW}px`);
       // ... then the bracket mark's own narrow column, right of the runs (Pete, Nov 30 2026).
-      const markW = Math.ceil(parseFloat(cs.fontSize) * 1.5);
+      const markW = Math.ceil(parseFloat(cs.fontSize) * 1.7);
       list.style.setProperty('--lb-mark-w', `${markW}px`);
       // SCHOOL starts over the school names, after the first row's seed ("#1 ").
       const sd = list.querySelector<HTMLElement>('li a .sd');
@@ -1415,9 +1409,8 @@ export default function SchoolBracket({ hsid }: { hsid: string }) {
         .yfz-panel .yfp-lb-hcol .nm { padding-left:var(--lb-name-pad, 0px); }
         /* Still in the bracket: the 4-team bracket mark beside the runs (Pete, Nov 30 2026). */
         .yfp-lb li .bm, .yfp-lb-hcol .bm { display:flex; align-items:center; justify-content:flex-start; min-width:0; }
-        .yfp-lb-mark { display:block; width:1.45em; height:1.2em; fill:none; stroke-linejoin:round; stroke-linecap:round; }
-        .yfp-lb-mark .o { stroke:#173b21; stroke-width:4.4; }
-        .yfp-lb-mark .i { stroke:#ffd34f; stroke-width:2.2; }
+        .yfp-lb-mark { display:block; width:1.6em; height:.8em; background-color:#ffd34f; -webkit-mask:url('/img/nav/fantasy-bracket-4.png') left center / contain no-repeat; mask:url('/img/nav/fantasy-bracket-4.png') left center / contain no-repeat; }
+        body.light-theme .yfp-lb-mark { background-color:#b8901a; }
         /* The seed is quiet, as on the scoreboard (.yfp-green-seed; Pete, Nov 24 2026). */
         .yfp-lb li a .sd, .yfp-lb li.me a .sd { margin-right:.4em; font:400 .72em/1 var(--yfp-sb),"Arial Narrow",Oswald,sans-serif; color:var(--yfp-muted,rgba(255,255,255,.6)); font-variant-numeric:tabular-nums; }
         .yfz-panel .yfp-lb li a small { margin-left:6px; color:var(--yfp-muted); font-size:.78em; font-weight:400; }
