@@ -575,11 +575,10 @@ function RegionColumn({ index, lb, me, final, decided, onRules }: { index: Index
       list.style.setProperty('--lb-rank-w', `${rankW}px`);
       // ... and the runs column fits TOTAL RUNS.
       const rfHead = list.querySelector<HTMLElement>('.yfp-lb-hcol .rf');
-      const runsW = Math.ceil(Math.max(22, rfHead ? textW(rfHead) + 8 : 0));
+      // ... and the runs with their bracket mark beside them (Pete, Nov 30 2026).
+      const rfCell = li.querySelector<HTMLElement>('.rf');
+      const runsW = Math.ceil(Math.max(22, rfHead ? textW(rfHead) + 8 : 0, rfCell ? rfCell.getBoundingClientRect().width + 4 : 0));
       list.style.setProperty('--lb-runs-w', `${runsW}px`);
-      // ... then the bracket mark's own narrow column, right of the runs (Pete, Nov 30 2026).
-      const markW = Math.ceil(parseFloat(cs.fontSize) * 1.7);
-      list.style.setProperty('--lb-mark-w', `${markW}px`);
       // SCHOOL starts over the school names, after the first row's seed ("#1 ").
       const sd = list.querySelector<HTMLElement>('li a .sd');
       list.style.setProperty('--lb-name-pad', `${sd ? Math.round(sd.getBoundingClientRect().width + parseFloat(getComputedStyle(sd).marginRight || '0')) : 0}px`);
@@ -591,7 +590,7 @@ function RegionColumn({ index, lb, me, final, decided, onRules }: { index: Index
       // narrowed below, never cut or wrapped, down to MIN_SCALE of its size.
       const MIN_SCALE = 0.6;
       const avail = list.clientWidth - parseFloat(lcs.paddingLeft) - parseFloat(lcs.paddingRight);
-      const nameFor = (c: number) => Math.floor((avail + 22) / c) - 22 - rankW - runsW - markW - 3 * gap;
+      const nameFor = (c: number) => Math.floor((avail + 22) / c) - 22 - rankW - runsW - 2 * gap;
       let cols = 1;
       for (let c = 3; c > 1; c--) if (nameFor(c) >= longest * MIN_SCALE) { cols = c; break; }
       const nameW = Math.ceil(Math.max(0, Math.min(longest + 2, nameFor(cols))));
@@ -648,7 +647,6 @@ function RegionColumn({ index, lb, me, final, decided, onRules }: { index: Index
               {!seeded && <span className="rk">Region # - Seed #</span>}
               <span className="nm">School</span>
               <span className="rf">Total Runs</span>
-              <span className="bm" />
             </div>
           ))}
         </div>
@@ -656,8 +654,8 @@ function RegionColumn({ index, lb, me, final, decided, onRules }: { index: Index
           <li key={s.h} className={s.h === me ? 'me' : ''} title={`${index.schools[s.h]?.[0]} · seed #${index.schools[s.h]?.[2] ?? '—'} in Region ${region} · #${rank} in the region · ${s.rf} runs (${diff(s)})`}>
             {!seeded && <span className="rk">{`R${region}-S${index.schools[s.h]?.[2] ?? '—'}`}</span>}
             <a href={`/${s.h}#sec-fantasy`}>{seeded && <b className="sd">{view === 'az' ? `R${region} ` : ''}#{index.schools[s.h]?.[2] ?? '—'}</b>}{shortName(index.schools[s.h]?.[0] || '')}<small>{place(index.schools[s.h]?.[0] || '')}</small></a>
-            <span className="rf">{s.rf}</span>
-            <span className="bm">{alive(s.h) && <BracketMark4 />}</span>
+            {/* The runs and the bracket mark are one unit (Pete, Nov 30 2026). */}
+            <span className="rf"><span className="n">{s.rf}</span><span className="bm">{alive(s.h) && <BracketMark4 />}</span></span>
           </li>
         ))}</ol>
       </div>
@@ -1397,18 +1395,25 @@ export default function SchoolBracket({ hsid }: { hsid: string }) {
            numbers under them sit in a centered 3-digit box, right-aligned, so
            ones, tens and hundreds line up. */
         .yfz-panel .yfp-lb-hcol .rk, .yfz-panel .yfp-lb-hcol .rf { justify-self:center; }
+        /* The green bar runs flush right, over the list's 10px right padding, to the edge of
+           the region tabs above it (Pete, Nov 30 2026): the last column's bar reaches it. */
+        .yfz-panel .yfp-lb-list[data-cols="1"] .yfp-lb-hcol:nth-child(1),
+        .yfz-panel .yfp-lb-list[data-cols="2"] .yfp-lb-hcol:nth-child(2),
+        .yfz-panel .yfp-lb-list[data-cols="3"] .yfp-lb-hcol:nth-child(3) { margin-right:-10px; }
         .yfz-panel .yfp-lb-list[data-cols="1"] .yfp-lb-hcol:nth-child(n+2),
         .yfz-panel .yfp-lb-list[data-cols="2"] .yfp-lb-hcol:nth-child(n+3) { display:none; }
         .yfz-panel .yfp-lb li { grid-template-columns:var(--lb-rank-w, 24px) var(--lb-name-w, minmax(0,1fr)) var(--lb-runs-w, 22px); gap:5px; padding:2px 0; break-inside:avoid; }
         .yfz-panel .yfp-lb li .rk, .yfz-panel .yfp-lb li .rf { justify-self:center; width:3ch; text-align:right; font-variant-numeric:tabular-nums; }
         /* A-Z: the region-seed (R3-S15) centered under its header label. */
         .yfz-panel .yfp-lb-list.az li .rk { width:auto; text-align:center; }
-        .yfz-panel .yfp-lb-list.seeded .yfp-lb-hcol, .yfz-panel .yfp-lb-list.seeded li { grid-template-columns:var(--lb-name-w, minmax(0,1fr)) var(--lb-runs-w, 22px) var(--lb-mark-w, 16px); }
-        .yfp-lb-list.seeded li { grid-template-columns:minmax(0,1fr) auto auto; }
+        .yfz-panel .yfp-lb-list.seeded .yfp-lb-hcol, .yfz-panel .yfp-lb-list.seeded li { grid-template-columns:var(--lb-name-w, minmax(0,1fr)) var(--lb-runs-w, 22px); }
+        .yfp-lb-list.seeded li { grid-template-columns:minmax(0,1fr) auto; }
         /* SCHOOL over the school names, not hanging off the left (Pete, Nov 30 2026). */
         .yfz-panel .yfp-lb-hcol .nm { padding-left:var(--lb-name-pad, 0px); }
         /* Still in the bracket: the 4-team bracket mark beside the runs (Pete, Nov 30 2026). */
-        .yfp-lb li .bm, .yfp-lb-hcol .bm { display:flex; align-items:center; justify-content:flex-start; min-width:0; }
+        .yfz-panel .yfp-lb li .rf { display:inline-flex; align-items:center; gap:3px; width:auto; }
+        .yfp-lb li .rf .n { display:inline-block; width:3ch; text-align:right; font-variant-numeric:tabular-nums; }
+        .yfp-lb li .rf .bm { display:inline-flex; align-items:center; width:1.6em; }
         .yfp-lb-mark { display:block; width:1.6em; height:.8em; background-color:#ffd34f; -webkit-mask:url('/img/nav/fantasy-bracket-4.png') left center / contain no-repeat; mask:url('/img/nav/fantasy-bracket-4.png') left center / contain no-repeat; }
         body.light-theme .yfp-lb-mark { background-color:#b8901a; }
         /* The seed is quiet, as on the scoreboard (.yfp-green-seed; Pete, Nov 24 2026). */
