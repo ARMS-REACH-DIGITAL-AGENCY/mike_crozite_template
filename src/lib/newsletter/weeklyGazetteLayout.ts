@@ -245,13 +245,12 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
       // One board per region, each followed by its write-ups (Pete, Nov 29 2026): Game 1 week the
       // upsets, Game 2 week the sweeps, Game 3 week next round's bracket matchups.
       + madness.map((b) => `<div style="padding:0 0 12px">${WIDE(b.url, b.alt)}</div>` + heading(b.heading) + matchups(b.pairs) + items(b.writeUps) + `<div style="height:18px"></div>`).join('') + `</div>` : '',
-    // It Ain't Over Till It's Over (Pete, Nov 29 2026 order): one leaderboard per region, each
-    // followed by its run race and teammates, in four groups of two; Connect, Contribute and
-    // Remember sit between the groups.
+    // It Ain't Over Till It's Over (Pete, Nov 30 2026): four two-region leaderboards, each followed
+    // by its Most Runs matchups; Connect, Contribute and Remember sit between them.
     leaders.length ? `<div style="padding:26px 0 0"><div style="padding:0 22px"><h2 style="margin:0 0 4px;font:bold 28px/1.15 Georgia,serif;text-align:center;text-transform:uppercase">It Ain't Over Till It's Over</h2>`
       + `<p style="margin:0 0 16px;text-align:center;font:13px Arial,Helvetica,sans-serif;color:#666">${esc(input.runsLeaders!.subtitle)}</p></div></div>` : '',
     ...[0, 1, 2, 3].map((g) => {
-      const group = leaders.slice(g * 2, g * 2 + 2).map((b) => `<div style="padding:0 0 12px">${WIDE(b.url, b.alt)}</div>` + heading(b.heading) + items(b.spotlights || []) + `<div style="height:16px"></div>`).join('');
+      const group = leaders.slice(g, g + 1).map((b) => `<div style="padding:0 0 12px">${WIDE(b.url, b.alt)}</div>` + heading(b.heading) + items(b.spotlights || []) + `<div style="height:16px"></div>`).join('');
       const f = FEATURES[g];
       const feature = f ? `<div style="padding:26px 22px 24px;border-top:3px solid #202820;border-bottom:3px solid #202820;margin-bottom:18px"><h2 style="margin:0 0 10px;font:bold 28px/1.15 Georgia,serif;text-align:left;text-transform:uppercase">${f.heading}</h2>`
         + (input.features?.[f.key]?.length ? input.features[f.key]!.map((t) => P(t)).join('') : `<p style="margin:0;font:italic 15px/1.6 Georgia,serif;color:#888">[${f.heading} feature story placeholder]</p>`) + `</div>` : '';
@@ -269,7 +268,7 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
     `${school.toUpperCase()}'S WEEK`, input.story.title.toUpperCase(), greeting, ...input.story.paragraphs, input.promo || '', input.sponsor?.text || '', 'See you online!',
     ...(madness.length ? ['BRACKET MADNESS AROUND THE COUNTRY', input.bracketMadness!.subtitle, ...madness.flatMap((b) => [b.alt, b.heading || '', ...b.pairs.map((m) => `${m.home} vs. ${m.away}`), ...b.writeUps.flatMap((m) => [m.title, m.text])])] : []),
     ...(leaders.length ? ["IT AIN'T OVER TILL IT'S OVER", input.runsLeaders!.subtitle] : []),
-    ...[0, 1, 2, 3].flatMap((g) => [...leaders.slice(g * 2, g * 2 + 2).flatMap((b) => [b.alt, b.heading || '', ...(b.spotlights || []).flatMap((m) => [m.title, m.text])]),
+    ...[0, 1, 2, 3].flatMap((g) => [...leaders.slice(g, g + 1).flatMap((b) => [b.alt, b.heading || '', ...(b.spotlights || []).flatMap((m) => [m.title, m.text])]),
       ...(FEATURES[g] ? [FEATURES[g].heading.toUpperCase(), ...(input.features?.[FEATURES[g].key]?.length ? input.features[FEATURES[g].key]! : [`[${FEATURES[g].heading} feature story placeholder]`])] : [])]),
   ].filter(Boolean).join('\n\n');
   return { html, text };

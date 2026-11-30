@@ -416,18 +416,18 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
               pairs: (w?.pairs || []).map((x: { home: unknown; away: unknown }) => ({ home: txt(x.home, 'matchup'), away: txt(x.away, 'matchup') })),
               writeUps: (w?.items || []).map((m: { title: unknown; text: unknown }) => ({ title: txt(m.title, 'write-up title'), text: txt(m.text, 'write-up') })) }; }) };
       })() : undefined,
-      // The Total Runs Leaderboards (Pete, Nov 29 2026): one region per board, in order 1 to 8
-      // (the fan's own region drawn for the school), each followed by its run race and
-      // teammates; Connect, Contribute and Remember sit between the groups of two.
+      // The Total Runs Leaderboards (Pete, Nov 30 2026): two regions per board, 1-2, 3-4, 5-6,
+      // 7-8 in order (the fan's own pair drawn for the school), each followed by its two
+      // regions' Most Runs matchups; Connect, Contribute and Remember sit between the boards.
       runsLeaders: leadersBase ? (() => {
         const own = Number(story.tournamentEditorial?.homeRegion ?? game.region);
         const dir = `${leadersBase}/${iso(ready.period_end)}`;
-        const notes = (r: number) => (story.tournamentEditorial?.leaders || []).find((x: { region: number }) => x.region === r);
+        const notes = (r: number) => (story.tournamentEditorial?.leaders || []).find((x: { region: number }) => x.region === r)?.items || [];
         return { subtitle: `Season runs through Week ${Number(ready.week)}.${Number(ready.week) >= 4 ? ' Knocked-out schools keep scoring here.' : ''}`,
-          boards: [1, 2, 3, 4, 5, 6, 7, 8].map(r => { const n = notes(r);
-            return { url: r === own ? `${dir}/${homeHsid}.png` : `${dir}/region-${r}.png`, alt: `Total Runs Leaderboard: Region ${r}`,
-              heading: n?.heading ? publicText(n.heading, 'leaderboard heading') : undefined,
-              spotlights: (n?.items || []).map((m: { title: unknown; text: unknown }) => ({ title: publicText(m.title, 'spotlight title'), text: publicText(m.text, 'spotlight') })) }; }) };
+          boards: [[1, 2], [3, 4], [5, 6], [7, 8]].map(pair => ({ url: pair.includes(own) ? `${dir}/${homeHsid}.png` : `${dir}/pair-${pair[0]}-${pair[1]}.png`,
+            alt: `Total Runs Leaderboard: Region ${pair[0]} and Region ${pair[1]}`,
+            heading: `Regions ${pair[0]} & ${pair[1]} · Most Runs matchups to watch`,
+            spotlights: pair.flatMap(notes).map((m: { title: unknown; text: unknown }) => ({ title: publicText(m.title, 'spotlight title'), text: publicText(m.text, 'spotlight') })) })) };
       })() : undefined });
     rowKeys.weekly_player_lines = rows.weekly_player_lines.map(row => [iso(row.period_start), row.hsid, row.yatid, row.team_name]);
     rowKeys.weekly_box_scores = rows.weekly_box_scores.map(row => [row.season_key, row.region, row.game_id]);

@@ -303,50 +303,6 @@ export function runsLeaderboardHtml(input: LeaderboardInput): string {
     + `<body><div id="board" style="position:relative;width:${W}px;height:${H}px;overflow:hidden">${parts.join('')}</div></body></html>`;
 }
 
-/**
- * One region's Total Runs leaderboard, the full width of the email (Pete, Nov 29 2026: one
- * region across on a phone, like the region scoreboards). Same board, rows and note as the
- * two-region board, larger: seed left of the name, no place column, the home school's row
- * between red rules.
- */
-export type SingleLeaderboardInput = { side: LeaderSide; note: string; medallion?: string; fontCss: string };
-const S_TOP = 318, S_ROW = 86, S_FOOT = 150;
-export function singleLeaderboardHtml(input: SingleLeaderboardInput): string {
-  const n = Math.max(input.side.rows.length, 1);
-  const H = S_TOP + n * S_ROW + S_FOOT, x0 = 24, w = 1152, runsX = x0 + w - 130;
-  const shapes: string[] = [
-    `<rect x="450" y="152" width="300" height="120" rx="20" fill="${BODY}"/>`,
-    `<path d="M96 180H1104L1140 248H60Z" fill="${BODY}"/>`,
-    `<path d="M0 254Q0 248 6 248H1194Q1200 248 1200 254V${H - 16}H0Z" fill="${BODY}"/>`,
-    `<path d="M0 ${H - 16}H1200V${H - 12}Q1200 ${H} 1188 ${H}H12Q0 ${H} 0 ${H - 12}Z" fill="${BAR}"/>`,
-    `<circle cx="600" cy="123" r="117" fill="${BODY}"/><circle cx="600" cy="123" r="111" fill="#ffffff"/>`,
-    input.medallion ? `<clipPath id="m"><circle cx="600" cy="123" r="104"/></clipPath><image href="${esc(input.medallion)}" x="479" y="2" width="242" height="242" clip-path="url(#m)"/>` : `<circle cx="600" cy="123" r="104" fill="#1c2b3f"/>`,
-    `<rect x="${x0}" y="306" width="${w}" height="3" fill="${RULE}"/>`,
-  ];
-  const parts: string[] = [];
-  parts.push(text(esc(input.side.label.toUpperCase()), { size: 34, baseline: 296, left: x0 + 10, color: YELLOW, weight: 600, spacing: 1.5 }));
-  parts.push(text('SEASON RUNS', { size: 34, baseline: 296, right: x0 + w - 10, color: YELLOW, weight: 600, spacing: 1.5 }));
-  input.side.rows.forEach((row, i) => {
-    const y = S_TOP + i * S_ROW;
-    shapes.push(`<rect x="${runsX}" y="${y + 7}" width="120" height="${S_ROW - 14}" fill="${CELL}"/>`);
-    shapes.push(`<rect x="${x0}" y="${y + S_ROW - 2}" width="${w}" height="2" fill="${row.framed ? RED : RULE}"/>`);
-    if (row.framed) shapes.push(`<rect x="${x0}" y="${y - 3}" width="${w}" height="6" fill="${RED}"/>`, `<rect x="${x0}" y="${y + S_ROW - 3}" width="${w}" height="6" fill="${RED}"/>`);
-    const base = y + 60;
-    const seed = row.seed == null || row.seed === '' ? '' : `<span style="font-size:30px;font-weight:500;color:${YELLOW};vertical-align:15px;margin-right:12px">(#${esc(row.seed)})</span>`;
-    parts.push(`<div class="nm" style="position:absolute;top:${(base - ASC * 50).toFixed(2)}px;right:${W - (runsX - 22)}px;max-width:${runsX - 22 - x0 - 10}px;text-align:right;font:500 50px/1 Oswald,sans-serif;letter-spacing:.5px;color:${WHITE};white-space:nowrap">${seed}${esc(row.name.toUpperCase())}</div>`);
-    parts.push(text(String(row.runs), { size: 50, baseline: base, center: runsX + 60, width: 120, color: YELLOW, weight: 650 }));
-  });
-  const sy = S_TOP + n * S_ROW + 34;
-  parts.push(`<div style="position:absolute;top:${sy - 16}px;left:${x0 + 10}px;width:${w - 20}px;font:400 24px/1.3 Arial,Helvetica,sans-serif;color:${WHITE}">${esc(input.side.summary)}</div>`);
-  parts.unshift(`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="position:absolute;left:0;top:0">${shapes.join('')}</svg>`);
-  parts.push(text('TOTAL RUNS', { size: 41, baseline: 234, left: 141, color: WHITE, weight: 650, spacing: 3.3 }));
-  parts.push(text('LEADERBOARD', { size: 41, baseline: 234, right: 1059, color: WHITE, weight: 650, spacing: 3.3 }));
-  parts.push(`<div style="position:absolute;top:${H - 86}px;left:80px;width:1040px;text-align:center;font:400 22px/1.35 Arial,Helvetica,sans-serif;color:${YELLOW}">${esc(input.note)}</div>`);
-  return `<!doctype html><html><head><meta charset="utf-8"><style>${input.fontCss}html,body{margin:0;padding:0;background:transparent}</style></head>`
-    + `<body><div id="board" style="position:relative;width:${W}px;height:${H}px;overflow:hidden">${parts.join('')}</div></body></html>`;
-}
-export function singleLeaderboardHeight(rows: number): number { return S_TOP + Math.max(rows, 1) * S_ROW + S_FOOT; }
-
 export type RunStand = { hsid: number; region: number; seed: number; rf: number; ra: number; w: number };
 /**
  * A region's leaderboard rows, the site's order (src/components/bracket/gallery.tsx
