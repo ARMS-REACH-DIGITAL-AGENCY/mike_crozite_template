@@ -18,7 +18,7 @@ export type FeatureStory = {
   steps?: { title: string; text: string; images: { path: string; caption: string }[] }[];
   closing?: string[];
   /** 'school': the fan's own school site; 'hamilton': hamilton.az.yatstats.com (a national story's home). */
-  link?: { label: string; href: 'school' | 'hamilton' };
+  link?: { label: string; href: 'school' | 'hamilton'; hash?: string };
   button?: { label: string; href: 'school' };
   /** More links under the story (the tournament page: the full rules, the sweepstakes rules). */
   links?: { label: string; url: string }[];
@@ -112,7 +112,7 @@ export const TOURNAMENT: FeatureStory = {
   links: [
     { label: 'Sweepstakes rules', url: 'https://blog.yatstats.com/sweepstakes-rules' },
   ],
-  link: { label: "Full rules on your school's Fantasy Bracket Tourney tab", href: 'school' },
+  link: { label: "Full rules on your school's Fantasy Bracket Tourney tab", href: 'school', hash: 'sec-fantasy' },
 };
 export const BLOG_BASE = 'https://blog.yatstats.com';
 export function blogStories(): { section: FeatureSection; story: FeatureStory; hsid?: number }[] {

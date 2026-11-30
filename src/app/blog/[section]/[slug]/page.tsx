@@ -98,7 +98,7 @@ export default async function BlogStoryPage({ params, searchParams }: { params: 
         ))}
         {(story.button || story.link) && (
           <p style={{ textAlign: 'center', margin: '24px 0 0' }}>
-            <a href={href((story.button || story.link)!.href)} style={{ display: 'inline-block', padding: '13px 24px', background: GREEN, color: '#fff', font: '700 14px/1.35 Arial, Helvetica, sans-serif', letterSpacing: '.6px', textDecoration: 'none', textTransform: 'uppercase' }}>
+            <a href={href((story.button || story.link)!.href) + (story.link?.hash && !story.button ? `#${story.link.hash}` : '')} style={{ display: 'inline-block', padding: '13px 24px', background: GREEN, color: '#fff', font: '700 14px/1.35 Arial, Helvetica, sans-serif', letterSpacing: '.6px', textDecoration: 'none', textTransform: 'uppercase' }}>
               {(story.button || story.link)!.label.replace(/\s*→\s*$/, '')} →
             </a>
           </p>
