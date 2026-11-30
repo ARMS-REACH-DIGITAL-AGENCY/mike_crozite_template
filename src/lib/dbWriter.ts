@@ -7,6 +7,7 @@
 // same writer the MLB game-log and TBC ingests use.
 import 'server-only';
 import { Pool, QueryResult, QueryResultRow } from 'pg';
+import { withIndyGameTransaction, type IndyQuery } from './indyIscoreGameIngest';
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -27,4 +28,8 @@ export async function writerQuery<T extends QueryResultRow = QueryResultRow>(
     console.error('Database writer query error:', error);
     throw error;
   }
+}
+
+export function writerIndyGameTransaction<T>(work: (query: IndyQuery) => Promise<T>): Promise<T> {
+  return withIndyGameTransaction(pool, work);
 }
