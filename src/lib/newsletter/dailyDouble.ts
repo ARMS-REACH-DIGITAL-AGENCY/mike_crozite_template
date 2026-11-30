@@ -43,7 +43,7 @@ const ART_BY_SCHOOL: Record<number, DailyDoubleArt> = {
 };
 // A school without its own announcement: the sponsor card alone, centered.
 const ART_PARTNER_ONLY: DailyDoubleArt = { top: `${ART}partner-top.jpg`, cells: [
-  { path: `${ART}partner-left.jpg`, width: 175 }, { path: `${ART}partner-card.jpg`, width: 250, link: 'partner' }, { path: `${ART}partner-right.jpg`, width: 175 }] };
+  { path: `${ART}partner-left.jpg`, width: 182 }, { path: `${ART}partner-card.jpg`, width: 236, link: 'partner' }, { path: `${ART}partner-right.jpg`, width: 182 }] };
 
 export function dailyDouble(hsid: number): { news?: DailyDoubleCard; partner: typeof FOUNDING_PARTNER; art: DailyDoubleArt } {
   return { news: IN_THE_NEWS[hsid], partner: FOUNDING_PARTNER, art: IN_THE_NEWS[hsid] && ART_BY_SCHOOL[hsid] ? ART_BY_SCHOOL[hsid] : ART_PARTNER_ONLY };

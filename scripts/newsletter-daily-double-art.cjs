@@ -1,5 +1,5 @@
 // Draws the Digest's Daily Double (Pete, Nov 30 2026) as one 1200 px picture; cut it into the
-// slices in public/img/newsletter/daily-double (top band 0-392 px, then one slice per card).
+// slices in public/img/newsletter/daily-double (top band 0-400 px, then one slice per card).
 //   node scripts/newsletter-daily-double-art.cjs out.png pair "<flyer>::PROGRAM ANNOUNCEMENT::fit" "<card>::SPONSOR ANNOUNCEMENT::cover"
 // The Daily Double as Pete drew it (Nov 30 2026): the starburst arches over the top of the cards,
 // each card a flip-card face, and a red badge in the logo's yellow cartoon lettering under each.
@@ -7,7 +7,7 @@ const { chromium } = require('playwright'); const fs = require('fs'); const path
 const [,, out, variant, ...cards] = process.argv; // cards: "image::badge::mode"
 const b64 = (f) => 'data:' + (f.endsWith('.png') ? 'image/png' : f.endsWith('.webp') ? 'image/webp' : 'image/jpeg') + ';base64,' + fs.readFileSync(f).toString('base64');
 (async () => {
-  const W = 1200, CW = 500, CH = 700, TOP = 392, GAP = 56;
+  const W = 1200, CW = 470, CH = 658, TOP = 400, GAP = 36;
   const n = cards.length, total = n * CW + (n - 1) * GAP, x0 = (W - total) / 2;
   const font = fs.readFileSync(path.join(process.cwd(), 'public/fonts/lilita-one-latin.woff2')).toString('base64');
   const logo = b64(path.join(process.cwd(), 'public/img/newsletter/daily-double/logo-clear.png'));
@@ -23,7 +23,7 @@ const b64 = (f) => 'data:' + (f.endsWith('.png') ? 'image/png' : f.endsWith('.we
   const html = `<html><head><style>@font-face{font-family:Lilita;src:url(data:font/woff2;base64,${font}) format('woff2')}
     body{margin:0;background:#fff}#c{position:relative;width:${W}px;height:${H}px;background:#fff;overflow:hidden}
     .badge{position:absolute;transform:translateX(-50%);white-space:nowrap;background:#d0021b;border:5px solid #173b21;border-radius:16px;padding:8px 26px 6px;font:400 34px/1 Lilita,sans-serif;letter-spacing:1px;color:#f6d66b;-webkit-text-stroke:2px #173b21;paint-order:stroke fill;text-shadow:0 3px 0 #173b21;box-shadow:0 0 0 4px #fff,0 4px 10px rgba(0,0,0,.25)}
-  </style></head><body><div id="c">${cardHtml}<img src="${logo}" style="position:absolute;left:${(W - 1150) / 2}px;top:8px;width:1150px;z-index:0;filter:drop-shadow(7px 0 0 #fff) drop-shadow(-7px 0 0 #fff) drop-shadow(0 7px 0 #fff) drop-shadow(0 -7px 0 #fff) drop-shadow(0 3px 6px rgba(0,0,0,.25))"></div></body></html>`;
+  </style></head><body><div id="c">${cardHtml}<img src="${logo}" style="position:absolute;left:${(W - 1180) / 2}px;top:8px;width:1180px;z-index:0;filter:drop-shadow(7px 0 0 #fff) drop-shadow(-7px 0 0 #fff) drop-shadow(0 7px 0 #fff) drop-shadow(0 -7px 0 #fff) drop-shadow(0 3px 6px rgba(0,0,0,.25))"></div></body></html>`;
   const b = await chromium.launch(); const p = await b.newPage({ deviceScaleFactor: 1 });
   await p.setContent(html); await p.evaluate(() => document.fonts.ready); await p.evaluate(() => Promise.all([...document.images].map(i => i.decode())));
   await (await p.$('#c')).screenshot({ path: out });
