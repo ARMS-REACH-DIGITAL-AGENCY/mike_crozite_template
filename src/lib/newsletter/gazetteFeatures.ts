@@ -1,7 +1,8 @@
 /**
  * The Gazette's three feature stories (Pete, Nov 30 2026), word for word as Pete wrote them.
- * Contribute (how to contribute a photo) runs for every school; Connect and Remember are
- * Hamilton's own (hsid 5004). A school without a story for a slot shows no block there.
+ * Connect and Contribute are national: every fan gets them (Connect is about a player on the
+ * platform connecting with his community, wherever he's from). Remember is the school's own:
+ * only schools with a Remember story get one (Hamilton today); the others show no block.
  * Pictures live in public/img/newsletter/features and are served by the school's own site.
  */
 export type FeatureStory = {
@@ -11,7 +12,8 @@ export type FeatureStory = {
   /** Illustrated steps, two pictures to a row. */
   steps?: { title: string; text: string; images: { path: string; caption: string }[] }[];
   closing?: string[];
-  link?: { label: string; href: 'school' };
+  /** 'school': the fan's own school site; 'hamilton': hamilton.az.yatstats.com (a national story's home). */
+  link?: { label: string; href: 'school' | 'hamilton' };
   button?: { label: string; href: 'school' };
 };
 export type FeatureSet = { connect?: FeatureStory; contribute?: FeatureStory; remember?: FeatureStory };
@@ -38,8 +40,8 @@ const CONTRIBUTE_PHOTO: FeatureStory = {
   button: { label: 'Start contributing', href: 'school' },
 };
 
-const HAMILTON: FeatureSet = {
-  connect: {
+// Connect, national (Pete, Nov 30 2026: this one happens to be Hamilton's Coach Woods).
+const CONNECT: FeatureStory = {
     kicker: 'YAT?STATS NEWS | Hamilton, Arizona', title: 'A Field That Will Forever Connect Generations',
     image: { path: `${P}hamilton-connect-coach-woods.jpg`, alt: 'Mike Woods, Head Coach, Hamilton Huskies' },
     paragraphs: [
@@ -53,10 +55,12 @@ const HAMILTON: FeatureSet = {
       "Help us celebrate Coach Woods' legacy. Share your favorite photograph, story or memory with the Hamilton baseball community at hamilton.az.yatstats.com.",
     ],
     closing: ['CONNECT. CONTRIBUTE. REMEMBER.', 'YAT?STATS NEWS — Beyond the Game. Behind the Stats.'],
-    link: { label: 'hamilton.az.yatstats.com →', href: 'school' },
-  },
-  contribute: CONTRIBUTE_PHOTO,
-  remember: {
+    link: { label: 'hamilton.az.yatstats.com →', href: 'hamilton' },
+};
+
+// Remember, per school.
+const REMEMBER: Record<number, FeatureStory> = {
+  5004: {
     kicker: 'YAT?STATS NEWS | Hamilton, Arizona', title: 'The 2017 State Championship Team',
     image: { path: `${P}hamilton-remember-2017-state-champions.jpg`, alt: 'Hamilton Huskies, 2017 State Champions' },
     paragraphs: ['23 Players who played on that team went on to play at the next level.'],
@@ -65,6 +69,5 @@ const HAMILTON: FeatureSet = {
 };
 
 export function gazetteFeatures(hsid: number): FeatureSet {
-  if (hsid === 5004) return HAMILTON;
-  return { contribute: CONTRIBUTE_PHOTO };
+  return { connect: CONNECT, contribute: CONTRIBUTE_PHOTO, remember: REMEMBER[hsid] };
 }

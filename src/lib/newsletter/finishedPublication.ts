@@ -411,7 +411,7 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
           out[key] = { kicker: f.kicker, title: f.title, paragraphs: f.paragraphs, closing: f.closing,
             image: f.image ? { url: abs(f.image.path), alt: f.image.alt } : undefined,
             steps: f.steps?.map((st) => ({ title: st.title, text: st.text, images: st.images.map((m) => ({ url: abs(m.path), caption: m.caption })) })),
-            link: f.link ? { label: f.link.label, url: home } : undefined, button: f.button ? { label: f.button.label, url: home } : undefined }; }
+            link: f.link ? { label: f.link.label, url: f.link.href === 'hamilton' ? 'https://hamilton.az.yatstats.com/' : home } : undefined, button: f.button ? { label: f.button.label, url: home } : undefined }; }
         return out; })(),
       // Bracket Madness (Pete, Nov 29 2026): one board per region, in order 1 to 8; the fan's own
       // region is drawn for the school (its game between the red rules). Under each board, that
