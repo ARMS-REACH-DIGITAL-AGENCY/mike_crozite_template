@@ -437,3 +437,12 @@ test('duplicate email resolves one edition with all account favorites and highes
   assert.deepEqual(weekly.favorites,['YAT000001','YAT000002']);
   assert.equal(weekly.recipient.is_superfan,true);
 });
+
+test('Connect and Contribute go to every fan; Remember only to its own school (Pete, Nov 30 2026)', async () => {
+  const { gazetteFeatures } = await import('./gazetteFeatures');
+  const other = gazetteFeatures(1450), ham = gazetteFeatures(5004);
+  assert.equal(other.connect?.title, 'A Field That Will Forever Connect Generations');
+  assert.equal(other.contribute?.title, 'How to Contribute a Photo');
+  assert.equal(other.remember, undefined);
+  assert.equal(ham.remember?.title, 'The 2017 State Championship Team');
+});
