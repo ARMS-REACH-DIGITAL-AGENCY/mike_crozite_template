@@ -1,3 +1,4 @@
+import { iscoreBoxScoreGame, iscoreBoxScoreLines } from './indyIscoreBoxScore';
 import { personIdsSql } from '@/lib/personIdsSql';
 import crypto from 'crypto';
 import { gunzipSync } from 'zlib';
@@ -1046,7 +1047,35 @@ async function ingestGamesAndBoxScores(league: IndyLeagueConfig, dryRun: boolean
       [SOURCE_SYSTEM, league.league_code, league.season_id, game.gameId, JSON.stringify(box.payload), rawPayloadId]
     );
 
-    const rows = pickRows(box.payload)
+    // iScore's box score keeps players in gameStatState.players (an object, not a list):
+    // read them there (Nov 30 2026; the old reader found none). Older shapes fall through.
+    const lines = iscoreBoxScoreLines(box.payload);
+    const homeAbbrev = normalizeString(get(game.row, 'home_team_abbreviation', 'homeTeamAbbreviation'));
+    const awayAbbrev = normalizeString(get(game.row, 'away_team_abbreviation', 'awayTeamAbbreviation'));
+    for (const line of lines) {
+      playerGameRows += 1;
+      await query(
+        `insert into public.indy_iscore_player_game_stats_raw (
+           source_system, league_code, season_id, source_game_id, source_player_id, stat_type,
+           game_date, team_abbrev, opponent_abbrev, raw_stats, raw_payload_id, updated_at
+         ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,now())
+         on conflict (source_system, league_code, season_id, source_game_id, source_player_id, stat_type) do update set
+           game_date = coalesce(excluded.game_date, public.indy_iscore_player_game_stats_raw.game_date),
+           team_abbrev = coalesce(excluded.team_abbrev, public.indy_iscore_player_game_stats_raw.team_abbrev),
+           opponent_abbrev = coalesce(excluded.opponent_abbrev, public.indy_iscore_player_game_stats_raw.opponent_abbrev),
+           raw_stats = excluded.raw_stats,
+           raw_payload_id = excluded.raw_payload_id,
+           updated_at = now()`,
+        [
+          SOURCE_SYSTEM, league.league_code, league.season_id, game.gameId, line.sourcePlayerId, line.statType, game.date,
+          line.teamSide === 'HOME' ? homeAbbrev : line.teamSide === 'AWAY' ? awayAbbrev : null,
+          line.teamSide === 'HOME' ? awayAbbrev : line.teamSide === 'AWAY' ? homeAbbrev : null,
+          JSON.stringify({ overall: line.stats, teamId: line.sourceTeamId, teamSide: line.teamSide, game: iscoreBoxScoreGame(box.payload) }),
+          rawPayloadId,
+        ]
+      );
+    }
+    const rows = lines.length ? [] : pickRows(box.payload)
       .filter((row) => extractSourcePlayerId(row))
       .slice(0, 1000);
     for (const row of rows) {
