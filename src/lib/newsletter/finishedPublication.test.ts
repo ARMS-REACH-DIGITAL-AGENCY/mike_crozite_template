@@ -1,4 +1,5 @@
 // Unit fixtures only: these are not historical first-day publication proof.
+import { readMore } from './dailyDigestLayout';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -130,23 +131,45 @@ test('the supplied Daily Digest newspaper template retains its sections and chan
   assert.equal(stableJson(facts), original);
   assert.equal(stableJson(result.facts), original);
   assert.equal(result.layoutVersion, 'daily-digest-phone9-v1');
-  const sections = ['YOUR HOMETOWN. THEIR NEXT CHAPTER.', 'MY FAVORITES',
-    'THE FANTASY DESK', 'Daily Double', '>Connect<', '>Contribute<', '>Remember<'];
-  const documentBody = result.html.slice(result.html.indexOf('<body')).toLowerCase();
+  // Pete, Nov 30 2026: no Fantasy Desk label; the Daily Double logo and its two cards; the
+  // Gazette's Connect, Contribute and Remember; CONNECT. CONTRIBUTE. REMEMBER. to close.
+  // Real stats first, then the turn into the fantasy game (Pete, Nov 30 2026).
+  const sections = ['YOUR HOMETOWN. THEIR NEXT CHAPTER.', 'MY FAVORITES', 'YAT?STATS Alumni Fantasy Bracket Tournament Results', 'data-slot="',
+    'alt="The Daily Double: Did you know...?"', '>Connect<', '>Contribute<', '>Remember<', 'CONNECT. CONTRIBUTE. REMEMBER.</div>'];
+  const sited = renderFinishedEdition(facts, { baseUrl: 'https://hamilton.az.yatstats.com/' });
+  const documentBody = sited.html.slice(sited.html.indexOf('<body')).toLowerCase();
   let previous = -1;
   for (const heading of sections) { const index = documentBody.indexOf(heading.toLowerCase(), previous + 1); assert.ok(index > previous, 'Missing or reordered section: ' + heading); previous = index; }
   assert.equal((result.html.match(/data-slot="/g) || []).length, 1);
+  assert.doesNotMatch(sited.html, /Fantasy Desk|is included in this edition|Inform\. Educate\. Entertain\./);
+  assert.doesNotMatch(sited.text, /FANTASY DESK|is included in this edition/);
+  // The founding partner: the gallery's sponsor card, linked to its funnel; Hamilton's flyer beside it.
+  assert.match(sited.html, /<a href="https:\/\/www\.armsreachdigital\.agency\/pcmp"[^>]*><img src="https:\/\/hamilton\.az\.yatstats\.com\/img\/newsletter\/daily-double-payroll-impact\.jpg"/);
+  assert.match(sited.html, /img\/newsletter\/daily-double-hamilton-woods-field-2026\.jpg/);
+  assert.match(sited.html, /A Field That Will Forever Connect Generations[\s\S]*How to Contribute a Photo[\s\S]*The 2017 State Championship Team/);
+  // READ MORE after the setup line goes to the tournament page (Pete, Nov 30 2026).
+  assert.equal(readMore('... a 10-round tournament that culminates with a bang! Hamilton led.', 'https://blog.yatstats.com/tournament/how-it-works?school=x'),
+    '... a 10-round tournament that culminates with a bang! <a href="https://blog.yatstats.com/tournament/how-it-works?school=x" style="font-weight:bold;color:#19583f;white-space:nowrap">READ MORE&nbsp;→</a> Hamilton led.');
+  // The stories live on the blog; the Digest links to them (Pete, Nov 30 2026).
+  for (const path of ['connect/woods', 'contribute/photo', 'remember/hamilton-2017-state-champions'])
+    assert.ok(sited.html.includes(`href="https://blog.yatstats.com/${path}?school=https%3A%2F%2Fhamilton.az.yatstats.com%2F"`), path);
+  assert.doesNotMatch(sited.html, /For 28 seasons, Coach Mike Woods/, 'the Digest links to the story instead of printing it');
+  // Without a site address there are no pictures to show, and no placeholders either.
+  assert.doesNotMatch(result.html, /The Daily Double: Did you know|>Connect<|is included in this edition/);
   // The simplified masthead (Pete, Nov 24 2026): white, no dateline, no
   // greeting; the favorites bar carries the date instead of SUPERFAN.
   assert.match(result.html, /<table role="presentation" class="masthead-table"[^>]*bgcolor="#ffffff"/);
   assert.doesNotMatch(result.html, /class="mast-dateline"|class="intro"|Good morning|SUPERFAN/);
   assert.match(result.html, />MY FAVORITES<\/td><td[^>]*>Thursday, March 26, 2026<\/td>/);
   assert.doesNotMatch(result.html, /FAN FAVORITES|WHERE THEY YAT/);
-  const withSite = renderFinishedEdition(facts, { baseUrl: 'https://hamilton.az.yatstats.com/' });
-  assert.match(withSite.html, /<img src="https:\/\/hamilton\.az\.yatstats\.com\/img\/newsletter\/daily-digest-logo\.png" alt="The Daily Digest, powered by YAT\?STATS"[^>]*>/);
-  // A simulation links to the review site (login required), but its logo loads from the school's public address.
+  // The masthead is the school's Row 2, drawn per school (Pete, Nov 30 2026); no Daily Digest logo.
+  assert.match(sited.html, /<img src="[^"]*\/newsletter\/digest\/masthead\/5004\.png" alt="[^"]*The Daily Digest Report"/);
+  assert.doesNotMatch(sited.html, /daily-digest-logo/);
+  const noPicture = renderFinishedEdition(facts, { baseUrl: 'https://hamilton.az.yatstats.com/', imageEnv: { NEWSLETTER_DIGEST_MASTHEAD_BASE: '' } });
+  assert.match(noPicture.html, /The Daily Digest Report<\/div>/, 'without the picture, the same three lines in text');
+  // A simulation links to the review site (login required), but its pictures load from the school's public address.
   const simulated = renderFinishedEdition(facts, { baseUrl: 'https://review.example.invalid/5004#sec-fantasy', assetBaseUrl: 'https://hamilton.az.yatstats.com/', simulation: true });
-  assert.match(simulated.html, /<img src="https:\/\/hamilton\.az\.yatstats\.com\/img\/newsletter\/daily-digest-logo\.png"/);
+  assert.match(simulated.html, /<img src="https:\/\/hamilton\.az\.yatstats\.com\/img\/newsletter\/daily-double-logo\.png"/);
   assert.doesNotMatch(simulated.html, /review\.example\.invalid\/img\/newsletter/);
   assert.match(result.html, /board-crown/);
   assert.doesNotMatch(result.html, /TEST REPLAY|DESIGN PROOF|Commissioner|needs_decision/);
@@ -255,8 +278,8 @@ test('the Digest lists the favorites\' transactions under My Favorites (Pete, No
   const facts = fixture();
   facts.rows.newsletter_transactions = [{ effective_date: '2026-03-25', transaction_type: 'Optioned', description: 'Cincinnati Reds optioned C Will Banfield to Louisville Bats.' }];
   const result = renderFinishedEdition(facts);
-  const fav = result.html.indexOf('MY FAVORITES'), tx = result.html.indexOf('>TRANSACTIONS<'), desk = result.html.indexOf('The Fantasy Desk');
-  assert.ok(fav > 0 && tx > fav && desk > tx, 'Transactions sit between My Favorites and the Fantasy Desk');
+  const fav = result.html.indexOf('MY FAVORITES'), tx = result.html.indexOf('>TRANSACTIONS<'), desk = result.html.indexOf('class="section fantasy"');
+  assert.ok(fav > 0 && tx > fav && desk > tx, 'Transactions sit between My Favorites and the game story');
   assert.match(result.html, /Cincinnati Reds optioned C Will Banfield to Louisville Bats\./);
   assert.match(result.text, /TRANSACTIONS\nCincinnati Reds optioned C Will Banfield to Louisville Bats\./);
   facts.rows.newsletter_transactions = [];

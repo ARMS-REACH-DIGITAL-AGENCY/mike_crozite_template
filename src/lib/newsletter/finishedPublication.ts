@@ -4,8 +4,9 @@
 // finished lines, scores and table cells are printed without scoring math.
 // No raw feeds, scorer, sender, sponsor lookup or database writes belong here.
 import { createHash } from 'node:crypto';
-import { newsletterImageBase } from './newsletterImages';
-import { gazetteFeatures } from './gazetteFeatures';
+import { newsletterImageBase, schoolLogoUrl } from './newsletterImages';
+import { gazetteFeatures, blogUrl, TOURNAMENT } from './gazetteFeatures';
+import { dailyDouble, DAILY_DOUBLE_LOGO } from './dailyDouble';
 import { renderWeeklyGazetteLayout, type GazetteBatRow, type GazetteFeature, type GazettePitchRow, type GazetteTables } from './weeklyGazetteLayout';
 import { nearbyGames, regionTopGames } from './regionBoard';
 import { renderDailyDigestLayout, type DailyDigestPresentation, type DailyDigestSlot } from './dailyDigestLayout';
@@ -286,7 +287,27 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
     for (const row of rows.daily_stat_lines) if (!favoriteIds.has(yat(row.yatid))) throw new Error('Daily edition includes a player outside the recipient favorites');
     const story = rows.daily_game_stories[0];
     const scores = dailyBoard(facts);
-    const presentation = facts.presentation?.daily || {};
+    // The Daily Double and Connect, Contribute, Remember (Pete, Nov 30 2026): pictures and links
+    // from the school's own public site (in a simulation the review site needs a login, so its
+    // asset address), exactly as the Gazette's features.
+    const site = options.assetBaseUrl || link;
+    const abs = (path: string) => new URL('/' + path, site!).toString();
+    const built: NonNullable<NonNullable<NonNullable<FinishedEdition['presentation']>['daily']>> = {};
+    if (site) {
+      const dd = dailyDouble(Number(recipient.home_hsid)), home = new URL('/', site).toString();
+      built.dailyDoubleLogo = abs(DAILY_DOUBLE_LOGO);
+      built.tournamentUrl = blogUrl('tournament', TOURNAMENT, home);
+      if (dd.news) built.dailyDouble = { imageUrl: abs(dd.news.path), url: dd.news.url, alt: dd.news.alt };
+      built.sponsor = { name: dd.partner.name, imageUrl: abs(dd.partner.path), url: dd.partner.url };
+      // Connect, Contribute, Remember (Pete, Nov 30 2026): the stories live on the blog; the
+      // Digest shows each one's title and picture and links to it (the Gazette prints them in full).
+      const f = gazetteFeatures(Number(recipient.home_hsid));
+      for (const key of ['connect', 'contribute', 'remember'] as const) { const x = f[key]; if (!x) continue;
+        const image = x.image || (x.digestImage ? { path: x.digestImage.path, alt: x.digestImage.caption } : undefined);
+        built[key] = { kicker: x.kicker, title: x.title, body: '', url: blogUrl(key, x, home), cta: 'Read the story',
+          imageUrl: image ? abs(image.path) : undefined, imageAlt: image?.alt, imageNarrow: !x.image && !!x.digestImage }; }
+    }
+    const presentation = { ...built, ...(facts.presentation?.daily || {}) };
     const schoolParts = school.split(' — ');
     const homeUrl = link ? new URL(link) : undefined;
     const section = (hash: string) => { if (!homeUrl) return undefined; const url = new URL(homeUrl); url.hash = hash; return url.toString(); };
@@ -313,7 +334,8 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
       // The approved masthead logo is served by the site itself (public/img/newsletter), from
       // the school's public address. A simulation's links go to the review site, which needs a
       // login, so its logo still comes from the school's public address (Pete, Nov 29 2026).
-      presentation: { mastheadLogo: (options.assetBaseUrl || link) ? new URL('/img/newsletter/daily-digest-logo.png', options.assetBaseUrl || link).toString() : undefined, ...presentation, links: { home: section('sec-active'), favorites: section('sec-active'),
+      presentation: { mastheadImage: newsletterImageBase('masthead', options.imageEnv) ? `${newsletterImageBase('masthead', options.imageEnv)}/${Number(recipient.home_hsid)}.png` : undefined,
+        schoolLogo: schoolLogoUrl(Number(recipient.home_hsid)), ...presentation, links: { home: section('sec-active'), favorites: section('sec-active'),
         scoreboard: section('sec-fantasy'), ...presentation.links } },
     });
     rowKeys.daily_stat_lines = rows.daily_stat_lines.map(row => [iso(row.stats_date), row.stat_line_id]);
@@ -401,14 +423,14 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
       sponsor: { name: 'American Solutions for Business', text: GAZETTE_SPONSOR_TEXT, link: { label: 'peteismyagent.com', url: 'https://peteismyagent.com' } },
       // SuperFans only (Pete, Nov 25 2026): their favorites from outside the home school.
       favorites: recipient.is_superfan && favRows.length ? { count: favRows.length, tables: { batters: fBat, pitchers: fPit, teamOpsPlus: null, teamFipMinus: null, totalWl: [0, 0] } } : undefined,
-      links: { statDrawer: drawer },
+      links: { statDrawer: drawer, readMore: (options.assetBaseUrl || base) ? blogUrl('tournament', TOURNAMENT, new URL('/', options.assetBaseUrl || base).toString()) : undefined },
       // Connect, Contribute, Remember (Pete, Nov 30 2026): pictures and links from the school's
       // own public site (in a simulation the review site needs a login, so its asset address).
       features: (() => { const site = options.assetBaseUrl || base; if (!site) return undefined;
         const abs = (path: string) => new URL('/' + path, site).toString(), home = new URL('/', site).toString();
         const set = gazetteFeatures(homeHsid), out: Partial<Record<'connect' | 'contribute' | 'remember', GazetteFeature>> = {};
         for (const key of ['connect', 'contribute', 'remember'] as const) { const f = set[key]; if (!f) continue;
-          out[key] = { kicker: f.kicker, title: f.title, paragraphs: f.paragraphs, closing: f.closing,
+          out[key] = { kicker: f.kicker, title: f.title, paragraphs: f.paragraphs, closing: f.closing, inset: f.inset,
             image: f.image ? { url: abs(f.image.path), alt: f.image.alt } : undefined,
             steps: f.steps?.map((st) => ({ title: st.title, text: st.text, images: st.images.map((m) => ({ url: abs(m.path), caption: m.caption })) })),
             link: f.link ? { label: f.link.label, url: f.link.href === 'hamilton' ? 'https://hamilton.az.yatstats.com/' : home } : undefined, button: f.button ? { label: f.button.label, url: home } : undefined }; }

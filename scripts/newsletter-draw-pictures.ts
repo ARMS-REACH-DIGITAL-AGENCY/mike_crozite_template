@@ -16,7 +16,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { Pool } from 'pg';
 import {
-  NEWSLETTER_IMAGE_DIRS, bracketMadnessPictures, dailyBoardPictures, gazetteBannerPicture, gazetteTeamIds, imageDataUrl,
+  NEWSLETTER_IMAGE_DIRS, bracketMadnessPictures, dailyBoardPictures, gazetteBannerPicture, digestMastheadPicture, schoolRow2, gazetteTeamIds, imageDataUrl,
   loadAssets, runsLeaderboardPictures, schoolLogoUrl, teamArt, teamLogoPicture, type Picture,
 } from '../src/lib/newsletter/newsletterImages';
 
@@ -39,6 +39,7 @@ async function main() {
     if (daily) {
       const boards = await dailyBoardPictures(pool, { date: daily, season, hsids, assets });
       pictures.push(...boards.pictures);
+      for (const hsid of hsids) pictures.push(digestMastheadPicture(hsid, await imageDataUrl(schoolLogoUrl(hsid)), await schoolRow2(pool, hsid), assets));
       if (boards.skipped.length) console.log(JSON.stringify({ noGameOn: daily, schools: boards.skipped }));
     }
     if (weekly) {

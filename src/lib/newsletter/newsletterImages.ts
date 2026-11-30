@@ -11,6 +11,7 @@
  * Read-only on the database.
  */
 import { normalizeTeamLogoId, teamLogoAssetUrls, TEAM_LOGO_S3_BASE } from '../teamLogo';
+import { formatSchoolName } from '../playerUtils';
 import {
   bracketMadnessGames, doubleRegionBoardHtml, nearbyGames, regionBoardHeight, regionBoardHtml, regionLeaders, regionTopGames, runsLeaderboardHtml,
   type BoardGame, type BoardSide, type RunStand,
@@ -22,11 +23,11 @@ export type ImageDatabase = { query(sql: string, values?: unknown[]): Promise<{ 
 /** Where the live pictures live: the site's own asset bucket (the same one as team and school logos). */
 export const NEWSLETTER_ASSETS_BASE = `${TEAM_LOGO_S3_BASE}/newsletter`;
 export const NEWSLETTER_IMAGE_DIRS = {
-  board: 'digest', banner: 'gazette/banner', logo: 'gazette/logo', bracket: 'gazette/bracket', leaders: 'gazette/leaders',
+  board: 'digest', masthead: 'digest/masthead', banner: 'gazette/banner', logo: 'gazette/logo', bracket: 'gazette/bracket', leaders: 'gazette/leaders',
 } as const;
 export type ImageKind = keyof typeof NEWSLETTER_IMAGE_DIRS;
 const ENV: Record<ImageKind, string> = {
-  board: 'NEWSLETTER_BOARD_IMAGE_BASE', banner: 'NEWSLETTER_GAZETTE_BANNER_BASE', logo: 'NEWSLETTER_TEAM_LOGO_BASE',
+  board: 'NEWSLETTER_BOARD_IMAGE_BASE', masthead: 'NEWSLETTER_DIGEST_MASTHEAD_BASE', banner: 'NEWSLETTER_GAZETTE_BANNER_BASE', logo: 'NEWSLETTER_TEAM_LOGO_BASE',
   bracket: 'NEWSLETTER_BRACKET_MADNESS_BASE', leaders: 'NEWSLETTER_RUNS_LEADERBOARD_BASE',
 };
 /**
@@ -53,16 +54,23 @@ export function currentGazetteBanner(metadata: Record<string, string> | undefine
   return metadata?.['gazette-render-version'] === GAZETTE_BANNER_ART_VERSION;
 }
 
-export const ASSET_PATHS = { font: 'fonts/oswald-latin.woff2', medallion: 'img/splash-sponsors/brands/asb-medallion.png', bannerArt: 'img/newsletter/gazette-banner-blank.jpg',
+// The Digest's masthead (Row 2, Pete Nov 30 2026): bump to redraw every school's.
+export const DIGEST_MASTHEAD_VERSION = 'row2-v1';
+export function currentDigestMasthead(metadata: Record<string, string> | undefined): boolean {
+  return metadata?.['digest-masthead-version'] === DIGEST_MASTHEAD_VERSION;
+}
+
+export const ASSET_PATHS = { font: 'fonts/oswald-latin.woff2', bebas: 'fonts/bebas-neue-latin.woff2', medallion: 'img/splash-sponsors/brands/asb-medallion.png', bannerArt: 'img/newsletter/gazette-banner-blank.jpg',
   bracketIcon: 'img/newsletter/bracket-icon.png' } as const;
 export async function loadAssets(read: (publicPath: string) => Promise<Buffer>): Promise<Assets> {
-  const [font, medallion, art, bracketIcon] = await Promise.all([read(ASSET_PATHS.font), read(ASSET_PATHS.medallion), read(ASSET_PATHS.bannerArt), read(ASSET_PATHS.bracketIcon)]);
+  const [font, medallion, art, bracketIcon, bebas] = await Promise.all([read(ASSET_PATHS.font), read(ASSET_PATHS.medallion), read(ASSET_PATHS.bannerArt), read(ASSET_PATHS.bracketIcon), read(ASSET_PATHS.bebas)]);
   // Never embed a successful HTML response (or an empty/truncated file) as JPEG.
   if (art.length < 4 || art[0] !== 0xff || art[1] !== 0xd8 || art[2] !== 0xff) {
     throw new Error('Invalid Gazette masthead JPEG: ' + ASSET_PATHS.bannerArt);
   }
   return {
-    fontCss: `@font-face{font-family:Oswald;font-weight:200 700;src:url(data:font/woff2;base64,${font.toString('base64')}) format('woff2')}`,
+    fontCss: `@font-face{font-family:Oswald;font-weight:200 700;src:url(data:font/woff2;base64,${font.toString('base64')}) format('woff2')}`
+      + `@font-face{font-family:'Bebas Neue';font-weight:400 700;src:url(data:font/woff2;base64,${bebas.toString('base64')}) format('woff2')}`,
     medallion: 'data:image/png;base64,' + medallion.toString('base64'),
     bannerArt: 'data:image/jpeg;base64,' + art.toString('base64'),
     bracketIcon: 'data:image/png;base64,' + bracketIcon.toString('base64'),
@@ -74,7 +82,7 @@ export async function loadAssets(read: (publicPath: string) => Promise<Buffer>):
 // The board's face is loaded explicitly first: fonts.ready alone can resolve before Oswald is
 // requested, and names would then be fitted in the fallback font (Nov 29 2026). The script runs
 // in its own scope: the drawing page is reused, and a second top-level const would stop it.
-const READY = `<script>(()=>{const failedRequiredArt=[];return Promise.all([(document.fonts.load?document.fonts.load('500 20px Oswald').catch(()=>{}):Promise.resolve()).then(()=>document.fonts.ready),...Array.from(document.images).map(async i=>{try{await i.decode();if(!i.naturalWidth||!i.naturalHeight)throw new Error('empty image');}catch{if(i.hasAttribute('data-required-art'))failedRequiredArt.push(i.getAttribute('data-required-art'));}})]).then(()=>{`
+const READY = `<script>(()=>{const failedRequiredArt=[];return Promise.all([(document.fonts.load?Promise.all([document.fonts.load('500 20px Oswald'),document.fonts.load('400 20px "Bebas Neue"')]).catch(()=>{}):Promise.resolve()).then(()=>document.fonts.ready),...Array.from(document.images).map(async i=>{try{await i.decode();if(!i.naturalWidth||!i.naturalHeight)throw new Error('empty image');}catch{if(i.hasAttribute('data-required-art'))failedRequiredArt.push(i.getAttribute('data-required-art'));}})]).then(()=>{`
   + `for(const e of document.querySelectorAll('.nm')){const m=parseFloat(e.style.maxWidth);let s=parseFloat(getComputedStyle(e).fontSize);while(m&&e.scrollWidth>m&&s>13){s-=1;e.style.fontSize=s+'px';}}`
   + `window.__newsletterImageError=failedRequiredArt.join(', ');window.__ready=true;});})()</script>`;
 const ready = (html: string) => html.replace('</body>', READY + '</body>');
@@ -154,7 +162,10 @@ export async function dailyBoardPictures(db: ImageDatabase, o: { date: string; s
     // A Total Runs game is stored in region 0: the board shows the school's bracket region.
     const region = Number(home.region) >= 1 ? Number(home.region)
       : Number(bracket.find(r => r.stage === 'bracket' && (Number(r.home_hsid) === hsid || Number(r.away_hsid) === hsid))?.region ?? home.region);
-    pictures.push({ kind: 'board', file: `${o.date}/${hsid}.png`, html: ready(regionBoardHtml({ label: 'Region ' + region, games, medallion: o.assets.medallion, bracketIcon: o.assets.bracketIcon, fontCss: o.assets.fontCss })),
+    // Over the series column: the school's own round and game (Pete, Nov 30 2026: "ROUND - GAME").
+    const own = byGame.get([home.week, home.region, home.game_id].join('/'));
+    const heading = own && Number(own.round) > 0 && Number(own.game_no) > 0 ? `ROUND ${Number(own.round)} - GAME ${Number(own.game_no)}` : undefined;
+    pictures.push({ kind: 'board', file: `${o.date}/${hsid}.png`, html: ready(regionBoardHtml({ label: 'Region ' + region, heading, games, medallion: o.assets.medallion, bracketIcon: o.assets.bracketIcon, fontCss: o.assets.fontCss })),
       selector: '#board', width: 1200, height: 2000, transparent: true });
   }
   return { pictures, skipped };
@@ -168,6 +179,31 @@ export function gazetteBannerPicture(hsid: number, logo: string | null, assets: 
   return { kind: 'banner', file: `${hsid}.png`, selector: '#banner', width: 1200, height: 279, transparent: false,
     html: ready(`<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:#fff}</style></head><body><div id="banner" style="position:relative;width:1200px;height:279px;overflow:hidden">`
       + `<img data-required-art="Gazette masthead" src="${assets.bannerArt}" width="1200" height="279" style="display:block">${img}</div></body></html>`) };
+}
+/**
+ * The Digest's masthead (Pete, Nov 30 2026: "use the same Row 2 treatment that the subdomains
+ * use"): the school's crest and the school page's three lines, as Row 2 draws them
+ * (src/components/yatstats/YatStyles.tsx .yat-schooltext): the city in Oswald, the school's name
+ * and the page's name in Bebas Neue. The page here is THE DAILY DIGEST REPORT. Drawn as a
+ * picture because email apps (Gmail) don't load those fonts.
+ */
+export function digestMastheadPicture(hsid: number, logo: string | null, school: { name: string; location: string }, assets: Assets): Picture {
+  const esc = (v: string) => v.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+  const crest = logo ? `<img src="${logo}" style="display:block;height:132px;width:auto;max-width:190px;object-fit:contain">` : '';
+  return { kind: 'masthead', file: `${hsid}.png`, selector: '#mast', width: 1200, height: 168, transparent: false,
+    html: ready(`<!doctype html><html><head><meta charset="utf-8"><style>${assets.fontCss}html,body{margin:0;padding:0;background:#fff}`
+      + `#mast{width:1200px;height:168px;box-sizing:border-box;display:flex;align-items:center;gap:22px;padding:0 24px;background:#fff;overflow:hidden}`
+      + `.t{line-height:1;min-width:0}.small{font:300 30px/1 Oswald;letter-spacing:.12em;color:#6b6b6b;text-transform:uppercase}`
+      + `.big{font:700 58px/1 'Bebas Neue',sans-serif;letter-spacing:.02em;text-transform:uppercase;white-space:nowrap;color:#111;margin-top:4px}</style></head>`
+      + `<body><div id="mast">${crest}<div class="t"><div class="small">${esc(school.location)}</div>`
+      + `<div class="big nm" style="max-width:${logo ? 940 : 1150}px">${esc(school.name)}</div><div class="big">The Daily Digest Report</div></div></div></body></html>`) };
+}
+/** The school's name and city as Row 2 shows them (src/app/[hsid]/layout.tsx: school_success, else tbc_schools_raw). */
+export async function schoolRow2(db: ImageDatabase, hsid: number): Promise<{ name: string; location: string }> {
+  const pick = async (sql: string) => (await db.query(sql, [hsid])).rows[0];
+  const row = await pick('SELECT hsname, hslocation FROM public.school_success WHERE hsid=$1 LIMIT 1')
+    || await pick('SELECT hsname, hslocation FROM public.tbc_schools_raw WHERE hsid=$1 LIMIT 1') || {};
+  return { name: formatSchoolName(String(row.hsname || '')), location: String(row.hslocation || '').trim().toUpperCase() };
 }
 export const schoolLogoUrl = (hsid: number) => `${TEAM_LOGO_S3_BASE}/schools/${hsid}.png`;
 
