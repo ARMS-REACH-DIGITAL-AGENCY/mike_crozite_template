@@ -29,13 +29,23 @@ test('region write-ups by week of the round: upsets, sweeps, next round (Pete, N
  // Game 1 week: No. 65 beats No. 64 (an upset), No. 1 beats No. 128 (not one).
  const week1=[game(1,1,1,2,1,128,1),game(1,2,3,4,64,65,4)];
  const up=selectTournamentEditorial(buildTournamentEditorial(week1,[],1,'2026-04-06T11:00:00Z'),1,3).regions!.find(r=>r.region===3)!;
- assert.equal(up.kind,'upsets');assert.equal(up.items.length,1);assert.match(up.items[0].title,/No. 65 School 4 upsets No. 64 School 3/);assert.match(up.items[0].text,/leads the best-of-three series 1–0/);
+ assert.equal(up.kind,'upsets');assert.equal(up.heading,'Region 3 · Game 1 upsets');
+ assert.match(up.items[0].title,/1 of 2 Game 1s went to the lower seed/);assert.match(up.items[0].text,/Game 2 starts Monday, April 6/);
+ assert.match(up.items[1].title,/No. 65 School 4 takes Game 1 from No. 64 School 3/);assert.match(up.items[1].text,/to open the best-of-three. One more win and School 4 is into Round 2/);
  // Game 2 week: series 1 swept 2-0; series 2 tied 1-1 (no sweep).
  const week2=[...week1,game(2,1,1,2,1,128,1),game(2,2,3,4,64,65,3)];
  const sw=selectTournamentEditorial(buildTournamentEditorial(week2,[],2,'2026-04-06T11:00:00Z'),1,3).regions!.find(r=>r.region===3)!;
- assert.equal(sw.kind,'sweeps');assert.match(sw.items[0].title,/1 sweep in Region 3/);assert.match(sw.items[1].title,/No. 1 School 1 sweeps No. 128 School 2/);assert.equal(sw.items.length,2);
- // Game 3 week: next round's confirmed bracket matchup in the region.
+ assert.equal(sw.kind,'sweeps');assert.equal(sw.heading,'Region 3 · Swept and moving on');assert.match(sw.items[0].title,/1 series swept in Region 3/);
+ assert.match(sw.items[1].title,/No. 1 School 1 sweeps No. 128 School 2/);assert.match(sw.items[1].text,/took both games from No. 128 School 2/);
+ // Game 3 week: next round's confirmed bracket matchup in the region, home over visitor, under a header.
  const week3=[...week2,game(3,1,1,2,1,128,2),game(3,2,3,4,64,65,3),game(4,1,1,3,1,64,null,{round:2,game_no:1})];
  const nx=selectTournamentEditorial(buildTournamentEditorial(week3,[],3,'2026-04-13T11:00:00Z'),1,3).regions!.find(r=>r.region===3)!;
- assert.equal(nx.kind,'next');assert.match(nx.items[0].title,/No. 1 School 1 vs. No. 64 School 3/);assert.match(nx.items[0].text,/Round 2 · Game 1 begins this week/);
+ assert.equal(nx.kind,'next');assert.equal(nx.heading,'Region 3 · Round 2 matchups — starting Monday, April 13');
+ assert.deepEqual(nx.pairs,[{home:'No. 1 School 1',away:'No. 64 School 3'}]);
+});
+test('every school in a write-up carries its seed, city and state (Pete, Nov 29 2026)',()=>{
+ const named=(n:number)=>({home_school_name:'School '+n+' (Town '+n+',AZ)'});
+ const w1=[game(1,2,3,4,64,65,4,{...named(3),away_school_name:'School 4 (Town 4,TX)'})];
+ const up=selectTournamentEditorial(buildTournamentEditorial(w1,[],1,'2026-04-06T11:00:00Z'),1,3).regions!.find(r=>r.region===3)!;
+ assert.match(up.items[1].text,/No. 65 School 4 \(Town 4, TX\) beat No. 64 School 3 \(Town 3, AZ\)/);
 });

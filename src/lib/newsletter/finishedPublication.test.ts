@@ -321,20 +321,24 @@ test('the Gazette shows the school\'s banner and its final board of the week (Pe
     const banner = html.indexOf('src="https://img.example.invalid/nl/gazette/banner/5004.png"');
     const board = html.indexOf('src="https://img.example.invalid/nl/digest/2026-03-29/5004.png"');
     assert.ok(banner >= 0 && banner < html.indexOf('WEEKLY EDITION'), 'banner first');
-    assert.ok(board > html.indexOf('Leading the way') && board < html.indexOf('See you online!'), 'board with Hamilton\'s Week');
+    // The article, its close (promo, sponsor, See you online!), then the local board (Pete, Nov 29 2026).
+    assert.ok(html.indexOf('Leading the way') < html.indexOf('See you online!') && html.indexOf('See you online!') < board, 'board after Hamilton\'s Week and its close');
     assert.doesNotMatch(html, /Bracket Madness/);
     // Bracket Madness (Pete, Nov 29 2026): one board per region, the fan's own region (7) first,
     // drawn for the school, then the other 7 in order; the edition closes with See you online!
     process.env.NEWSLETTER_BRACKET_MADNESS_BASE = 'https://img.example.invalid/nl/gazette/bracket';
     const withMadness = renderFinishedEdition(facts).html;
-    const at = ['Bracket Madness Around the Country', '/bracket/2026-03-29/5004.png', ...[1, 2, 3, 4, 5, 6, 8].map(r => `/bracket/2026-03-29/region-${r}.png`), 'See you online!']
+    // Regions in order 1 to 8 (Pete, Nov 29 2026); the fan's own region (7) is drawn for the school.
+    const at = ['Bracket Madness Around the Country', ...[1, 2, 3, 4, 5, 6].map(r => `/bracket/2026-03-29/region-${r}.png`), '/bracket/2026-03-29/5004.png', '/bracket/2026-03-29/region-8.png']
       .map(piece => withMadness.indexOf(piece));
     assert.ok(at.every((k, i) => k > board && (i === 0 || k > at[i - 1])), 'Bracket Madness order: ' + at);
     assert.doesNotMatch(withMadness, /region-7\.png|pair-|Season-Long Tournament/);
     // It Ain't Over: the Total Runs Leaderboards after Bracket Madness, the fan's pair first.
     process.env.NEWSLETTER_RUNS_LEADERBOARD_BASE = 'https://img.example.invalid/nl/gazette/leaders';
     const withLeaders = renderFinishedEdition(facts).html;
-    const lat = ['Bracket Madness Around the Country', "It Ain't Over Till It's Over", 'Season runs through Week 1.', '/leaders/2026-03-29/5004.png', '/leaders/2026-03-29/pair-1-2.png']
+    // One leaderboard per region, 1 to 8, with Connect, Contribute and Remember between the groups of two.
+    const lat = ['Bracket Madness Around the Country', "It Ain't Over Till It's Over", 'Season runs through Week 1.', '/leaders/2026-03-29/region-1.png', '/leaders/2026-03-29/region-2.png', '>Connect<',
+      '/leaders/2026-03-29/region-3.png', '/leaders/2026-03-29/region-4.png', '>Contribute<', '/leaders/2026-03-29/region-5.png', '/leaders/2026-03-29/region-6.png', '>Remember<', '/leaders/2026-03-29/5004.png', '/leaders/2026-03-29/region-8.png']
       .map(piece => withLeaders.indexOf(piece));
     assert.ok(lat.every((k, i) => k >= 0 && (i === 0 || k > lat[i - 1])), 'leaderboard order: ' + lat);
     assert.doesNotMatch(withLeaders, /Knocked-out schools/);

@@ -12,7 +12,7 @@
  */
 import { normalizeTeamLogoId, teamLogoAssetUrls, TEAM_LOGO_S3_BASE } from '../teamLogo';
 import {
-  bracketMadnessGames, doubleRegionBoardHtml, nearbyGames, regionBoardHeight, regionBoardHtml, regionLeaders, regionTopGames, runsLeaderboardHtml,
+  bracketMadnessGames, doubleRegionBoardHtml, nearbyGames, regionBoardHeight, regionBoardHtml, regionLeaders, regionTopGames, runsLeaderboardHtml, singleLeaderboardHeight, singleLeaderboardHtml,
   type BoardGame, type BoardSide, type RunStand,
 } from './regionBoard';
 
@@ -251,10 +251,15 @@ export async function runsLeaderboardPictures(db: ImageDatabase, o: { date: stri
     const r = regionLeaders(all, region, home);
     return { label: 'Region ' + region, summary: r.summary, rows: r.rows.map(s => ({ place: s.place, seed: s.seed, name: stands.get(s.hsid)!.name, runs: s.rf, framed: s.hsid === home })) };
   };
-  const picture = (file: string, pair: readonly [number, number], home: number | null): Picture => ({ kind: 'leaders', file, selector: '#board', width: 1200, height: 1200, transparent: true,
-    html: ready(runsLeaderboardHtml({ left: side(pair[0], home), right: side(pair[1], home), note: LEADERBOARD_NOTE, medallion: o.assets.medallion, fontCss: o.assets.fontCss })) });
-  const out = PAIRS.map(p => picture(`${o.date}/pair-${p[0]}-${p[1]}.png`, p, null));
-  for (const hsid of o.hsids) { const me = stands.get(hsid); if (me) out.push(picture(`${o.date}/${hsid}.png`, pairOf(me.region), hsid)); }
+  // One region per board, 8 in all (Pete, Nov 29 2026), and the home school's region drawn
+  // for the school with its row between the red rules.
+  const picture = (file: string, region: number, home: number | null): Picture => {
+    const sd = side(region, home);
+    return { kind: 'leaders', file, selector: '#board', width: 1200, height: singleLeaderboardHeight(sd.rows.length) + 20, transparent: true,
+      html: ready(singleLeaderboardHtml({ side: sd, note: LEADERBOARD_NOTE, medallion: o.assets.medallion, fontCss: o.assets.fontCss })) };
+  };
+  const out = REGIONS.map(r => picture(`${o.date}/region-${r}.png`, r, null));
+  for (const hsid of o.hsids) { const me = stands.get(hsid); if (me) out.push(picture(`${o.date}/${hsid}.png`, me.region, hsid)); }
   return out;
 }
 

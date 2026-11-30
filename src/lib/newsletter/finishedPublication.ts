@@ -401,34 +401,33 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
       // SuperFans only (Pete, Nov 25 2026): their favorites from outside the home school.
       favorites: recipient.is_superfan && favRows.length ? { count: favRows.length, tables: { batters: fBat, pitchers: fPit, teamOpsPlus: null, teamFipMinus: null, totalWl: [0, 0] } } : undefined,
       links: { statDrawer: drawer },
-      // Bracket Madness (Pete, Nov 29 2026): one board per region, the fan's own region
-      // first (drawn for the school, its game between the red rules), then the other 7;
-      // under each board, that region's write-ups for the week (upsets, sweeps or next
-      // round's matchups), frozen with the edition.
+      // Bracket Madness (Pete, Nov 29 2026): one board per region, in order 1 to 8; the fan's own
+      // region is drawn for the school (its game between the red rules). Under each board, that
+      // region's write-ups for the week: a header, next round's matchups, then the stories.
       bracketMadness: madnessBase ? (() => {
-        // The school's bracket region, even after it is knocked out (its Total Runs games are in region 0).
         const own = Number(story.tournamentEditorial?.homeRegion ?? game.region);
         const dir = `${madnessBase}/${iso(ready.period_end)}`;
-        const regions = [...(own >= 1 && own <= 8 ? [own] : []), ...[1, 2, 3, 4, 5, 6, 7, 8].filter(r => r !== own)];
-        const writeUps = (r: number) => (story.tournamentEditorial?.regions || []).find((x: { region: number }) => x.region === r)?.items
-          .map((m: { title: unknown; text: unknown }) => ({ title: publicText(m.title, 'write-up title'), text: publicText(m.text, 'write-up') })) || [];
+        const txt = (v: unknown, what: string) => publicText(v, what);
+        const writeUps = (r: number) => (story.tournamentEditorial?.regions || []).find((x: { region: number }) => x.region === r);
         return { subtitle: `Week ${Number(ready.week)} finals: upsets first, then the top seeds, up to eight series in every region. Each series is best of three.`,
-          boards: regions.map(r => ({ url: r === own ? `${dir}/${homeHsid}.png` : `${dir}/region-${r}.png`, alt: `Bracket Madness: Region ${r} final scores`, writeUps: writeUps(r) })) };
+          boards: [1, 2, 3, 4, 5, 6, 7, 8].map(r => { const w = writeUps(r);
+            return { url: r === own ? `${dir}/${homeHsid}.png` : `${dir}/region-${r}.png`, alt: `Bracket Madness: Region ${r} final scores`,
+              heading: w?.heading ? txt(w.heading, 'write-up heading') : undefined,
+              pairs: (w?.pairs || []).map((x: { home: unknown; away: unknown }) => ({ home: txt(x.home, 'matchup'), away: txt(x.away, 'matchup') })),
+              writeUps: (w?.items || []).map((m: { title: unknown; text: unknown }) => ({ title: txt(m.title, 'write-up title'), text: txt(m.text, 'write-up') })) }; }) };
       })() : undefined,
-      // The Total Runs Leaderboards, drawn once a week by src/lib/newsletter/newsletterImages.ts
-      // (the fan's own pair once per school, its row between the red rules), the fan's pair first.
-      // Runs-only (knocked-out) games start in Week 4 (master_bracket stage 'total_runs').
+      // The Total Runs Leaderboards (Pete, Nov 29 2026): one region per board, in order 1 to 8
+      // (the fan's own region drawn for the school), each followed by its run race and
+      // teammates; Connect, Contribute and Remember sit between the groups of two.
       runsLeaders: leadersBase ? (() => {
-        const pairs = [[1, 2], [3, 4], [5, 6], [7, 8]];
-        const mine = pairs.find(p => p.includes(Number(story.tournamentEditorial?.homeRegion ?? game.region)));
+        const own = Number(story.tournamentEditorial?.homeRegion ?? game.region);
         const dir = `${leadersBase}/${iso(ready.period_end)}`;
-        const boards = [...(mine ? [{ url: `${dir}/${homeHsid}.png`, pair: mine }] : []),
-          ...pairs.filter(p => p !== mine).map(p => ({ url: `${dir}/pair-${p[0]}-${p[1]}.png`, pair: p }))];
+        const notes = (r: number) => (story.tournamentEditorial?.leaders || []).find((x: { region: number }) => x.region === r);
         return { subtitle: `Season runs through Week ${Number(ready.week)}.${Number(ready.week) >= 4 ? ' Knocked-out schools keep scoring here.' : ''}`,
-          // Teammates to Watch under each leaderboard: the frozen spotlights for its two regions.
-          boards: boards.map(b => ({ url: b.url, alt: `Total Runs Leaderboard: Region ${b.pair[0]} and Region ${b.pair[1]}`,
-            spotlights: (story.tournamentEditorial?.teammates || []).filter((m: { region?: number }) => m.region != null && b.pair.includes(Number(m.region)))
-              .map((m: { title: unknown; text: unknown }) => ({ title: publicText(m.title, 'spotlight title'), text: publicText(m.text, 'spotlight') })) })) };
+          boards: [1, 2, 3, 4, 5, 6, 7, 8].map(r => { const n = notes(r);
+            return { url: r === own ? `${dir}/${homeHsid}.png` : `${dir}/region-${r}.png`, alt: `Total Runs Leaderboard: Region ${r}`,
+              heading: n?.heading ? publicText(n.heading, 'leaderboard heading') : undefined,
+              spotlights: (n?.items || []).map((m: { title: unknown; text: unknown }) => ({ title: publicText(m.title, 'spotlight title'), text: publicText(m.text, 'spotlight') })) }; }) };
       })() : undefined });
     rowKeys.weekly_player_lines = rows.weekly_player_lines.map(row => [iso(row.period_start), row.hsid, row.yatid, row.team_name]);
     rowKeys.weekly_box_scores = rows.weekly_box_scores.map(row => [row.season_key, row.region, row.game_id]);

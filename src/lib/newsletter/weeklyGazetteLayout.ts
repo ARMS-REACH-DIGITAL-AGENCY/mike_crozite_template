@@ -57,7 +57,7 @@ export type WeeklyGazetteInput = {
   transactions?: { date: string; type: string; text: string }[];
   links: { statDrawer?: string };
   /** Bracket Madness (Pete, Nov 25 2026): the week's two-region boards, the fan's own pair first. */
-  bracketMadness?: { subtitle: string; boards: { url: string; alt: string; writeUps?: { title: string; text: string }[] }[] };
+  bracketMadness?: { subtitle: string; boards: { url: string; alt: string; heading?: string; pairs?: { home: string; away: string }[]; writeUps?: { title: string; text: string }[] }[] };
   /**
    * It Ain't Over Till It's Over (the Week 4 TEST 2 proof): the four Total Runs
    * Leaderboards, the fan's own pair first, each with the coming week's spotlight
@@ -69,7 +69,7 @@ export type WeeklyGazetteInput = {
   features?: { connect?: string[]; contribute?: string[]; remember?: string[] };
   /** The article's promotion of the edition's Connect, Contribute and Remember features. */
   promo?: string;
-  runsLeaders?: { subtitle: string; boards: { url: string; alt: string; spotlights?: { title: string; text: string }[] }[] };
+  runsLeaders?: { subtitle: string; boards: { url: string; alt: string; heading?: string; spotlights?: { title: string; text: string }[] }[] };
 };
 
 const esc = (value: unknown): string => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#x27;' }[c]!));
@@ -198,10 +198,16 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
   const sponsorHtml = input.sponsor ? P(input.sponsor.text).replace(
     sponsorLink ? esc(sponsorLink.label) : '\u0000', sponsorLink ? `<a href="${esc(sponsorLink.url)}" style="color:#19583f">${esc(sponsorLink.label)}</a>` : '') : '';
   const leaders = (input.runsLeaders?.boards || []).flatMap((b) => { const url = safeUrl(b.url); return url ? [{ ...b, url }] : []; });
-  const madness = (input.bracketMadness?.boards || []).flatMap((b) => { const url = safeUrl(b.url); return url ? [{ url, alt: b.alt, writeUps: b.writeUps || [] }] : []; });
+  const madness = (input.bracketMadness?.boards || []).flatMap((b) => { const url = safeUrl(b.url); return url ? [{ url, alt: b.alt, heading: b.heading, pairs: b.pairs || [], writeUps: b.writeUps || [] }] : []; });
   // A write-up or spotlight: a bold green title over its text, inside the text margins.
   const items = (list: { title: string; text: string }[]) => list.length ? `<div style="padding:0 22px">` + list.map((m) => `<p style="margin:0 0 4px;font:bold 15px/1.35 Arial,Helvetica,sans-serif;color:#19583f">${esc(m.title)}</p>${P(m.text, ';font-size:15px;line-height:1.55')}`).join('') + `</div>` : '';
-  const firstSpot = leaders.findIndex((b) => (b.spotlights || []).length);
+  // The header over a board's write-ups (Pete, Nov 29 2026).
+  const heading = (h?: string) => h ? `<div style="padding:4px 22px 10px"><h3 style="margin:0;font:bold 19px/1.25 Georgia,serif;text-transform:uppercase;border-bottom:2px solid #19583f;padding-bottom:6px">${esc(h)}</h3></div>` : '';
+  // Next round's matchups, home over visitor, in two columns (one column on a narrow phone).
+  const matchups = (pairs: { home: string; away: string }[]) => pairs.length ? `<div style="padding:0 22px 12px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">`
+    + Array.from({ length: Math.ceil(pairs.length / 2) }, (_, i) => `<tr>` + pairs.slice(i * 2, i * 2 + 2).map((m) => `<td valign="top" width="50%" style="width:50%;padding:6px 6px 8px 0;font:13px/1.35 Arial,Helvetica,sans-serif;color:#202820">`
+      + `<div style="font-weight:bold">${esc(m.home)}</div><div style="color:#666;font-size:11px;letter-spacing:.05em">VS.</div><div style="font-weight:bold">${esc(m.away)}</div></td>`).join('') + (pairs.length % 2 && i === Math.ceil(pairs.length / 2) - 1 ? '<td width="50%"></td>' : '') + `</tr>`).join('')
+    + `</table></div>` : '';
   const html = [
     `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(input.subject)}</title><style>${STYLE}</style></head><body style="margin:0;background:#e3e5dc"><div style="width:100%;max-width:600px;margin:0 auto;background:#ffffff;border-top:5px solid #19583f;color:#202820;font-family:Arial,Helvetica,sans-serif">`,
     masthead ? `<div style="padding:14px 12px 4px"><img src="${esc(masthead)}" width="600" alt="Yataboy Gazette" style="display:block;width:100%;max-width:600px;height:auto;margin:0 auto"></div>` : '',
@@ -228,6 +234,9 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
     `<div style="padding:26px 22px 0"><p style="margin:0 0 8px;text-align:left;font:bold 12px Arial,Helvetica,sans-serif;letter-spacing:.2em;color:#19583f">${esc(school.toUpperCase())}'S WEEK</p>`,
     `<h2 style="margin:0 0 14px;font:bold 24px/1.2 Georgia,serif;text-align:left;text-transform:uppercase"><span style="display:inline-block">${esc(input.story.title)}</span></h2>${P(greeting, ';margin-bottom:6px')}`,
     ...input.story.paragraphs.map((p) => P(p)),
+    // The article's close belongs to the article, above the board (Pete, Nov 29 2026).
+    input.promo ? P(input.promo) : '', sponsorHtml,
+    `<p style="margin:0 0 6px;font:bold 20px/1.3 Georgia,serif">See you online!</p>`,
     `</div>`,
     board ? `<div style="padding:6px 0 18px">${WIDE(board, input.scoreboardAlt || 'Scoreboard')}</div>` : '',
     `<div style="border-bottom:3px solid #202820"></div>`,
@@ -235,22 +244,20 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
       + `<p style="margin:0 0 16px;text-align:left;font:13px Arial,Helvetica,sans-serif;color:#666">${esc(input.bracketMadness!.subtitle)}</p></div>`
       // One board per region, each followed by its write-ups (Pete, Nov 29 2026): Game 1 week the
       // upsets, Game 2 week the sweeps, Game 3 week next round's bracket matchups.
-      + madness.map((b) => `<div style="padding:0 0 12px">${WIDE(b.url, b.alt)}</div>` + items(b.writeUps) + `<div style="height:18px"></div>`).join('') + `</div>` : '',
-    leaders.length ? `<div style="padding:26px 0 24px;border-bottom:3px solid #202820"><div style="padding:0 22px"><h2 style="margin:0 0 4px;font:bold 28px/1.15 Georgia,serif;text-align:center;text-transform:uppercase">It Ain't Over Till It's Over</h2>`
-      + `<p style="margin:0 0 16px;text-align:center;font:13px Arial,Helvetica,sans-serif;color:#666">${esc(input.runsLeaders!.subtitle)}</p></div>`
-      // Teammates to Watch under each leaderboard (Pete, Nov 29 2026): runs-only games where
-      // players from the same team face each other; the heading over the first group.
-      + leaders.map((b, k) => `<div style="padding:0 0 12px">${WIDE(b.url, b.alt)}</div>`
-        + (k === firstSpot ? `<div style="padding:4px 22px 6px"><h3 style="margin:0;font:bold 22px/1.2 Georgia,serif;text-transform:uppercase">Most Runs Season Contest — Teammates to Watch</h3></div>` : '')
-        + items(b.spotlights || [])
-        + `<div style="height:14px"></div>`).join('') + `</div>` : '',
-    // Connect, Contribute, Remember (Pete, Nov 25 2026): the three feature stories, every
-    // edition; a placeholder holds each spot until its story is supplied.
-    ...FEATURES.map((f) => `<div style="padding:26px 22px 24px;border-bottom:3px solid #202820"><h2 style="margin:0 0 10px;font:bold 28px/1.15 Georgia,serif;text-align:left;text-transform:uppercase">${f.heading}</h2>`
-      + (input.features?.[f.key]?.length ? input.features[f.key]!.map((t) => P(t)).join('') : `<p style="margin:0;font:italic 15px/1.6 Georgia,serif;color:#888">[${f.heading} feature story placeholder]</p>`) + `</div>`),
-    // The close (Pete, Nov 29 2026 order): the feature promotion, the sponsor's thanks, See you online!
-    `<div style="padding:24px 22px 28px">`, input.promo ? P(input.promo) : '', sponsorHtml,
-    `<p style="margin:0;font:bold 20px/1.3 Georgia,serif">See you online!</p>`, `</div>`,
+      + madness.map((b) => `<div style="padding:0 0 12px">${WIDE(b.url, b.alt)}</div>` + heading(b.heading) + matchups(b.pairs) + items(b.writeUps) + `<div style="height:18px"></div>`).join('') + `</div>` : '',
+    // It Ain't Over Till It's Over (Pete, Nov 29 2026 order): one leaderboard per region, each
+    // followed by its run race and teammates, in four groups of two; Connect, Contribute and
+    // Remember sit between the groups.
+    leaders.length ? `<div style="padding:26px 0 0"><div style="padding:0 22px"><h2 style="margin:0 0 4px;font:bold 28px/1.15 Georgia,serif;text-align:center;text-transform:uppercase">It Ain't Over Till It's Over</h2>`
+      + `<p style="margin:0 0 16px;text-align:center;font:13px Arial,Helvetica,sans-serif;color:#666">${esc(input.runsLeaders!.subtitle)}</p></div></div>` : '',
+    ...[0, 1, 2, 3].map((g) => {
+      const group = leaders.slice(g * 2, g * 2 + 2).map((b) => `<div style="padding:0 0 12px">${WIDE(b.url, b.alt)}</div>` + heading(b.heading) + items(b.spotlights || []) + `<div style="height:16px"></div>`).join('');
+      const f = FEATURES[g];
+      const feature = f ? `<div style="padding:26px 22px 24px;border-top:3px solid #202820;border-bottom:3px solid #202820;margin-bottom:18px"><h2 style="margin:0 0 10px;font:bold 28px/1.15 Georgia,serif;text-align:left;text-transform:uppercase">${f.heading}</h2>`
+        + (input.features?.[f.key]?.length ? input.features[f.key]!.map((t) => P(t)).join('') : `<p style="margin:0;font:italic 15px/1.6 Georgia,serif;color:#888">[${f.heading} feature story placeholder]</p>`) + `</div>` : '';
+      // Without leaderboards the three features still run, one after another.
+      return leaders.length ? group + feature : feature;
+    }),
     `</div></body></html>`,
   ].filter(Boolean).join('\n');
   const text = [
@@ -259,11 +266,11 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
     drawer ? `See each day of the week in the stat drawer: ${drawer}` : '',
     ...(favs && input.favorites ? ['SUPERFAN WEEKLY STATS', `Your ${input.favorites.count} favorites from outside ${school}.`, ...favs.text] : []),
     ...(favs && input.transactions?.length ? ["YOUR FAVORITES' TRANSACTIONS", ...input.transactions.map((t) => `${day(t.date, { month: 'short', day: 'numeric' })}: ${t.text}`)] : []),
-    `${school.toUpperCase()}'S WEEK`, input.story.title.toUpperCase(), greeting, ...input.story.paragraphs,
-    ...(madness.length ? ['BRACKET MADNESS AROUND THE COUNTRY', input.bracketMadness!.subtitle, ...madness.flatMap((b) => [b.alt, ...b.writeUps.flatMap((m) => [m.title, m.text])])] : []),
-    ...(leaders.length ? ["IT AIN'T OVER TILL IT'S OVER", input.runsLeaders!.subtitle, ...leaders.flatMap((b, k) => [b.alt, ...(k === firstSpot ? ['MOST RUNS SEASON CONTEST — TEAMMATES TO WATCH'] : []), ...(b.spotlights || []).flatMap((m) => [m.title, m.text])])] : []),
-    ...FEATURES.flatMap((f) => [f.heading.toUpperCase(), ...(input.features?.[f.key]?.length ? input.features[f.key]! : [`[${f.heading} feature story placeholder]`])]),
-    input.promo || '', input.sponsor?.text || '', 'See you online!',
+    `${school.toUpperCase()}'S WEEK`, input.story.title.toUpperCase(), greeting, ...input.story.paragraphs, input.promo || '', input.sponsor?.text || '', 'See you online!',
+    ...(madness.length ? ['BRACKET MADNESS AROUND THE COUNTRY', input.bracketMadness!.subtitle, ...madness.flatMap((b) => [b.alt, b.heading || '', ...b.pairs.map((m) => `${m.home} vs. ${m.away}`), ...b.writeUps.flatMap((m) => [m.title, m.text])])] : []),
+    ...(leaders.length ? ["IT AIN'T OVER TILL IT'S OVER", input.runsLeaders!.subtitle] : []),
+    ...[0, 1, 2, 3].flatMap((g) => [...leaders.slice(g * 2, g * 2 + 2).flatMap((b) => [b.alt, b.heading || '', ...(b.spotlights || []).flatMap((m) => [m.title, m.text])]),
+      ...(FEATURES[g] ? [FEATURES[g].heading.toUpperCase(), ...(input.features?.[FEATURES[g].key]?.length ? input.features[FEATURES[g].key]! : [`[${FEATURES[g].heading} feature story placeholder]`])] : [])]),
   ].filter(Boolean).join('\n\n');
   return { html, text };
 }
