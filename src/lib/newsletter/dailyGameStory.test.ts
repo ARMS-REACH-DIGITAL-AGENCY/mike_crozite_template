@@ -42,7 +42,7 @@ test('the final day is told in fantasy terms only: late innings, the final, the 
   const fin = dailyGameStory({ ...base, k: 7, gameNo: 3, series: { mine: 1, theirs: 1 }, mineBefore: 5, theirsBefore: 1, mine: 0, theirs: 0, myStars: [], theirStars: [],
     final: { round: 3, late: [{ inning: 8, mine: 1, theirs: 1 }, { inning: 9, mine: 0, theirs: 1 }], won: true } });
   assert.equal(fin.title, 'HAMILTON WINS THE SERIES');
-  assert.match(fin.story, /^In our alumni fantasy baseball tournament, your Hamilton Huskies are playing/);
+  assert.match(fin.story, /^In our alumni fantasy baseball tournament, your Hamilton Huskies played /);
   assert.match(fin.story, /Hamilton led 5-1 after seven\./);
   assert.match(fin.story, /Final: Hamilton 6, Campo Verde 3\. Hamilton wins the series 2-1 and moves on to Round 4\.$/);
   assert.doesNotMatch(fin.story, /real clubs|W-L|week totals|OPS\+|FIP-/, 'no scoring mechanics inside the story');
