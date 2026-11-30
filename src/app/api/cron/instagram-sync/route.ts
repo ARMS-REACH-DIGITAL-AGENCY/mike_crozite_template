@@ -11,11 +11,12 @@ export const dynamic = 'force-dynamic';
 // or application quota is not 40 independent failures. Stop immediately and report it.
 // Last_polled_at means attempted (including failed attempts), never last success.
 // Spread Meta calls across the day: two player accounts per 15-minute run,
-// plus at most one school account when its 45-minute cooldown has expired.
+// plus the separately bounded school lane when its cooldown has expired.
 // Schools drive coach feeds, so they need faster discovery without flooding Meta.
 // Refresh existing accounts before their six-hour video URL lease expires.
 const ACCOUNTS_PER_RUN = 2;
-const SCHOOL_ACCOUNTS_PER_RUN = 1;
+// Preserve the current quota until capacity is verified; allow a bounded school lane.
+const SCHOOL_ACCOUNTS_PER_RUN = Math.max(1, Math.min(6, Number.parseInt(process.env.IG_SCHOOL_ACCOUNTS_PER_RUN || '1',10)||1));
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: { rejectUnauthorized: false },
@@ -65,10 +66,11 @@ export async function GET(req: NextRequest) {
     // bounded lane. A busy player-account backlog must not delay school posts.
     // This is ownership-based, not a Hamilton/Greg-specific exception.
     const {rows:schoolSources} = await pool.query<{id:number;handle:string}>(
-      "SELECT id,handle FROM social_sources WHERE platform='instagram' AND status='active' " +
-      "AND owner_type='school' AND COALESCE(handle,'')<>'' " +
-      "AND (last_polled_at IS NULL OR last_polled_at < now()-interval '45 minutes') " +
-      "ORDER BY last_polled_at NULLS FIRST,id LIMIT $1", [SCHOOL_ACCOUNTS_PER_RUN]
+      "SELECT s.id,s.handle FROM social_sources s LEFT JOIN school_success ss ON ss.hsid::text=s.hsid " +
+      "WHERE s.platform='instagram' AND s.status='active' " +
+      "AND s.owner_type='school' AND COALESCE(s.handle,'')<>'' " +
+      "AND (s.last_polled_at IS NULL OR s.last_polled_at < now()-interval '45 minutes') " +
+      "ORDER BY s.last_polled_at NULLS FIRST,(ss.\"1024_microsites\" IS NOT NULL) DESC,s.id LIMIT $1", [SCHOOL_ACCOUNTS_PER_RUN]
     );
 
     // Preserve the original two-account/15-minute player rotation and

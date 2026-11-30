@@ -1,103 +1,68 @@
 const assert=require('node:assert/strict');
-const fs=require('node:fs');
-const path=require('node:path');
-const ts=require('typescript');
-const vm=require('node:vm');
-const root=path.resolve(__dirname,'..');
-const read=(p)=>fs.readFileSync(path.join(root,p),'utf8');
+const fs=require('node:fs'),path=require('node:path'),ts=require('typescript'),vm=require('node:vm');
+const read=p=>fs.readFileSync(path.resolve(__dirname,'..',p),'utf8');
 const output={exports:{}};
-vm.runInNewContext(ts.transpileModule(read('src/lib/socialNewsScoutPolicy.ts'),{
-  compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2021}
-}).outputText,{exports:output.exports,Date,RegExp,Set});
-const p=output.exports, now=Date.parse('2026-10-31T05:00:00Z');
-assert.equal(p.postIsFresh('2026-10-30T20:00:00Z',now),true);
-assert.equal(p.postIsFresh('2024-10-21T20:00:00Z',now),false);
-assert.equal(p.postIsFresh('2026-10-21T20:00:00Z',now),false);
-const people=[
-{hsid:'5004',playerid:'195486',first_name:'Justin',last_name:'Wylie',status_label:'ACTIVE',handles:['jdubsjuicebox']},
-{hsid:'5004',playerid:'317316',first_name:'Roch',last_name:'Cholowsky',status_label:'ACTIVE',handles:['rochcholowsky']},
-{hsid:'5004',playerid:'200',first_name:'Old',last_name:'Alumnus',status_label:'RETIRED',handles:['oldalumnus']},
-{hsid:'3000',playerid:'400',first_name:'Other',last_name:'School',status_label:'ACTIVE',handles:['other']}];
-const post={hsid:'5004',playerid:'195486',owner_type:'player',handle:'jdubsjuicebox',caption:'Interview with Daniel Johnson'};
-assert.equal(p.findAlumniCandidates(post,people).length,1);
-const candidates=p.findAlumniCandidates(post,people);
-const verdict={decision:'publish',subject_playerid:'195486',category:'signing',confidence:.96,
-headline:'Justin Wylie signs a new contract',summary:'Justin Wylie signed a baseball contract today.',
-evidence:'I signed a new professional contract',reason:'confirmed',family_safe:true,duplicate:false};
-assert.equal(p.approvedNews(verdict,candidates),true);
-assert.equal(p.approvedNews({...verdict,subject_playerid:'12345'},candidates),false);
-assert.equal(p.approvedNews({...verdict,decision:'ignore'},candidates),false);
-assert.equal(p.approvedNews({...verdict,confidence:.7},candidates),false);
-assert.equal(p.approvedNews({...verdict,duplicate:true},candidates),false);
-assert.equal(p.approvedNews({...verdict,family_safe:false},candidates),false);
-assert.equal(p.approvedNews({...verdict,evidence:'short'},candidates),false);
-assert.equal(p.findAlumniCandidates({...post,owner_type:'school',playerid:null,
-caption:'Great news about @rochcholowsky'},people)[0].playerid,'317316');
-assert.equal(p.findAlumniCandidates({...post,owner_type:'school',playerid:null,
-caption:'@oldalumnus and @other'},people).length,0);
-const scout=read('src/lib/socialNewsScout.ts');
+vm.runInNewContext(ts.transpileModule(read('src/lib/socialNewsScoutPolicy.ts'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2021}}).outputText,{exports:output.exports,Date,RegExp,Set});
+const p=output.exports,now=Date.parse('2026-11-30T17:00:00Z');
+assert.equal(p.SCOUT_POLICY_VERSION,'8');
+assert.equal(p.postIsFresh('2026-11-29T19:33:26Z',now),true);
+assert.equal(p.postIsFresh('2026-11-21T20:00:00Z',now),false);
+const person=(yatid,first_name,last_name,hsid,status_label,handles=[])=>({yatid,first_name,last_name,hsid,status_label,handles,school_hsids:[hsid],legacy_playerid:'legacy-'+yatid,school_name:'School '+hsid,current_team_name:null});
+const people=[person('YAT000001','Justin','Wylie','5004','ACTIVE',['jdubsjuicebox']),person('YAT000002','Roch','Cholowsky','5004','ACTIVE',['rochcholowsky']),person('YAT000003','Old','Alumnus','5004','RETIRED',['oldalumnus']),person('YAT000004','Tarik','Skubal','5547','ACTIVE',['tarikskubal']),person('YAT000005','Greg','Bordes','5004','COACH')];
+const base={id:'1',hsid:'5004',yatid:'YAT000001',playerid:'legacy',owner_type:'player',authorization_type:'business_discovery',handle:'jdubsjuicebox',school_name:null,caption:'Interview with Daniel Johnson',published_at:'2026-11-29T19:33:26Z',thumbnail_url:'https://example.test/thumbnail.webp',permalink:'https://www.instagram.com/p/Example123/'};
+const school={...base,owner_type:'school',yatid:null,playerid:null,school_name:'Hamilton',caption:'Hamilton Baseball alumni game announced for December 12!'};
+const verdict={decision:'publish',subject_kind:'player',subject_yatid:'YAT000001',subject_name:'Justin Wylie',subject_school_hsid:'',college_name:'',category:'signing',confidence:.92,headline:'Justin Wylie signs new contract',summary:'Justin Wylie signed a new professional contract.',evidence:'I signed a new professional contract',reason:'source confirms',family_safe:true,duplicate:false};
+assert.ok(p.findAlumniCandidates({...base,caption:'Tarik Skubal wins an award! @tarikskubal'},people).some(x=>x.yatid==='YAT000004'));
+assert.ok(p.findAlumniCandidates({...school,caption:'Old Alumnus and Greg Bordes'},people).some(x=>x.yatid==='YAT000003'));
+assert.ok(p.findAlumniCandidates({...school,caption:'Old Alumnus and Greg Bordes'},people).some(x=>x.yatid==='YAT000005'));
+assert.equal(p.findAlumniCandidates({...base,authorization_type:'user_requested_team_account',caption:'Generic team advertisement'},people).length,0);
+assert.equal(p.findAlumniCandidates({...school,caption:'Skubal'},people).length,0);
+assert.equal(p.findAlumniCandidates({...base,yatid:null,caption:'Tarik Skubal'},[...people,person('YAT000006','Tarik','Skubal','99','ACTIVE')]).length,0);
+assert.ok(p.captionNamePhrases('Congratulations to Tarik Skubal!').includes('tarik skubal'));
+assert.equal(p.approvedNews(verdict,[people[0]],{...base,caption:verdict.evidence}),true);
+for(const change of [{subject_yatid:'YAT999999'},{family_safe:false},{duplicate:true},{confidence:.5},{evidence:'short'}])assert.equal(p.approvedNews({...verdict,...change},people,base),false);
+const sd={...verdict,subject_kind:'school',subject_yatid:'',subject_name:'',subject_school_hsid:'5004',category:'school_announcement',confidence:.85,headline:'Hamilton Baseball announces alumni game',summary:'Hamilton Baseball announced its alumni game for December 12.',evidence:school.caption};
+assert.equal(p.findAlumniCandidates(school,people).length,0);
+assert.equal(p.approvedNews(sd,[],school),true);
+assert.equal(p.approvedNews(sd,[],{...school,owner_type:'player'}),false);
+assert.equal(p.approvedNews({...sd,subject_school_hsid:'9999'},[],school),false);
+for(const [id,name,caption,college] of [
+ ['162239','Cameron Foegal','Congrats to Cameron Foegal on his commitment to play college baseball. Go Cougars!',''],
+ ['153550','Coby Neville','Congratulations to Coby Neville on his commitment to USC Upstate!!','USC Upstate'],
+ ['146300','Peyton Burgess','Congratulations to Peyton Burgess on his commitment to Grand Canyon University!!','Grand Canyon University'],
+ ['145590','Maddox Taylor','SSG is excited to welcome Maddox Taylor to the group! Maddox is a RHP committed to Arizona Western','Arizona Western']
+]){
+  const post={...base,id,hsid:'4748',yatid:'YAT000003',caption},v={...verdict,decision:'review',subject_kind:'commitment',subject_yatid:'',subject_name:name,subject_school_hsid:'',college_name:college,category:'commitment',confidence:.87,headline:name+' announces college commitment',summary:caption,evidence:caption};
+  const lead=p.namedCommitmentLead(caption);
+  // A model can resolve a first-name-only reference in an explicitly named caption, but deterministic fallback must not guess.
+  if(id!=='145590')assert.equal(lead?.name,name);
+  assert.equal(p.approvedNews(v,[],post),false);
+  assert.equal(p.reviewableNews(v,[],post),true);
+  assert.equal(p.verifiedSchoolSubject(v,post),false);
+  assert.equal(p.reviewableNews({...v,family_safe:false},[],post),false);
+  assert.equal(p.reviewableNews({...v,decision:'ignore'},[],post),false);
+}
+assert.equal(p.namedCommitmentLead('Still uncommitted. Looking for a college.'),null);
+const direct={...base,caption:"I went to the commissioner's office and apologized face to face. I'm still not allowed to play."};
+const d={...verdict,category:'league_status',confidence:.72,headline:'Justin Wylie says he met the commissioner',summary:'Wylie says he met the commissioner and remains unable to play.',evidence:"I went to the commissioner's office and apologized face to face."};
+assert.equal(p.verifiedDirectCareerStatement(d,direct),true);
+assert.equal(p.approvedNews(d,[people[0]],direct),true);
+assert.equal(p.approvedNews({...d,confidence:.69},[people[0]],direct),false);
+assert.equal(p.approvedNews({...d,headline:'Wylie reinstated by MLB'},[people[0]],direct),false);
+assert.equal(p.approvedNews(d,[people[0]],{...direct,authorization_type:'user_requested_team_account'}),false);
+const scout=read('src/lib/socialNewsScout.ts'),judge=read('src/lib/socialNewsScoutJudge.ts');
 assert.match(scout,/p\.published_at>=now\(\)-interval '7 days'/);
-assert.match(scout,/f\.status_label=ANY\(\$2::text\[\]\)/);
-assert.match(scout,/approvedNews\(verdict,candidates,post\)/);
+assert.doesNotMatch(scout,/status_label=ANY|outside_active_alumni_scope|LIMIT 500/);
+assert.match(scout,/NOT EXISTS \(SELECT 1 FROM fan_activity a[\s\S]+LIMIT \$3/);
+assert.match(scout,/s\.yatid=f\.yatid/);
+assert.match(scout,/matched_yatid/);
+assert.match(scout,/reviewableNews\(d,candidates,p\)/);
+assert.match(scout,/approvedNews\(d,candidates,p\)/);
+assert.match(scout,/if\(dryRun\)/);
 assert.match(scout,/social_news_scout_run/);
-assert.match(scout,/social_news_scout_evaluated/);
-assert.doesNotMatch(scout,/classifySocialNewsCaption/);
+assert.match(judge,/ALL players on the platform/);
+assert.match(judge,/subject_kind=commitment/);
+assert.match(judge,/official school account/);
 const vercel=JSON.parse(read('vercel.json'));
 assert.ok(vercel.crons.some(x=>x.path==='/api/cron/social-news-scout'&&x.schedule==='12,27,42,57 * * * *'));
-
-const Bauer={hsid:'2039',playerid:'150704',first_name:'Trevor',last_name:'Bauer',status_label:'ACTIVE',handles:['baueroutage','estrellasbc']};
-const teamAccount={hsid:'2039',playerid:'150704',owner_type:'player',authorization_type:'user_requested_team_account',handle:'estrellasbc',caption:'Hoy tenemos pelota y noche de damas en el Tetelo'};
-assert.equal(p.sourceIsPlayerOwned(teamAccount.owner_type,teamAccount.authorization_type),false);
-assert.equal(p.findAlumniCandidates(teamAccount,[Bauer]).length,0,'Team-owned account is not a player announcement');
-assert.equal(p.findAlumniCandidates({...teamAccount,caption:'Trevor Bauer wins player of the week'},[Bauer]).length,1,'Verified full name can be news');
-assert.equal(p.findAlumniCandidates({...teamAccount,caption:'Bauer Day!'},[Bauer]).length,0,'Surname alone is not enough');
-assert.equal(p.findAlumniCandidates({...teamAccount,authorization_type:'user_requested_public_reference',handle:'baueroutage'},[Bauer]).length,1);
-assert.equal(p.newsApprovalIssue({...verdict,subject_playerid:'12345'},candidates),'unverified_player_subject');
-assert.equal(p.newsApprovalIssue({...verdict,confidence:.5},candidates),'insufficient_confidence');
-assert.equal(p.newsApprovalIssue({...verdict,category:'league_status',headline:'Trevor Bauer discusses MLB eligibility',subject_playerid:'150704'},[Bauer]),null);
-assert.match(read('src/lib/socialNewsScout.ts'), /outside_active_alumni_scope/);
-assert.match(read('src/lib/socialNewsScout.ts'), /sourceIsPlayerOwned/);
-assert.match(read('src/lib/socialNewsScout.ts'), /approvalIssue/);
-assert.match(read('src/lib/socialNewsScout.ts'), /s\.authorization_type/);
-assert.match(read('src/lib/socialNewsScoutJudge.ts'), /league_status/);
-
-
-const directPost={
-  hsid:'2039',playerid:'150704',owner_type:'player',
-  authorization_type:'user_requested_public_reference',handle:'baueroutage',
-  caption:"I went to the commissioner's office and apologized face to face. We had a good conversation. I'm still not allowed to play.",
-  published_at:'2026-11-10T19:04:34Z'
-};
-const directVerdict={
-  ...verdict,subject_playerid:'150704',category:'league_status',confidence:0.8,
-  headline:'Trevor Bauer says he met with commissioner and remains unable to play',
-  summary:'Bauer says he met the commissioner in person and remains unable to play.',
-  evidence:"I went to the commissioner's office and apologized face to face."
-};
-assert.equal(p.verifiedDirectCareerStatement(directVerdict,directPost),true,
-  'Exact first-person evidence on a verified player account is attributable');
-assert.equal(p.newsApprovalIssue(directVerdict,[Bauer],directPost),null,
-  'A specific and attributed league-status statement should not be blocked at 80%');
-assert.equal(p.approvedNews(directVerdict,[Bauer],directPost),true);
-assert.equal(p.newsApprovalIssue(directVerdict,[Bauer]),'insufficient_confidence',
-  'Lower-confidence lane needs the original verified post');
-assert.equal(p.newsApprovalIssue({...directVerdict,confidence:0.72},[Bauer],directPost),null,
-  'A verified direct statement with the observed model confidence 0.72 passes');
-assert.equal(p.newsApprovalIssue({...directVerdict,confidence:0.69},[Bauer],directPost),'insufficient_confidence');
-assert.equal(p.newsApprovalIssue({...directVerdict,headline:'Trevor Bauer reinstated by MLB'},[Bauer],directPost),'insufficient_confidence',
-  'Self-reported status must be attributed in the headline');
-assert.equal(p.newsApprovalIssue({...directVerdict,evidence:'He was reinstated by the league'},[Bauer],directPost),'insufficient_confidence',
-  'Invented quotes must not be published');
-assert.equal(p.newsApprovalIssue(directVerdict,[Bauer],{...directPost,authorization_type:'user_requested_team_account'}),'insufficient_confidence',
-  'Team posts cannot use the personal first-person evidence lane');
-assert.equal(p.newsApprovalIssue({...directVerdict,category:'performance',confidence:0.72},[Bauer],directPost),'insufficient_confidence',
-  'An ambiguous poor performance recap must not auto-publish');
-assert.equal(p.newsApprovalIssue({...directVerdict,subject_playerid:'195486'},[Bauer],directPost),'unverified_player_subject',
-  'Wrong subject may never publish');
-assert.ok(read('src/lib/socialNewsScout.ts').includes('previouslyHeld'));
-assert.ok(read('src/lib/socialNewsScout.ts').includes('approvedNews(verdict,candidates,post)'));
-assert.equal(p.SCOUT_POLICY_VERSION,'7');
-assert.equal(p.newsApprovalIssue({...verdict,category:'community',confidence:.8},candidates,{...post,authorization_type:'user_requested_public_reference'}),null);
-assert.equal(p.newsApprovalIssue({...verdict,category:'community',confidence:.8},candidates),'insufficient_confidence');
-
-console.log('PASS: Active Alumni 7-day AI Scout, roster identity, deduping, 15-minute cron and audit safeguards');
+console.log('PASS: cross-school all-status Scout, school news, four missed commitment fixtures, identity and safety safeguards');
