@@ -593,7 +593,7 @@ export function buildNewsletterPublication(input: PublicationInput) {
                 key: season.season_key + '/' + region + '/' + g[0], k: kk,
                 school: storyTeam(me, mine ? row.home_seed : row.away_seed), opponent: storyTeam(mine ? g[3] : g[2], mine ? row.away_seed : row.home_seed),
                 schoolHome: mine,
-                stage: row.stage === 'bracket' ? (row.round_name || round.name) + ', Game ' + row.game_no : (row.round_name || 'Total Runs'),
+                stage: 'Round ' + row.round,
                 bracket: row.stage === 'bracket', gameNo: row.game_no,
                 series: row.stage === 'bracket' ? { mine: prior.filter((r) => Number(r.winner_hsid) === me).length, theirs: prior.filter((r) => r.winner_hsid != null && Number(r.winner_hsid) !== me).length } : undefined,
                 mineBefore: mb, theirsBefore: tb, mine: at(kk, mine), theirs: at(kk, !mine),

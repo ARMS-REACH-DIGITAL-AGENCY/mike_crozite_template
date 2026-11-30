@@ -11,7 +11,7 @@ import { readFile } from 'node:fs/promises';
 import { HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { S3_BUCKET, S3_REGION } from '../storyAssets';
 import {
-  ASSET_PATHS, NEWSLETTER_IMAGE_DIRS, bracketMadnessPictures, dailyBoardPictures, gazetteBannerPicture, gazetteTeamIds, imageDataUrl,
+  ASSET_PATHS, NEWSLETTER_IMAGE_DIRS, bracketMadnessPictures, dailyBoardPictures, gazetteBannerPicture, digestMastheadPicture, schoolRow2, currentDigestMasthead, DIGEST_MASTHEAD_VERSION, gazetteTeamIds, imageDataUrl,
   currentGazetteBanner, GAZETTE_BANNER_ART_VERSION, loadAssets, runsLeaderboardPictures, schoolLogoUrl, teamArt, teamLogoPicture, type ImageDatabase, type Picture,
 } from './newsletterImages';
 
@@ -25,17 +25,26 @@ function client() {
   return s3;
 }
 const keyOf = (p: Pick<Picture, 'kind' | 'file'>) => `newsletter/${NEWSLETTER_IMAGE_DIRS[p.kind]}/${p.file}`;
-async function stored(key: string, banner = false) {
+async function stored(key: string, banner: boolean | 'masthead' = false) {
   try {
     const result = await client().send(new HeadObjectCommand({ Bucket: S3_BUCKET, Key: key }));
-    return !banner || currentGazetteBanner(result.Metadata);
+    return banner === 'masthead' ? currentDigestMasthead(result.Metadata) : !banner || currentGazetteBanner(result.Metadata);
   } catch { return false; }
 }
 // A day's or week's pictures can be redrawn (a late stat correction), so they revalidate.
-async function store(key: string, png: Buffer, banner = false) {
+async function store(key: string, png: Buffer, banner: boolean | 'masthead' = false) {
   await client().send(new PutObjectCommand({ Bucket: S3_BUCKET, Key: key, Body: png, ContentType: 'image/png', CacheControl: 'public, max-age=300, must-revalidate',
-    ...(banner ? { Metadata: { 'gazette-render-version': GAZETTE_BANNER_ART_VERSION } } : {}),
+    ...(banner === 'masthead' ? { Metadata: { 'digest-masthead-version': DIGEST_MASTHEAD_VERSION } } : banner ? { Metadata: { 'gazette-render-version': GAZETTE_BANNER_ART_VERSION } } : {}),
   }));
+}
+/** The Digest's Row 2 masthead for each school not drawn yet in the current design. */
+async function mastheadPictures(db: ImageDatabase, hsids: number[], assets: Awaited<ReturnType<typeof siteAssets>>, redraw = false) {
+  const out: Picture[] = [];
+  for (const hsid of hsids) {
+    if (!redraw && await stored(keyOf({ kind: 'masthead', file: `${hsid}.png` }), 'masthead')) continue;
+    out.push(digestMastheadPicture(hsid, await imageDataUrl(schoolLogoUrl(hsid)), await schoolRow2(db, hsid), assets));
+  }
+  return out;
 }
 
 export type PictureRun = { drawn: string[]; failed: { key: string; error: string }[]; skipped: string[] };
@@ -59,7 +68,7 @@ export async function publishNewsletterPictures(db: ImageDatabase, o: {
   for (const period of o.periods) {
     if (period.cadence === 'daily') {
       const boards = await dailyBoardPictures(db, { date: period.date, season: o.season, hsids, assets });
-      pictures.push(...boards.pictures);
+      pictures.push(...boards.pictures, ...await mastheadPictures(db, hsids, assets));
       run.skipped.push(...boards.skipped.map(h => `board ${period.date}/${h}: no game that day`));
     } else {
       const sunday = new Date(Date.parse(period.date + 'T12:00:00Z') + 6 * 86400000).toISOString().slice(0, 10);
@@ -121,7 +130,7 @@ async function drawAndStore(pictures: Picture[], run: PictureRun) {
     for (const p of pictures) {
       const key = keyOf(p);
       try {
-        await store(key, await captureNewsletterPicture(page, p), p.kind === 'banner');
+        await store(key, await captureNewsletterPicture(page, p), p.kind === 'masthead' ? 'masthead' : p.kind === 'banner');
         run.drawn.push(key);
       } catch (error) {
         run.failed.push({ key, error: error instanceof Error ? error.message : String(error) });

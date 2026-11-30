@@ -19,7 +19,7 @@ export type DailyStoryFacts = {
   /** 0-6 = Monday-Sunday (innings 1-7). */
   k: number;
   school: StoryTeam; opponent: StoryTeam; schoolHome: boolean;
-  /** "Round 3, Game 2" for a bracket game; "Total Runs" otherwise. */
+  /** "Round 3" (the board's header carries the game number). */
   stage: string; bracket: boolean; gameNo?: number;
   /** Bracket series wins before this game. */
   series?: { mine: number; theirs: number };
@@ -70,20 +70,15 @@ function effect(before: number, oppBefore: number, after: number, opp: number) {
 
 export function dailyGameStory(f: DailyStoryFacts): { title: string; story: string } {
   const seed = `${f.key}/${f.k}/${f.school.name}`;
-  const day = DAYS[f.k] || '', inning = ORD(f.k + 1), left = 6 - f.k;
+  const day = DAYS[f.k] || '', inning = ORD(f.k + 1);
   const S = f.school.name, O = f.opponent.name;
   const m = f.mineBefore + f.mine, t = f.theirsBefore + f.theirs;
   const myHalf = f.schoolHome ? 'bottom' : 'top', theirHalf = f.schoolHome ? 'top' : 'bottom';
   const myStar = best(f.myStars), theirStar = best(f.theirStars);
   const sentences: string[] = [];
 
-  // The setting, once in a while with both seeds and hometowns.
-  const matchup = `${named(f.school)} vs. ${named(f.opponent)}`;
-  sentences.push(pick([
-    `${day} in ${f.stage}: ${matchup}.`,
-    `${f.stage}, ${day}'s inning: ${matchup}.`,
-    `${matchup}, ${f.stage}. ${day} was the ${inning} inning.`,
-  ], seed + 'set'));
+  // The setting (Pete, Nov 30 2026: no weekday, no "Total Runs"): the round, both seeds and hometowns.
+  sentences.push(`${f.stage}: ${named(f.school)} vs. ${named(f.opponent)}.`);
 
   // The runs, in batting order (visitors first), each with the real-life day behind it.
   const halves = [
@@ -110,18 +105,14 @@ export function dailyGameStory(f: DailyStoryFacts): { title: string; story: stri
     sentences.push(`${deed(myStar, seed + 'mine')} Nothing crossed for ${S} yet, but that's the kind of day that adds up.`);
   }
 
-  // The score and what's left: six more days of real games is six more innings.
-  const score = m === t ? (m ? `It's ${m}-${t} after ${f.k + 1}` : `Still 0-0 after ${f.k + 1}`) : `${m > t ? S : O} leads ${Math.max(m, t)}-${Math.min(m, t)} after ${f.k + 1}`;
-  const rest = left > 1 ? `${NUM[left] || left} more days of real games to play` : left === 1 ? 'one more day of real games to play' : 'the week\'s totals and the clubs\' W-L still to come';
-  sentences.push(`${score}, with ${rest}.`);
+  // The score (Pete, Nov 30 2026: no "days of real games to play").
+  sentences.push(m === t ? (m ? `It's ${m}-${t} after ${f.k + 1}.` : `Still 0-0 after ${f.k + 1}.`) : `${m > t ? S : O} leads ${Math.max(m, t)}-${Math.min(m, t)} after ${f.k + 1}.`);
   if (f.bracket && f.series) {
     const { mine, theirs } = f.series;
     sentences.push(f.gameNo === 3 ? `Series tied 1-1: this one decides who moves on.`
       : mine === 1 && f.gameNo === 2 ? `${S} won Game 1; a win here sweeps the series.`
       : theirs === 1 && f.gameNo === 2 ? `${O} won Game 1; ${S} needs this one to force a Game 3.`
       : `Game 1 of a best-of-three: first to two moves on.`);
-  } else if (!f.bracket) {
-    sentences.push(pick([`Every run counts in the Total Runs race.`, `In Total Runs, every run goes on the leaderboard.`], seed + 'tr'));
   }
 
   // The headline.

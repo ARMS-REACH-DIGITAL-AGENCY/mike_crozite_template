@@ -181,7 +181,7 @@ function tables(t: GazetteTables): { html: string; text: string[] } {
 const WIDE = (url: string, alt: string) => `<img src="${esc(url)}" width="600" alt="${esc(alt)}" style="display:block;width:100%;max-width:600px;height:auto;margin:0 auto;border:0">`;
 const STYLE = '.p{padding:22px 22px}.h{text-align:center;font:bold 30px/1.1 Georgia,serif;margin:0 0 12px}.k{text-align:center;font:bold 10px Arial;letter-spacing:.17em;color:#19583f;margin:0 0 6px}.sec{border-bottom:3px solid #202820}@media only screen and (max-width:600px){.lz td.lzc{display:block!important;width:100%!important;padding:0!important}.lz td.lzg{display:none!important}.dr td{padding-left:0!important;padding-right:0!important}.dr td:first-child{padding-left:2px!important}}';
 const FEATURES = [{ key: 'connect', heading: 'Connect' }, { key: 'contribute', heading: 'Contribute' }, { key: 'remember', heading: 'Remember' }] as const;
-export type GazetteFeature = { kicker?: string; title: string; image?: { url: string; alt: string }; paragraphs: string[];
+export type GazetteFeature = { kicker?: string; title: string; image?: { url: string; alt: string }; inset?: number; paragraphs: string[];
   steps?: { title: string; text: string; images: { url: string; caption: string }[] }[]; closing?: string[]; link?: { label: string; url: string }; button?: { label: string; url: string } };
 // One feature story, in the edition's text margins; its picture runs the full width.
 function featureHtml(heading: string, f: GazetteFeature): string {
@@ -192,8 +192,11 @@ function featureHtml(heading: string, f: GazetteFeature): string {
   return `<div style="padding:26px 0 24px;border-top:3px solid #202820;border-bottom:3px solid #202820;margin-bottom:18px"><div style="padding:0 22px">`
     + `<p style="margin:0 0 6px;font:bold 12px Arial,Helvetica,sans-serif;letter-spacing:.2em;color:#19583f;text-transform:uppercase">${esc(heading)}${f.kicker ? ` · ${esc(f.kicker)}` : ''}</p>`
     + `<h2 style="margin:0 0 14px;font:bold 26px/1.2 Georgia,serif;text-align:left;text-transform:uppercase">${esc(f.title)}</h2></div>`
-    + (f.image ? `<div style="padding:0 0 16px">${pic(f.image.url, f.image.alt)}</div>` : '')
-    + `<div style="padding:0 22px">` + f.paragraphs.map((t) => P(t)).join('')
+    + (f.image && f.inset == null ? `<div style="padding:0 0 16px">${pic(f.image.url, f.image.alt)}</div>` : '')
+    // Magazine style: the picture smaller, inside the story, the text wrapping beside it.
+    + `<div style="padding:0 22px">` + f.paragraphs.map((t, i) => (f.image && f.inset === i && safeUrl(f.image.url)
+      ? `<img src="${esc(safeUrl(f.image.url)!)}" alt="${esc(f.image.alt)}" width="250" align="right" style="float:right;width:46%;max-width:250px;height:auto;margin:4px 0 10px 16px;border:0">` : '') + P(t)).join('')
+    + `<div style="clear:both"></div>`
     + (f.steps || []).map((st) => `<h3 style="margin:18px 0 6px;font:bold 18px/1.25 Arial,Helvetica,sans-serif;text-transform:uppercase">${esc(st.title)}</h3>${P(st.text)}${stepPics(st.images)}`).join('')
     + (f.closing || []).map((t) => `<p style="margin:14px 0 0;font:bold 17px/1.4 Georgia,serif;text-align:center">${esc(t)}</p>`).join('')
     + (f.link && safeUrl(f.link.url) ? `<p style="margin:14px 0 0;font:bold 14px Arial,Helvetica,sans-serif"><a href="${esc(safeUrl(f.link.url)!)}" style="color:#19583f">${esc(f.link.label)}</a></p>` : '')

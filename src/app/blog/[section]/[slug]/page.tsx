@@ -62,11 +62,21 @@ export default async function BlogStoryPage({ params, searchParams }: { params: 
           {section === 'connect' ? 'Connect' : section === 'contribute' ? 'Contribute' : 'Remember'}{story.kicker ? ` · ${story.kicker}` : ''}
         </p>
         <h1 style={{ margin: '0 0 18px', font: '700 34px/1.15 Georgia, "Times New Roman", serif', color: INK }}>{story.title}</h1>
-        {story.image && (
+        {story.image && story.inset == null && (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={img(story.image.path)} alt={story.image.alt} style={{ display: 'block', width: '100%', height: 'auto', borderRadius: 6, margin: '0 0 20px' }} />
         )}
-        {story.paragraphs.map((p, i) => <p key={i} style={P}>{p}</p>)}
+        {story.paragraphs.map((p, i) => (
+          <div key={i}>
+            {/* Magazine style (Pete, Nov 30 2026): the picture smaller, inside the story, text beside it. */}
+            {story.image && story.inset === i && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={img(story.image.path)} alt={story.image.alt} style={{ float: 'right', width: '46%', maxWidth: 300, height: 'auto', margin: '6px 0 12px 18px', borderRadius: 4 }} />
+            )}
+            <p style={P}>{p}</p>
+          </div>
+        ))}
+        <div style={{ clear: 'both' }} />
         {story.steps?.map((step, i) => (
           <section key={i} style={{ margin: '26px 0 8px' }}>
             <h2 style={{ margin: '0 0 8px', font: '700 22px/1.25 Georgia, "Times New Roman", serif', color: INK }}>{step.title}</h2>

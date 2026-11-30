@@ -10,6 +10,9 @@ export type FeatureStory = {
   slug: string;
   kicker?: string; title: string; byline?: string;
   image?: { path: string; alt: string };
+  /** Magazine style (Pete, Nov 30 2026): the picture sits smaller inside the story, beside the text,
+   * after this many paragraphs, instead of across the top. */
+  inset?: number;
   paragraphs: string[];
   /** Illustrated steps, two pictures to a row. */
   steps?: { title: string; text: string; images: { path: string; caption: string }[] }[];
@@ -43,7 +46,7 @@ const CONTRIBUTE_PHOTO: FeatureStory = {
   ],
   closing: ['Help complete their baseball journey, one photograph at a time.', 'CONNECT. CONTRIBUTE. REMEMBER.'],
   button: { label: 'Start contributing', href: 'school' },
-  digestImage: STEP(7, 'Review the finished player card before approving.'),
+  digestImage: { path: `${P}contribute-photo-thumb.jpg`, caption: 'The finished player card, ready to approve.' },
 };
 
 // Connect, national (Pete, Nov 30 2026: this one happens to be Hamilton's Coach Woods).
@@ -51,6 +54,7 @@ const CONNECT: FeatureStory = {
     slug: 'woods',
     kicker: 'YAT?STATS NEWS | Hamilton, Arizona', title: 'A Field That Will Forever Connect Generations',
     image: { path: `${P}hamilton-connect-coach-woods.jpg`, alt: 'Mike Woods, Head Coach, Hamilton Huskies' },
+    inset: 1,
     paragraphs: [
       'For 28 seasons, Coach Mike Woods built something far greater than a championship baseball program. He built a community.',
       'While ten state championships will forever be part of his remarkable legacy, perhaps his greatest accomplishment was his ability to connect people — and keep them connected long after their playing days ended.',

@@ -5,7 +5,7 @@ import { dailyGameStory, type DailyStoryFacts } from './dailyGameStory';
 const base: DailyStoryFacts = {
   key: '2027/3/101', k: 0,
   school: { name: 'Hamilton', seed: 5, place: 'Chandler, AZ' }, opponent: { name: 'Campo Verde', seed: 12, place: 'Gilbert, AZ' },
-  schoolHome: true, stage: 'Round 3, Game 2', bracket: true, gameNo: 2, series: { mine: 1, theirs: 0 },
+  schoolHome: true, stage: 'Round 3', bracket: true, gameNo: 2, series: { mine: 1, theirs: 0 },
   mineBefore: 0, theirsBefore: 0, mine: 1, theirs: 0,
   myStars: [{ name: 'Cody Bellinger', kind: 'bat', value: 372, club: 'Yankees', level: 'MLB', line: '2-for-4, HR, 2 RBI', homers: 1, featured: true }],
   theirStars: [],
@@ -14,21 +14,21 @@ const base: DailyStoryFacts = {
 test('the Digest story names seeds, hometowns, the real-life day and the series stakes (Pete, Nov 30 2026)', () => {
   const { title, story } = dailyGameStory(base);
   assert.equal(title, 'BELLINGER GOES DEEP, HAMILTON TAKES THE LEAD');
-  assert.match(story, /No\. 5 Hamilton \(Chandler, AZ\) vs\. No\. 12 Campo Verde \(Gilbert, AZ\)/);
+  assert.match(story, /^Round 3: No\. 5 Hamilton \(Chandler, AZ\) vs\. No\. 12 Campo Verde \(Gilbert, AZ\)/);
   assert.match(story, /Cody Bellinger [^.]+ the Yankees \(MLB\): 2-for-4, HR, 2 RBI\./);
   assert.match(story, /a run in the bottom of the 1st to take a 1-0 lead/);
-  assert.match(story, /Hamilton leads 1-0 after 1, with six more days of real games to play\./);
+  assert.match(story, /Hamilton leads 1-0 after 1\./);
+  assert.doesNotMatch(story, /Monday|days of real games|Total Runs/);
   assert.match(story, /Hamilton won Game 1; a win here sweeps the series\./);
   // The same game and day always read the same.
   assert.deepEqual(dailyGameStory(base), { title, story });
 });
 
 test('a quiet day, a weak line and a Total Runs game', () => {
-  const quiet = dailyGameStory({ ...base, k: 3, mine: 0, theirs: 0, mineBefore: 3, theirsBefore: 0, bracket: false, stage: 'Total Runs · Round 3', series: undefined,
+  const quiet = dailyGameStory({ ...base, k: 3, mine: 0, theirs: 0, mineBefore: 3, theirsBefore: 0, bracket: false, stage: 'Round 3', series: undefined,
     myStars: [{ name: 'Drew Swift', kind: 'bat', value: 90, club: 'Las Vegas Aviators', level: 'TRIPLE-A', line: '1-for-4, 2B' }] });
   assert.doesNotMatch(quiet.story, /Swift/, 'only a day worth bragging about leads a story');
-  assert.match(quiet.story, /Hamilton leads 3-0 after 4, with three more days/);
-  assert.match(quiet.story, /Total Runs/);
+  assert.match(quiet.story, /Hamilton leads 3-0 after 4\.$/);
   const still = dailyGameStory({ ...base, k: 5, mine: 0, theirs: 1, mineBefore: 5, theirsBefore: 0, myStars: [] });
   assert.equal(still.title, 'HAMILTON STILL LEADS 5-1');
   const g3 = dailyGameStory({ ...base, gameNo: 3, series: { mine: 1, theirs: 1 }, mine: 0, theirs: 2, myStars: [],

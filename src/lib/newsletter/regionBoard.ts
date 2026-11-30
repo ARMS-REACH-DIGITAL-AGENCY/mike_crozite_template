@@ -29,6 +29,8 @@ export type BoardGame = { away: BoardSide; home: BoardSide; framed?: boolean; br
 export type RegionBoardInput = {
   /** "REGION 3" */
   label: string;
+  /** The header over the series column: the school's round and game, "ROUND 3 - GAME 3" (Pete, Nov 30 2026); BEST OF 3 SERIES when unknown. */
+  heading?: string;
   games: BoardGame[];
   /** Medallion picture (a data: URL or file URL); none leaves the ring empty. */
   medallion?: string;
@@ -129,7 +131,7 @@ export function regionBoardHtml(input: RegionBoardInput): string {
   parts.push(text(esc(input.label.toUpperCase()), { size: 41, baseline: 234, left: 141, color: WHITE, weight: 650, spacing: 3.3 }));
   parts.push(text('YAT?STATS', { size: 41, baseline: 234, right: 1059, color: WHITE, weight: 650, spacing: 3.3 }));
   // Header row.
-  parts.push(text('BEST OF 3 SERIES', { size: 21, baseline: 308, left: 28, color: MUTED, weight: 650, spacing: 1.9 }));
+  parts.push(text(esc((input.heading || 'BEST OF 3 SERIES').toUpperCase()), { size: 21, baseline: 308, left: 28, color: MUTED, weight: 650, spacing: 1.9 }));
   parts.push(text('INNING', { size: 32, baseline: 309, right: 511, color: YELLOW, weight: 600, spacing: 1.5 }));
   ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'R'].forEach((label, i) =>
     parts.push(text(label, { size: 32, baseline: 309, center: cellLeft(i) + CELL_W / 2 + 0.75, width: 80, color: YELLOW, weight: 600, spacing: 1.5 })));

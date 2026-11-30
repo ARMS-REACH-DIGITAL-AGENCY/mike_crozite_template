@@ -4,7 +4,7 @@
 // finished lines, scores and table cells are printed without scoring math.
 // No raw feeds, scorer, sender, sponsor lookup or database writes belong here.
 import { createHash } from 'node:crypto';
-import { newsletterImageBase } from './newsletterImages';
+import { newsletterImageBase, schoolLogoUrl } from './newsletterImages';
 import { gazetteFeatures, blogUrl } from './gazetteFeatures';
 import { dailyDouble, DAILY_DOUBLE_LOGO } from './dailyDouble';
 import { renderWeeklyGazetteLayout, type GazetteBatRow, type GazetteFeature, type GazettePitchRow, type GazetteTables } from './weeklyGazetteLayout';
@@ -333,7 +333,8 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
       // The approved masthead logo is served by the site itself (public/img/newsletter), from
       // the school's public address. A simulation's links go to the review site, which needs a
       // login, so its logo still comes from the school's public address (Pete, Nov 29 2026).
-      presentation: { mastheadLogo: (options.assetBaseUrl || link) ? new URL('/img/newsletter/daily-digest-logo.png', options.assetBaseUrl || link).toString() : undefined, ...presentation, links: { home: section('sec-active'), favorites: section('sec-active'),
+      presentation: { mastheadImage: newsletterImageBase('masthead', options.imageEnv) ? `${newsletterImageBase('masthead', options.imageEnv)}/${Number(recipient.home_hsid)}.png` : undefined,
+        schoolLogo: schoolLogoUrl(Number(recipient.home_hsid)), ...presentation, links: { home: section('sec-active'), favorites: section('sec-active'),
         scoreboard: section('sec-fantasy'), ...presentation.links } },
     });
     rowKeys.daily_stat_lines = rows.daily_stat_lines.map(row => [iso(row.stats_date), row.stat_line_id]);
@@ -428,7 +429,7 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
         const abs = (path: string) => new URL('/' + path, site).toString(), home = new URL('/', site).toString();
         const set = gazetteFeatures(homeHsid), out: Partial<Record<'connect' | 'contribute' | 'remember', GazetteFeature>> = {};
         for (const key of ['connect', 'contribute', 'remember'] as const) { const f = set[key]; if (!f) continue;
-          out[key] = { kicker: f.kicker, title: f.title, paragraphs: f.paragraphs, closing: f.closing,
+          out[key] = { kicker: f.kicker, title: f.title, paragraphs: f.paragraphs, closing: f.closing, inset: f.inset,
             image: f.image ? { url: abs(f.image.path), alt: f.image.alt } : undefined,
             steps: f.steps?.map((st) => ({ title: st.title, text: st.text, images: st.images.map((m) => ({ url: abs(m.path), caption: m.caption })) })),
             link: f.link ? { label: f.link.label, url: f.link.href === 'hamilton' ? 'https://hamilton.az.yatstats.com/' : home } : undefined, button: f.button ? { label: f.button.label, url: home } : undefined }; }
