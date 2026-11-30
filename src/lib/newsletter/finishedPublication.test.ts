@@ -130,12 +130,23 @@ test('the supplied Daily Digest newspaper template retains its sections and chan
   assert.equal(stableJson(facts), original);
   assert.equal(stableJson(result.facts), original);
   assert.equal(result.layoutVersion, 'daily-digest-phone9-v1');
-  const sections = ['YOUR HOMETOWN. THEIR NEXT CHAPTER.', 'MY FAVORITES',
-    'THE FANTASY DESK', 'Daily Double', '>Connect<', '>Contribute<', '>Remember<'];
-  const documentBody = result.html.slice(result.html.indexOf('<body')).toLowerCase();
+  // Pete, Nov 30 2026: no Fantasy Desk label; the Daily Double logo and its two cards; the
+  // Gazette's Connect, Contribute and Remember; CONNECT. CONTRIBUTE. REMEMBER. to close.
+  const sections = ['YOUR HOMETOWN. THEIR NEXT CHAPTER.', 'MY FAVORITES', 'data-slot="',
+    'alt="The Daily Double: Did you know...?"', '>Connect<', '>Contribute<', '>Remember<', 'CONNECT. CONTRIBUTE. REMEMBER.</strong>'];
+  const sited = renderFinishedEdition(facts, { baseUrl: 'https://hamilton.az.yatstats.com/' });
+  const documentBody = sited.html.slice(sited.html.indexOf('<body')).toLowerCase();
   let previous = -1;
   for (const heading of sections) { const index = documentBody.indexOf(heading.toLowerCase(), previous + 1); assert.ok(index > previous, 'Missing or reordered section: ' + heading); previous = index; }
   assert.equal((result.html.match(/data-slot="/g) || []).length, 1);
+  assert.doesNotMatch(sited.html, /Fantasy Desk|is included in this edition|Inform\. Educate\. Entertain\./);
+  assert.doesNotMatch(sited.text, /FANTASY DESK|is included in this edition/);
+  // The founding partner: the gallery's sponsor card, linked to its funnel; Hamilton's flyer beside it.
+  assert.match(sited.html, /<a href="https:\/\/www\.armsreachdigital\.agency\/pcmp"[^>]*><img src="https:\/\/hamilton\.az\.yatstats\.com\/img\/newsletter\/payroll-impact-founding-partner\.jpg"/);
+  assert.match(sited.html, /img\/newsletter\/features\/hamilton-woods-field-dedication-2026\.jpg/);
+  assert.match(sited.html, /A Field That Will Forever Connect Generations[\s\S]*How to Contribute a Photo[\s\S]*The 2017 State Championship Team/);
+  // Without a site address there are no pictures to show, and no placeholders either.
+  assert.doesNotMatch(result.html, /The Daily Double: Did you know|>Connect<|is included in this edition/);
   // The simplified masthead (Pete, Nov 24 2026): white, no dateline, no
   // greeting; the favorites bar carries the date instead of SUPERFAN.
   assert.match(result.html, /<table role="presentation" class="masthead-table"[^>]*bgcolor="#ffffff"/);
@@ -255,8 +266,8 @@ test('the Digest lists the favorites\' transactions under My Favorites (Pete, No
   const facts = fixture();
   facts.rows.newsletter_transactions = [{ effective_date: '2026-03-25', transaction_type: 'Optioned', description: 'Cincinnati Reds optioned C Will Banfield to Louisville Bats.' }];
   const result = renderFinishedEdition(facts);
-  const fav = result.html.indexOf('MY FAVORITES'), tx = result.html.indexOf('>TRANSACTIONS<'), desk = result.html.indexOf('The Fantasy Desk');
-  assert.ok(fav > 0 && tx > fav && desk > tx, 'Transactions sit between My Favorites and the Fantasy Desk');
+  const fav = result.html.indexOf('MY FAVORITES'), tx = result.html.indexOf('>TRANSACTIONS<'), desk = result.html.indexOf('class="section fantasy"');
+  assert.ok(fav > 0 && tx > fav && desk > tx, 'Transactions sit between My Favorites and the game story');
   assert.match(result.html, /Cincinnati Reds optioned C Will Banfield to Louisville Bats\./);
   assert.match(result.text, /TRANSACTIONS\nCincinnati Reds optioned C Will Banfield to Louisville Bats\./);
   facts.rows.newsletter_transactions = [];

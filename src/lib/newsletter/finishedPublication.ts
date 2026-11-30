@@ -6,6 +6,7 @@
 import { createHash } from 'node:crypto';
 import { newsletterImageBase } from './newsletterImages';
 import { gazetteFeatures } from './gazetteFeatures';
+import { dailyDouble, DAILY_DOUBLE_LOGO } from './dailyDouble';
 import { renderWeeklyGazetteLayout, type GazetteBatRow, type GazetteFeature, type GazettePitchRow, type GazetteTables } from './weeklyGazetteLayout';
 import { nearbyGames, regionTopGames } from './regionBoard';
 import { renderDailyDigestLayout, type DailyDigestPresentation, type DailyDigestSlot } from './dailyDigestLayout';
@@ -286,7 +287,28 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
     for (const row of rows.daily_stat_lines) if (!favoriteIds.has(yat(row.yatid))) throw new Error('Daily edition includes a player outside the recipient favorites');
     const story = rows.daily_game_stories[0];
     const scores = dailyBoard(facts);
-    const presentation = facts.presentation?.daily || {};
+    // The Daily Double and Connect, Contribute, Remember (Pete, Nov 30 2026): pictures and links
+    // from the school's own public site (in a simulation the review site needs a login, so its
+    // asset address), exactly as the Gazette's features.
+    const site = options.assetBaseUrl || link;
+    const abs = (path: string) => new URL('/' + path, site!).toString();
+    const built: NonNullable<NonNullable<NonNullable<FinishedEdition['presentation']>['daily']>> = {};
+    if (site) {
+      const dd = dailyDouble(Number(recipient.home_hsid)), home = new URL('/', site).toString();
+      built.dailyDoubleLogo = abs(DAILY_DOUBLE_LOGO);
+      if (dd.news) built.dailyDouble = { imageUrl: abs(dd.news.path), url: dd.news.url, alt: dd.news.alt };
+      built.sponsor = { name: dd.partner.name, imageUrl: abs(dd.partner.path), url: dd.partner.url };
+      const f = gazetteFeatures(Number(recipient.home_hsid));
+      const url = (l?: { href: 'school' | 'hamilton' }) => l?.href === 'hamilton' ? 'https://hamilton.az.yatstats.com/' : home;
+      for (const key of ['connect', 'contribute', 'remember'] as const) { const x = f[key]; if (!x) continue;
+        const body = (x.digestParagraphs ? x.digestParagraphs.map(i => x.paragraphs[i]) : x.paragraphs).filter(Boolean)
+          .concat(x.steps ? [x.steps.map(st => st.title.replace(/^\d+\s*·\s*/, '')).join(' → ')] : []).join('\n\n');
+        const image = x.image || (x.digestImage ? { path: x.digestImage.path, alt: x.digestImage.caption } : undefined);
+        built[key] = { kicker: x.kicker, title: x.title, body, url: url(x.button || x.link),
+          cta: (x.button?.label || x.link?.label || 'Read more').replace(/\s*→\s*$/, ''),
+          imageUrl: image ? abs(image.path) : undefined, imageAlt: image?.alt }; }
+    }
+    const presentation = { ...built, ...(facts.presentation?.daily || {}) };
     const schoolParts = school.split(' — ');
     const homeUrl = link ? new URL(link) : undefined;
     const section = (hash: string) => { if (!homeUrl) return undefined; const url = new URL(homeUrl); url.hash = hash; return url.toString(); };

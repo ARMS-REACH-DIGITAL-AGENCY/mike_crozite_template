@@ -15,6 +15,9 @@ export type FeatureStory = {
   /** 'school': the fan's own school site; 'hamilton': hamilton.az.yatstats.com (a national story's home). */
   link?: { label: string; href: 'school' | 'hamilton' };
   button?: { label: string; href: 'school' };
+  /** The Daily Digest's short version (Pete, Nov 30 2026): which paragraphs, and a picture when the story has none. */
+  digestParagraphs?: number[];
+  digestImage?: { path: string; caption: string };
 };
 export type FeatureSet = { connect?: FeatureStory; contribute?: FeatureStory; remember?: FeatureStory };
 
@@ -38,6 +41,7 @@ const CONTRIBUTE_PHOTO: FeatureStory = {
   ],
   closing: ['Help complete their baseball journey, one photograph at a time.', 'CONNECT. CONTRIBUTE. REMEMBER.'],
   button: { label: 'Start contributing', href: 'school' },
+  digestImage: STEP(7, 'Review the finished player card before approving.'),
 };
 
 // Connect, national (Pete, Nov 30 2026: this one happens to be Hamilton's Coach Woods).
@@ -56,6 +60,8 @@ const CONNECT: FeatureStory = {
     ],
     closing: ['CONNECT. CONTRIBUTE. REMEMBER.', 'YAT?STATS NEWS — Beyond the Game. Behind the Stats.'],
     link: { label: 'hamilton.az.yatstats.com →', href: 'hamilton' },
+    // The Digest: the opening, the dedication and the invitation.
+    digestParagraphs: [0, 3, 7],
 };
 
 // Remember, per school.

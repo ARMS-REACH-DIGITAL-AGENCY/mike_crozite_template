@@ -45,6 +45,9 @@ export type DailyDigestEditorial = {
   body: string;
   url: string;
   cta?: string;
+  /** The story's picture (Pete, Nov 30 2026: the Gazette's Connect, Contribute and Remember). */
+  imageUrl?: string;
+  imageAlt?: string;
 };
 
 export type DailyDigestPresentation = {
@@ -59,6 +62,8 @@ export type DailyDigestPresentation = {
     intro?: string;
   };
   dailyDouble?: { imageUrl: string; url?: string; alt?: string };
+  /** THE DAILY DOUBLE / DID YOU KNOW...? starburst (Pete's dd-phone design). */
+  dailyDoubleLogo?: string;
   connect?: DailyDigestEditorial;
   contribute?: DailyDigestEditorial;
   remember?: DailyDigestEditorial;
@@ -148,14 +153,18 @@ function boardSlot(slot: DailyDigestSlot | null, index: number, pickTeams?: stri
   return `<div class="score-slot${slot?.home ? ' home-game' : ''}" data-slot="${index}"><table class="score-table" aria-label="${escapeHtml(slot ? `${slot.awayLabel} at ${slot.homeLabel}` : 'Add a team')}"><colgroup><col style="width:43%">${Array.from({ length: innings + 1 }, () => '<col>').join('')}</colgroup>${head}<tbody>${rows}</tbody></table></div>`;
 }
 
-function editorial(heading: string, item: DailyDigestEditorial | undefined, empty: string): string {
-  return `<section class="section editorial"><h2>${heading}</h2>${item
-    ? `${item.kicker ? `<div class="eyebrow">${escapeHtml(item.kicker)}</div>` : ''}<h3>${escapeHtml(item.title)}</h3><p class="editorial-body">${escapeHtml(item.body)}</p>${safeUrl(item.url) ? link(`${escapeHtml(item.cta || 'Read more')} →`, item.url, 'button') : ''}`
-    : `<p class="neutral">${empty}</p>`}</section>`;
+// Connect, Contribute, Remember (Pete, Nov 30 2026): the Gazette's feature stories, short.
+// A school without one of them shows no block (no placeholder).
+function editorial(heading: string, item: DailyDigestEditorial | undefined): string {
+  if (!item) return '';
+  const image = safeUrl(item.imageUrl, true);
+  return `<section class="section editorial"><h2>${heading}</h2>${item.kicker ? `<div class="eyebrow">${escapeHtml(item.kicker)}</div>` : ''}<h3>${escapeHtml(item.title)}</h3>`
+    + (image ? `<div style="margin:0 0 15px;line-height:0">${link(`<img src="${escapeHtml(image)}" alt="${escapeHtml(item.imageAlt || item.title)}" width="528" style="display:block;width:100%;max-width:528px;height:auto;margin:0 auto;border:0;border-radius:6px">`, item.url)}</div>` : '')
+    + `<p class="editorial-body" style="text-align:left">${escapeHtml(item.body)}</p>${safeUrl(item.url) ? link(`${escapeHtml(item.cta || 'Read more')} →`, item.url, 'button') : ''}</section>`;
 }
 
-function editorialText(heading: string, item: DailyDigestEditorial | undefined, empty: string): string {
-  return item ? [heading, item.kicker, item.title, item.body, safeUrl(item.url)].filter(Boolean).join('\n') : `${heading}\n${empty}`;
+function editorialText(heading: string, item: DailyDigestEditorial | undefined): string {
+  return item ? [heading, item.kicker, item.title, item.body, safeUrl(item.url)].filter(Boolean).join('\n') : '';
 }
 
 export function renderDailyDigestLayout(input: DailyDigestLayoutInput): { html: string; text: string } {
@@ -219,9 +228,23 @@ export function renderDailyDigestLayout(input: DailyDigestLayoutInput): { html: 
     ? `<div class="board" style="margin:12px 0 0">${link(`<img src="${escapeHtml(boardImage)}" alt="${escapeHtml(boardAlt)}" width="600" style="display:block;width:100%;height:auto;margin:0;border:0">`, links.scoreboard)}</div>`
     : `<div class="board"><div class="board-crown${sponsorLogo ? '' : ' no-medallion'}">${sponsorLogo ? `<div class="sponsor-medallion">${link(`<img src="${escapeHtml(sponsorLogo)}" alt="${escapeHtml(sponsor?.name)}">`, sponsor?.url)}</div>` : ''}<div class="board-marquee"><span>${escapeHtml(input.regionLabel || 'Alumni Baseball')}</span><span>YAT?STATS</span></div></div><div class="board-body">${slotHtml.join('')}<div class="board-footer">YAT?STATS Alumni Baseball · Bracket Tournament</div></div></div>`)
     + (safeUrl(links.scoreboard) ? `<p class="scoreboard-link">${link('See the full scoreboard', links.scoreboard)}</p>` : '');
-  const dailyCard = `<div class="double-card"><div class="double-kicker">IN THE NEWS</div>${dailyImage ? `<div class="double-media">${link(`<img src="${escapeHtml(dailyImage)}" alt="${escapeHtml(presentation.dailyDouble?.alt || 'Community news')}">`, presentation.dailyDouble?.url)}</div>` : '<div class="double-fallback">No community feature is included in this edition.</div>'}</div>`;
-  const partnerCard = `<div class="double-card"><div class="double-kicker">FOUNDING PARTNER</div>${partnerImage ? `<div class="double-media">${link(`<img src="${escapeHtml(partnerImage)}" alt="${escapeHtml(sponsor?.name)}">`, sponsor?.url)}</div>` : `<div class="double-fallback">${sponsor ? `${sponsorLogo ? `<img class="partner-logo" src="${escapeHtml(sponsorLogo)}" alt="${escapeHtml(sponsor.name)}">` : ''}${link(escapeHtml(sponsor.name), sponsor.url)}` : 'No partner feature is included in this edition.'}</div>`}</div>`;
-  const empty = { connect: 'No community story is included in this edition.', contribute: 'No contribution feature is included in this edition.', remember: 'No alumni memory is included in this edition.' };
+  // The Daily Double (Pete's dd-phone design, Nov 30 2026): the THE DAILY DOUBLE / DID YOU KNOW...?
+  // starburst, then two cards side by side on every screen, phone included: the school's news
+  // (a flyer) on the left, the founding partner's card on the right. One table, for Outlook.
+  const ddLogo = safeUrl(presentation.dailyDoubleLogo, true);
+  const ddCard = (image: string | undefined, url: string | undefined, alt: string) =>
+    link(`<img src="${escapeHtml(image!)}" alt="${escapeHtml(alt)}" width="282" style="display:block;width:100%;max-width:282px;height:auto;margin:0 auto;border:0;border-radius:6px">`, url);
+  const ddCards = [
+    dailyImage ? ddCard(dailyImage, presentation.dailyDouble?.url, presentation.dailyDouble?.alt || 'Community news') : '',
+    partnerImage ? ddCard(partnerImage, sponsor?.url, sponsor?.name || 'Founding partner') : '',
+  ].filter(Boolean);
+  const dailyDoubleHtml = ddCards.length ? `<section class="section daily-double" style="background:#ffffff;padding:18px 0 22px">`
+    + (ddLogo ? `<img src="${escapeHtml(ddLogo)}" alt="The Daily Double: Did you know...?" width="380" style="display:block;width:380px;max-width:82%;height:auto;margin:0 auto 12px;border:0">` : '<h2>Daily Double</h2>')
+    + `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;table-layout:fixed"><tr>`
+    + (ddCards.length === 2
+      ? `<td width="50%" valign="middle" style="width:50%;padding:0 5px 0 8px;vertical-align:middle">${ddCards[0]}</td><td width="50%" valign="middle" style="width:50%;padding:0 8px 0 5px;vertical-align:middle">${ddCards[1]}</td>`
+      : `<td width="25%"></td><td width="50%" valign="top" style="width:50%">${ddCards[0]}</td><td width="25%"></td>`)
+    + `</tr></table></section>` : '';
   // The masthead, simplified (Pete, Nov 24 2026): white (Outlook darkens any
   // tinted background), one line of tagline, the school and its city in the
   // favorites' own size, and a small Daily Digest logo. Nothing wraps.
@@ -241,15 +264,15 @@ export function renderDailyDigestLayout(input: DailyDigestLayoutInput): { html: 
     + `</td></tr>`
     + ruleRow(2)
     + `</table>`;
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only"><title>${escapeHtml(input.subject)}</title><style>${STYLE}</style></head><body bgcolor="#ffffff" style="margin:0;padding:0;background:#ffffff"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;border-collapse:collapse;background:#ffffff"><tr><td align="center" bgcolor="#ffffff" style="background:#ffffff"><main class="paper" style="display:block;width:100%;max-width:600px;margin:0 auto;background:#ffffff">${mastheadHtml}<section class="pad favorites" style="background:#ffffff;padding:14px 0 6px">${favoriteHtml}<div style="height:10px;line-height:10px;font-size:0">&nbsp;</div>${txHtml}${safeUrl(links.favorites) ? `<p class="favorite-link" style="margin:0 0 4px;padding:0 8px;font:bold 12px/1.25 Arial,Helvetica,sans-serif;text-align:left">${link('Add or change your favorite players →', links.favorites)}</p>` : ''}</section><section class="section fantasy" style="text-align:left;background:#ffffff;padding:16px 0 12px"><div style="padding:0 8px"><div class="eyebrow" style="text-align:left">The Fantasy Desk</div>${storyHtml}</div>${boardHtml}</section><section class="section daily-double"><h2>Daily Double</h2><div class="double-grid">${dailyCard}${partnerCard}</div></section>${editorial('Connect', presentation.connect, empty.connect)}${editorial('Contribute', presentation.contribute, empty.contribute)}${editorial('Remember', presentation.remember, empty.remember)}<footer class="footer"><strong>The Daily Digest powered by YAT?STATS</strong><p>Inform. Educate. Entertain.${safeUrl(links.home) ? ` · ${link(`${escapeHtml(input.schoolName)}’s hub`, links.home)}` : ''}</p></footer></main></td></tr></table></body></html>`;
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only"><title>${escapeHtml(input.subject)}</title><style>${STYLE}</style></head><body bgcolor="#ffffff" style="margin:0;padding:0;background:#ffffff"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;border-collapse:collapse;background:#ffffff"><tr><td align="center" bgcolor="#ffffff" style="background:#ffffff"><main class="paper" style="display:block;width:100%;max-width:600px;margin:0 auto;background:#ffffff">${mastheadHtml}<section class="pad favorites" style="background:#ffffff;padding:14px 0 6px">${favoriteHtml}<div style="height:10px;line-height:10px;font-size:0">&nbsp;</div>${txHtml}${safeUrl(links.favorites) ? `<p class="favorite-link" style="margin:0 0 4px;padding:0 8px;font:bold 12px/1.25 Arial,Helvetica,sans-serif;text-align:left">${link('Add or change your favorite players →', links.favorites)}</p>` : ''}</section><section class="section fantasy" style="text-align:left;background:#ffffff;padding:16px 0 12px"><div style="padding:0 8px">${storyHtml}</div>${boardHtml}</section>${dailyDoubleHtml}${editorial('Connect', presentation.connect)}${editorial('Contribute', presentation.contribute)}${editorial('Remember', presentation.remember)}<footer class="footer"><strong>CONNECT. CONTRIBUTE. REMEMBER.</strong>${safeUrl(links.home) ? `<p>${link(`${escapeHtml(input.schoolName)}’s hub →`, links.home)}</p>` : ''}</footer></main></td></tr></table></body></html>`;
   const scoreboardText = input.slots.map((slot, index) => slot ? `${slot.home ? '[HOME] ' : ''}${slot.awaySeed ? `${slot.awaySeed} ` : ''}${slot.awayLabel}${slot.awayCity ? ` (${slot.awayCity})` : ''}: ${slot.awayInnings.map(plain).join(' | ')} — R ${plain(slot.awayRuns)}\n${slot.homeSeed ? `${slot.homeSeed} ` : ''}${slot.homeLabel}${slot.homeCity ? ` (${slot.homeCity})` : ''}: ${slot.homeInnings.map(plain).join(' | ')} — R ${plain(slot.homeRuns)}` : 'ADD A TEAM').join('\n\n');
   const text = [
     'YOUR HOMETOWN. THEIR NEXT CHAPTER.', 'The Daily Digest powered by YAT?STATS', `${input.schoolName} · ${input.schoolLocation}`, `MY FAVORITES · ${issue.weekday}, ${issue.date}`,
     input.favoriteRows.length ? input.favoriteRows.map(row => [row.player_name, [row.team_name, row.level].filter(Boolean).join(' · '), row.line].filter(Boolean).join('\n')).join('\n\n') : emptyFavorites,
     input.transactions?.length ? ['TRANSACTIONS', ...input.transactions.map(t => t.text)].join('\n') : '',
-    safeUrl(links.favorites) ? `Add or change your favorite players: ${safeUrl(links.favorites)}` : '', 'THE FANTASY DESK', input.story ? [input.story.title, input.story.story, input.story.seriesNote, ...input.story.shoutouts].filter(Boolean).join('\n') : 'Follow your school’s alumni on the scoreboard below.', scoreboardText,
-    safeUrl(links.scoreboard), 'Daily Double', dailyImage ? [presentation.dailyDouble?.alt || 'Community news', safeUrl(presentation.dailyDouble?.url)].filter(Boolean).join('\n') : 'No community feature is included in this edition.', sponsor ? ['FOUNDING PARTNER', sponsor.name, safeUrl(sponsor.url)].filter(Boolean).join('\n') : 'No partner feature is included in this edition.',
-    editorialText('Connect', presentation.connect, empty.connect), editorialText('Contribute', presentation.contribute, empty.contribute), editorialText('Remember', presentation.remember, empty.remember), 'The Daily Digest powered by YAT?STATS', 'Inform. Educate. Entertain.', safeUrl(links.home),
+    safeUrl(links.favorites) ? `Add or change your favorite players: ${safeUrl(links.favorites)}` : '', input.story ? [input.story.title, input.story.story, input.story.seriesNote, ...input.story.shoutouts].filter(Boolean).join('\n') : 'Follow your school’s alumni on the scoreboard below.', scoreboardText,
+    safeUrl(links.scoreboard), ddCards.length ? 'THE DAILY DOUBLE: DID YOU KNOW...?' : '', dailyImage ? [presentation.dailyDouble?.alt || 'Community news', safeUrl(presentation.dailyDouble?.url)].filter(Boolean).join('\n') : '', partnerImage && sponsor ? [sponsor.name, safeUrl(sponsor.url)].filter(Boolean).join('\n') : '',
+    editorialText('Connect', presentation.connect), editorialText('Contribute', presentation.contribute), editorialText('Remember', presentation.remember), 'CONNECT. CONTRIBUTE. REMEMBER.', safeUrl(links.home),
   ].filter(Boolean).join('\n\n');
   return { html, text };
 }

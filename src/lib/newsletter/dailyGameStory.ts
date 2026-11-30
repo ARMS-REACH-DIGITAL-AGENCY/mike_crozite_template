@@ -1,0 +1,143 @@
+/**
+ * The Daily Digest's game story above the scoreboard (Pete, Nov 30 2026: "those stories are so
+ * boring... they need to be a little bit more creative"). One settled inning (Monday-Sunday =
+ * innings 1-7) told like a sportswriter: the teams with their seeds and hometowns, who did it in
+ * real life (name, club, level, line), what it did to the score, and what's at stake in the
+ * series. Facts only: every name, line, score and series count comes from the stored game; the
+ * wording varies from day to day (picked by the game and the day, so a rerun writes the same).
+ * The 8th (the week's totals), the 9th (the clubs' W-L) and extra innings keep the bracket's
+ * own story (src/components/bracket/dayStory.ts), which this file never changes.
+ */
+export type StoryTeam = { name: string; seed?: number | null; place?: string | null };
+export type StoryStar = {
+  name: string; kind: 'bat' | 'pit'; value: number; club: string; level: string;
+  /** The day's line in the stat line's words: "2-for-4, HR, 2 RBI" / "6.0 IP, 3 H, 1 ER, 8 K, W". */
+  line: string; homers?: number; featured?: boolean;
+};
+export type DailyStoryFacts = {
+  key: string;
+  /** 0-6 = Monday-Sunday (innings 1-7). */
+  k: number;
+  school: StoryTeam; opponent: StoryTeam; schoolHome: boolean;
+  /** "Round 3, Game 2" for a bracket game; "Total Runs" otherwise. */
+  stage: string; bracket: boolean; gameNo?: number;
+  /** Bracket series wins before this game. */
+  series?: { mine: number; theirs: number };
+  mineBefore: number; theirsBefore: number; mine: number; theirs: number;
+  myStars: StoryStar[]; theirStars: StoryStar[];
+};
+
+const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const ORD = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
+const NUM = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+const runs = (n: number) => (n === 1 ? 'a run' : `${NUM[n] || n} runs`);
+const RUNS = (n: number) => (n === 1 ? 'ONE' : (NUM[n] || String(n)).toUpperCase());
+const last = (name: string) => name.trim().replace(/\s+(Jr\.?|Sr\.?|II|III|IV)$/i, '').split(/\s+/).pop() || name;
+const hash = (t: string) => [...t].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+const pick = <T,>(xs: T[], seed: string) => xs[hash(seed) % xs.length];
+const named = (t: StoryTeam) => (t.seed ? `No. ${t.seed} ` : '') + t.name + (t.place ? ` (${t.place})` : '');
+const club = (s: StoryStar) => `the ${s.club}${s.level ? ` (${s.level})` : ''}`;
+
+// Only a day worth bragging about leads a story: OPS+ 120 and up, FIP- 80 and down.
+const good = (s: StoryStar) => (s.kind === 'bat' ? s.value >= 120 : s.value <= 80);
+const size = (s: StoryStar) => (s.kind === 'bat' ? s.value - 100 : 100 - s.value) + (s.featured ? 1000 : 0) + (s.level === 'MLB' ? 500 : 0);
+const best = (xs: StoryStar[]) => xs.filter(good).sort((a, b) => size(b) - size(a))[0];
+
+function deed(s: StoryStar, seed: string): string {
+  if (s.kind === 'pit') return pick([
+    `${s.name} carved up hitters for ${club(s)}: ${s.line}.`,
+    `${s.name} took the ball for ${club(s)} and dealt: ${s.line}.`,
+    `On the mound for ${club(s)}, ${s.name} was nails: ${s.line}.`,
+  ], seed);
+  if (s.homers) return pick([
+    `${s.name} went deep for ${club(s)}: ${s.line}.`,
+    `${s.name} left the yard for ${club(s)}: ${s.line}.`,
+    `${s.name} launched one for ${club(s)}: ${s.line}.`,
+  ], seed);
+  return pick([
+    `${s.name} swung a hot bat for ${club(s)}: ${s.line}.`,
+    `${s.name} was a tough out for ${club(s)}: ${s.line}.`,
+    `${s.name} did damage for ${club(s)}: ${s.line}.`,
+  ], seed);
+}
+
+// What a half-inning's runs did to the game, from the scoring side's view.
+function effect(before: number, oppBefore: number, after: number, opp: number) {
+  if (after > opp) return before > oppBefore ? `to stretch the lead to ${after}-${opp}` : before === oppBefore ? `to take a ${after}-${opp} lead` : `to go ahead ${after}-${opp}`;
+  if (after === opp) return `to tie it ${after}-${after}`;
+  return `to cut it to ${opp}-${after}`;
+}
+
+export function dailyGameStory(f: DailyStoryFacts): { title: string; story: string } {
+  const seed = `${f.key}/${f.k}/${f.school.name}`;
+  const day = DAYS[f.k] || '', inning = ORD(f.k + 1), left = 6 - f.k;
+  const S = f.school.name, O = f.opponent.name;
+  const m = f.mineBefore + f.mine, t = f.theirsBefore + f.theirs;
+  const myHalf = f.schoolHome ? 'bottom' : 'top', theirHalf = f.schoolHome ? 'top' : 'bottom';
+  const myStar = best(f.myStars), theirStar = best(f.theirStars);
+  const sentences: string[] = [];
+
+  // The setting, once in a while with both seeds and hometowns.
+  const matchup = `${named(f.school)} vs. ${named(f.opponent)}`;
+  sentences.push(pick([
+    `${day} in ${f.stage}: ${matchup}.`,
+    `${f.stage}, ${day}'s inning: ${matchup}.`,
+    `${matchup}, ${f.stage}. ${day} was the ${inning} inning.`,
+  ], seed + 'set'));
+
+  // The runs, in batting order (visitors first), each with the real-life day behind it.
+  const halves = [
+    { mineSide: !f.schoolHome, n: f.schoolHome ? f.theirs : f.mine },
+    { mineSide: f.schoolHome, n: f.schoolHome ? f.mine : f.theirs },
+  ];
+  let a = f.mineBefore, b = f.theirsBefore;
+  for (const h of halves) {
+    if (!h.n) continue;
+    const [before, oppBefore] = h.mineSide ? [a, b] : [b, a];
+    if (h.mineSide) a += h.n; else b += h.n;
+    const [after, oppAfter] = h.mineSide ? [a, b] : [b, a];
+    const who = h.mineSide ? S : O, star = h.mineSide ? myStar : theirStar, half = h.mineSide ? myHalf : theirHalf;
+    const what = `${runs(h.n)} in the ${half} of the ${inning} ${effect(before, oppBefore, after, oppAfter)}`;
+    sentences.push(star
+      ? `${deed(star, seed + who)} ${pick([`That was good for ${what}.`, `${who} cashed it in: ${what}.`, `On the ${who} board: ${what}.`], seed + who + 'r')}`
+      : pick([`${who} pushed across ${what}.`, `${who} scratched out ${what}.`], seed + who + 'r'));
+  }
+  if (!f.mine && !f.theirs) {
+    sentences.push(pick([`Zeros on both sides of the board in the ${inning}.`, `Nobody blinked in the ${inning}: no runs for either side.`, `A ${day} standoff: zeros in the ${inning}.`], seed + 'zero'));
+    const star = myStar || theirStar;
+    if (star) sentences.push(`${deed(star, seed + 'z')} ${star === myStar ? `It kept ${S} right there.` : `It kept ${O} right there.`}`);
+  } else if (!f.mine && myStar) {
+    sentences.push(`${deed(myStar, seed + 'mine')} Nothing crossed for ${S} yet, but that's the kind of day that adds up.`);
+  }
+
+  // The score and what's left: six more days of real games is six more innings.
+  const score = m === t ? (m ? `It's ${m}-${t} after ${f.k + 1}` : `Still 0-0 after ${f.k + 1}`) : `${m > t ? S : O} leads ${Math.max(m, t)}-${Math.min(m, t)} after ${f.k + 1}`;
+  const rest = left > 1 ? `${NUM[left] || left} more days of real games to play` : left === 1 ? 'one more day of real games to play' : 'the week\'s totals and the clubs\' W-L still to come';
+  sentences.push(`${score}, with ${rest}.`);
+  if (f.bracket && f.series) {
+    const { mine, theirs } = f.series;
+    sentences.push(f.gameNo === 3 ? `Series tied 1-1: this one decides who moves on.`
+      : mine === 1 && f.gameNo === 2 ? `${S} won Game 1; a win here sweeps the series.`
+      : theirs === 1 && f.gameNo === 2 ? `${O} won Game 1; ${S} needs this one to force a Game 3.`
+      : `Game 1 of a best-of-three: first to two moves on.`);
+  } else if (!f.bracket) {
+    sentences.push(pick([`Every run counts in the Total Runs race.`, `In Total Runs, every run goes on the leaderboard.`], seed + 'tr'));
+  }
+
+  // The headline.
+  const star = f.mine ? myStar : f.theirs && !f.mine ? theirStar : myStar || theirStar;
+  const SS = S.toUpperCase(), OO = O.toUpperCase();
+  let title: string;
+  if (f.mine && !f.theirs) {
+    const what = m > t && f.mineBefore <= f.theirsBefore ? 'TAKES THE LEAD' : m === t ? `TIES IT IN THE ${inning.toUpperCase()}` : m > t ? `ADDS ${RUNS(f.mine)}` : `CHIPS AWAY`;
+    title = star ? (star.kind === 'pit' ? `${last(star.name).toUpperCase()} DEALS, ${SS} ${what}` : star.homers ? `${last(star.name).toUpperCase()} GOES DEEP, ${SS} ${what}` : `${last(star.name).toUpperCase()} SPARKS ${SS}`) : `${SS} ${what}`;
+  } else if (f.theirs && !f.mine) {
+    const what = t > m && f.theirsBefore <= f.mineBefore ? 'TAKES THE LEAD' : t === m ? 'TIES IT' : t > m ? `ADDS ${RUNS(f.theirs)}` : 'CHIPS AWAY';
+    title = star ? `${last(star.name).toUpperCase()} AND ${OO} ${what === 'TIES IT' ? 'TIE IT' : what.replace(/^TAKES/, 'TAKE').replace(/^ADDS/, 'ADD').replace(/^CHIPS/, 'CHIP')}` : `${OO} ${what}`;
+  } else if (f.mine && f.theirs) {
+    title = pick([`RUNS TRADED IN THE ${inning.toUpperCase()}`, `${SS} AND ${OO} SWAP RUNS`], seed + 't');
+  } else {
+    title = star && star.kind === 'pit' ? `${last(star.name).toUpperCase()} HOLDS THE LINE` : pick([`ZEROS ON ${day.toUpperCase()}`, `A ${day.toUpperCase()} STANDOFF`, `NOBODY BLINKS IN THE ${inning.toUpperCase()}`], seed + 't');
+  }
+  return { title, story: sentences.join(' ') };
+}

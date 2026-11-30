@@ -38,6 +38,8 @@ import { buildTournamentEditorial, selectTournamentEditorial } from '@/lib/newsl
 import { weeklyStory, type SchoolInfo, type StoryGame, type WeeklyStory } from '@/lib/newsletter/weeklyStory';
 import { shortName, type GameBox, type GameRow, type Index, type PlayerRow, type SeriesRow } from '@/components/bracket/gallery';
 import { inningStory } from '@/components/bracket/dayStory';
+import { dailyGameStory, type StoryStar } from '@/lib/newsletter/dailyGameStory';
+import { FEATURED_STARS } from '@/lib/newsletter/featuredStars';
 
 export type Season = { season_key: string; is_test: boolean; opening_day: string; last_day: string; weeks: number; regions: number; schools_per_region: number };
 export type Row = StoredBracketGame & {
@@ -498,6 +500,27 @@ export function buildNewsletterPublication(input: PublicationInput) {
     return `(${shortClub(last[7])}, ${last[9]}): ${parts.filter(Boolean).join(', ')}`;
   };
 
+  // The Digest story's cast: each player's day in the stat line's words, with his club and level.
+  const featured = new Set(FEATURED_STARS.map((f) => f.yatid));
+  const starsOf = (players: PlayerRow[]): StoryStar[] => players.flatMap((p) => {
+    const out: StoryStar[] = [];
+    for (const kind of ['bat', 'pit'] as const) {
+      const value = kind === 'bat' ? p[6] : p[7];
+      const mine = dayLines.filter((l) => l[1] === p[0] && l[4] === (kind === 'bat' ? 'b' : 'p'));
+      if (value == null || !mine.length) continue;
+      const text = shoutLine(p[0], kind).replace(/^\([^)]*\):\s*/, '');
+      const lastLine = mine[mine.length - 1];
+      out.push({ name: p[1], kind, value: Number(value), club: shortClub(lastLine[7]), level: lastLine[9], line: text,
+        homers: kind === 'bat' ? mine.reduce((n, l) => n + (l[5][5] || 0), 0) : 0, featured: featured.has(p[0]) });
+    }
+    return out;
+  });
+  const storyTeam = (h: number, seed: number | null) => {
+    const full = seasonNames.get(h) || '';
+    const place = full.match(/\(([^)]*)\)\s*$/)?.[1]?.replace(/\s*,\s*/, ', ') || null;
+    return { name: shortName(full || String(h)).replace(/\s*\([^)]*\)\s*$/, ''), seed, place };
+  };
+
   for (const region of regions) {
     // Only the requested editions' weeks are read; no future fixtures or
     // placeholder games are mistaken for persisted fantasy calculations.
@@ -555,6 +578,28 @@ export function buildNewsletterPublication(input: PublicationInput) {
               continue;
             }
             const mine = me === g[2];
+            // Days 1-7: the Digest's own story, with seeds, hometowns, the real-life day and
+            // the series stakes (Pete, Nov 30 2026). The 8th, 9th and extras keep the bracket's.
+            let told = { title: st.title, story: st.summary };
+            if (saved.storyInning >= 0 && saved.storyInning <= 6 && box) {
+              const kk = saved.storyInning, runsAt = g[5] || [];
+              const at = (i: number, homeSide: boolean) => Number(runsAt[i * 2 + (homeSide ? 0 : 1)] || 0);
+              let mb = 0, tb = 0;
+              for (let i = 0; i < kk; i++) { mb += at(i, mine); tb += at(i, !mine); }
+              const mySide = mine ? box.h : box.a, oppSide = mine ? box.a : box.h;
+              const prior = row.stage === 'bracket' ? rows.filter((r) => r.stage === 'bracket' && r.region === row.region && r.round === row.round
+                && r.series_no === row.series_no && r.game_no < row.game_no) as (Row & { winner_hsid?: number | null })[] : [];
+              told = dailyGameStory({
+                key: season.season_key + '/' + region + '/' + g[0], k: kk,
+                school: storyTeam(me, mine ? row.home_seed : row.away_seed), opponent: storyTeam(mine ? g[3] : g[2], mine ? row.away_seed : row.home_seed),
+                schoolHome: mine,
+                stage: row.stage === 'bracket' ? (row.round_name || round.name) + ', Game ' + row.game_no : (row.round_name || 'Total Runs'),
+                bracket: row.stage === 'bracket', gameNo: row.game_no,
+                series: row.stage === 'bracket' ? { mine: prior.filter((r) => Number(r.winner_hsid) === me).length, theirs: prior.filter((r) => r.winner_hsid != null && Number(r.winner_hsid) !== me).length } : undefined,
+                mineBefore: mb, theirsBefore: tb, mine: at(kk, mine), theirs: at(kk, !mine),
+                myStars: starsOf(mySide.days?.[kk] || []), theirStars: starsOf(oppSide.days?.[kk] || []),
+              });
+            }
             stories.push({
               stats_date: day, hsid: me, season_key: season.season_key,
               week: g[1], region, game_id: g[0],
@@ -566,7 +611,7 @@ export function buildNewsletterPublication(input: PublicationInput) {
                 : row.round_name || (row.stage === 'total_runs' ? 'Total Runs' : row.stage === 'world_series' ? 'Fantasy World Series' : 'Season Championship Tournament'),
               through_inning: saved.throughInning, is_final: saved.isFinal,
               school_runs: mine ? hr : ar, opponent_runs: mine ? ar : hr,
-              title: st.title, story: st.summary,
+              title: told.title, story: told.story,
               shout_outs: st.shouts.map((x) => ({
                 playerid: x.id, name: x.name,
                 line: x.name + ' ' + shoutLine(x.id, x.kind) +
