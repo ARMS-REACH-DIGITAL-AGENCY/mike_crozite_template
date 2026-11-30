@@ -12,12 +12,15 @@ const [,, out, variant, ...cards] = process.argv; // cards: "image::badge::mode"
 const b64 = (f) => 'data:' + (f.endsWith('.png') ? 'image/png' : f.endsWith('.webp') ? 'image/webp' : 'image/jpeg') + ';base64,' + fs.readFileSync(f).toString('base64');
 (async () => {
   const stack = variant === 'stack';
-  const W = stack ? 700 : 1200, CW = stack ? 560 : 450, CH = CW * 7 / 5, GAP = 36, PILL = 477;
-  const LW = stack ? 680 : 1196, LH = stack ? 455 : 346, LTOP = 6, FLAT = LTOP + Math.round(LW * LH / 1080), TOP = FLAT + 12; // the starburst's flat bottom edge; the cards tuck under it
-  const LETTERS = LTOP + Math.round(LW * 240 / 1080); // the lettering's bottom (stack)
-  const CALLOUT = stack ? Math.round((LETTERS + FLAT) / 2) + 2 : FLAT - 40;
-  const ROW = CH + 22 + 70 + 34; // one stacked card with its badge
-  const n = cards.length, total = n * CW + (n - 1) * GAP, x0 = stack ? (W - CW) / 2 : (W - total) / 2;
+  // Pete's mock-up (Nov 30 2026, "Like this!!!"): the cards fill the width and tuck up under the
+  // burst right below DID YOU KNOW...?, the burst running on behind them; each badge as wide as its card.
+  const W = stack ? 700 : 1200, CW = stack ? 650 : 576, CH = Math.round(CW * 7 / 5), GAP = 24;
+  const PILL = stack ? 400 : 477, BADGE_FONT = stack ? 46 : 42;
+  const LW = stack ? 696 : 1196, LH = stack ? 455 : 346, LTOP = 6; // the burst (logo-tall / logo-flat)
+  const LETTERS = LTOP + Math.round(LW * (stack ? 240 : 250) / 1080); // the lettering's bottom edge
+  const CALLOUT = LETTERS + 36, TOP = CALLOUT + 46; // the callout's center, then the cards' top
+  const ROW = CH + 22 + 82 + 34; // one stacked card with its badge
+  const n = cards.length, total = n * CW + (n - 1) * GAP, x0 = (W - (stack ? CW : total)) / 2;
   const at = (i) => stack ? { x: x0, y: TOP + i * ROW } : { x: x0 + i * (CW + GAP), y: TOP };
   const font = fs.readFileSync(path.join(process.cwd(), 'public/fonts/lilita-one-latin.woff2')).toString('base64');
   const logo = b64(path.join(process.cwd(), `public/img/newsletter/daily-double/${stack ? 'logo-tall' : 'logo-flat'}.png`));
@@ -29,11 +32,11 @@ const b64 = (f) => 'data:' + (f.endsWith('.png') ? 'image/png' : f.endsWith('.we
     return `<div style="position:absolute;z-index:1;left:${x}px;top:${y}px;width:${CW}px;height:${CH}px;overflow:hidden;background:#111;border-radius:10px;box-shadow:0 1px 2px rgba(0,0,0,.12),0 6px 14px rgba(0,0,0,.18),0 18px 36px rgba(0,0,0,.22)">${face}</div>`
       + `<div class="badge" style="z-index:1;left:${x + CW / 2}px;top:${y + CH + 22}px">${badge}</div>`;
   }).join('');
-  const H = stack ? TOP + n * ROW - 10 : TOP + CH + 22 + 70 + 24;
+  const H = stack ? TOP + n * ROW - 10 : TOP + CH + 22 + 82 + 24;
   const html = `<html><head><style>@font-face{font-family:Lilita;src:url(data:font/woff2;base64,${font}) format('woff2')}
     body{margin:0;background:#fff}#c{position:relative;width:${W}px;height:${H}px;background:#fff;overflow:hidden}
     .badge,.callout{position:absolute;box-sizing:border-box;width:${PILL}px;text-align:center;white-space:nowrap;border:5px solid #173b21;border-radius:16px;padding:8px 10px 6px;font:400 34px/1 Lilita,sans-serif;letter-spacing:1px;box-shadow:0 0 0 4px #fff,0 4px 10px rgba(0,0,0,.25)}
-    .badge{transform:translateX(-50%);background:#d0021b;color:#f6d66b;-webkit-text-stroke:2px #173b21;paint-order:stroke fill;text-shadow:0 3px 0 #173b21}
+    .badge{width:${CW}px;font-size:${BADGE_FONT}px;padding:10px 10px 8px;transform:translateX(-50%);background:#d0021b;color:#f6d66b;-webkit-text-stroke:2px #173b21;paint-order:stroke fill;text-shadow:0 3px 0 #173b21}
     .callout{z-index:3;transform:translate(-50%,-50%);background:#fff;color:#173b21}
     .callout:before{content:"";position:absolute;left:50%;bottom:-25px;transform:translateX(-50%);border-left:17px solid transparent;border-right:17px solid transparent;border-top:21px solid #173b21}
     .callout:after{content:"";position:absolute;left:50%;bottom:-16px;transform:translateX(-50%);border-left:11px solid transparent;border-right:11px solid transparent;border-top:14px solid #fff}
