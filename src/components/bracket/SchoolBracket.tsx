@@ -497,15 +497,15 @@ function RulesDrawer({ onClose }: { onClose: () => void }) {
   );
 }
 
-// The narrow column (a profile's teammates): the Most Runs Scored
-// Leaderboards through the last final week (live: through this week's days so far) - all 8 regions, or every school
-// A-Z (like the teammates' A-Z / Year). Opens on this school.
 // A 4-team bracket (Pete, Nov 30 2026): the top half of the site's own 8-team bracket icon
 // (public/img/nav/fantasy-bracket.png, cut to public/img/nav/fantasy-bracket-4.png), in the gold.
 function BracketMark4() {
   return <span className="yfp-lb-mark" role="img" aria-label="Still in the bracket" />;
 }
 
+// The narrow column (a profile's teammates): the Most Runs Scored
+// Leaderboards through the last final week (live: through this week's days so far) - all 8 regions, or every school
+// A-Z (like the teammates' A-Z / Year). Opens on this school.
 function RegionColumn({ index, lb, me, final, decided, onRules }: { index: Index; lb: LbGame[]; me: number; final: number; decided: number; onRules: () => void }) {
   const myRegion = index.schools[me]?.[1] || 1;
   // A region (1-8), most runs first - or 'az': the whole field A-Z.
