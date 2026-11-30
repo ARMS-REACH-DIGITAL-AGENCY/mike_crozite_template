@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { newsletterImageBase, schoolLogoUrl } from './newsletterImages';
 import { gazetteFeatures, blogUrl, TOURNAMENT } from './gazetteFeatures';
-import { dailyDouble, DAILY_DOUBLE_LOGO } from './dailyDouble';
+import { dailyDouble, DAILY_DOUBLE_LOGO, type DailyDoubleSlices } from './dailyDouble';
 import { renderWeeklyGazetteLayout, type GazetteBatRow, type GazetteFeature, type GazettePitchRow, type GazetteTables } from './weeklyGazetteLayout';
 import { nearbyGames, regionTopGames } from './regionBoard';
 import { renderDailyDigestLayout, type DailyDigestPresentation, type DailyDigestSlot } from './dailyDigestLayout';
@@ -299,6 +299,10 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
       built.tournamentUrl = blogUrl('tournament', TOURNAMENT, home);
       if (dd.news) built.dailyDouble = { imageUrl: abs(dd.news.path), url: dd.news.url, alt: dd.news.alt };
       built.sponsor = { name: dd.partner.name, imageUrl: abs(dd.partner.path), url: dd.partner.url };
+      const slices = (x: DailyDoubleSlices) => ({ top: abs(x.top), cells: x.cells.map(c => ({ url: abs(c.path), width: c.width,
+        href: c.link === 'news' ? dd.news?.url : c.link === 'partner' ? dd.partner.url : undefined,
+        alt: c.link === 'news' ? dd.news?.alt || '' : c.link === 'partner' ? dd.partner.alt : '' })) });
+      built.dailyDoubleArt = { wide: dd.art.wide ? slices(dd.art.wide) : undefined, stack: slices(dd.art.stack) };
       // Connect, Contribute, Remember (Pete, Nov 30 2026): the stories live on the blog; the
       // Digest shows each one's title and picture and links to it (the Gazette prints them in full).
       const f = gazetteFeatures(Number(recipient.home_hsid));

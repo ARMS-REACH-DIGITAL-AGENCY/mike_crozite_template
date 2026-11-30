@@ -31,6 +31,27 @@ const IN_THE_NEWS: Record<number, DailyDoubleCard> = {
   },
 };
 
-export function dailyDouble(hsid: number): { news?: DailyDoubleCard; partner: typeof FOUNDING_PARTNER } {
-  return { news: IN_THE_NEWS[hsid], partner: FOUNDING_PARTNER };
+// Pete's arch design (Nov 30 2026): the starburst arches over the cards, and a red badge in the
+// logo's yellow lettering sits under each card (PROGRAM ANNOUNCEMENT, SPONSOR ANNOUNCEMENT).
+// Email apps can't overlap pieces, so it is drawn as one picture (public/img/newsletter/daily-double,
+// drawn by scripts/newsletter-daily-double-art.cjs) and cut into slices: the top band, then one
+// slice per card, each linked to its card.
+// - wide: the two cards side by side under the wide burst. 1200 px, shown at 600 (computers).
+// - stack: one card wide, the cards one above the other under a burst as wide as the card (Pete,
+//   Nov 30 2026: "when they're stacked, the daily double becomes the same width as the one card").
+//   700 px, shown at 350. Phones get it; a school with only the sponsor card always gets it.
+export type DailyDoubleSlices = { top: string; cells: { path: string; width: number; link?: 'news' | 'partner' }[] };
+export type DailyDoubleArt = { wide?: DailyDoubleSlices; stack: DailyDoubleSlices };
+const ART = 'img/newsletter/daily-double/';
+const ART_BY_SCHOOL: Record<number, DailyDoubleArt> = {
+  5004: {
+    wide: { top: `${ART}5004-top.jpg`, cells: [{ path: `${ART}5004-left.jpg`, width: 300, link: 'news' }, { path: `${ART}5004-right.jpg`, width: 300, link: 'partner' }] },
+    stack: { top: `${ART}5004-stack-top.jpg`, cells: [{ path: `${ART}5004-stack-1.jpg`, width: 350, link: 'news' }, { path: `${ART}5004-stack-2.jpg`, width: 350, link: 'partner' }] },
+  },
+};
+// A school without its own announcement: the sponsor card alone, one card wide.
+const ART_PARTNER_ONLY: DailyDoubleArt = { stack: { top: `${ART}partner-stack-top.jpg`, cells: [{ path: `${ART}partner-stack-1.jpg`, width: 350, link: 'partner' }] } };
+
+export function dailyDouble(hsid: number): { news?: DailyDoubleCard; partner: typeof FOUNDING_PARTNER; art: DailyDoubleArt } {
+  return { news: IN_THE_NEWS[hsid], partner: FOUNDING_PARTNER, art: IN_THE_NEWS[hsid] && ART_BY_SCHOOL[hsid] ? ART_BY_SCHOOL[hsid] : ART_PARTNER_ONLY };
 }
