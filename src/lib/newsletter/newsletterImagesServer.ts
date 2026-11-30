@@ -68,7 +68,7 @@ export async function publishNewsletterPictures(db: ImageDatabase, o: {
   for (const period of o.periods) {
     if (period.cadence === 'daily') {
       const boards = await dailyBoardPictures(db, { date: period.date, season: o.season, hsids, assets });
-      pictures.push(...boards.pictures, ...await mastheadPictures(db, hsids, assets));
+      pictures.push(...boards.pictures);
       run.skipped.push(...boards.skipped.map(h => `board ${period.date}/${h}: no game that day`));
     } else {
       const sunday = new Date(Date.parse(period.date + 'T12:00:00Z') + 6 * 86400000).toISOString().slice(0, 10);
@@ -144,7 +144,7 @@ async function drawAndStore(pictures: Picture[], run: PictureRun) {
  * 2026: prove the pictures are stored before the season): draws the banners not
  * stored yet, or all of them with redraw (a school changed its logo).
  */
-export async function publishSchoolBanners(o: { hsids: number[]; base: string; redraw?: boolean }): Promise<PictureRun & { already: number }> {
+export async function publishSchoolBanners(o: { hsids: number[]; base: string; redraw?: boolean; db?: ImageDatabase }): Promise<PictureRun & { already: number }> {
   const run: PictureRun & { already: number } = { drawn: [], failed: [], skipped: [], already: 0 };
   const hsids = [...new Set(o.hsids.filter(h => Number.isInteger(h) && h > 0))];
   if (!hsids.length) return run;
@@ -156,6 +156,8 @@ export async function publishSchoolBanners(o: { hsids: number[]; base: string; r
     if (!logo) run.skipped.push(`banner ${hsid}: no school logo in the store (schools/${hsid}.png); drawn without one`);
     pictures.push(gazetteBannerPicture(hsid, logo, assets));
   }
+  // The Digest's masthead is drawn ahead too, never at 4 a.m. (Pete, Nov 30 2026): it never changes.
+  if (o.db) pictures.push(...await mastheadPictures(o.db, hsids, assets, o.redraw));
   await drawAndStore(pictures, run);
   return run;
 }
