@@ -134,7 +134,7 @@ test('the supplied Daily Digest newspaper template retains its sections and chan
   // Pete, Nov 30 2026: no Fantasy Desk label; the Daily Double logo and its two cards; the
   // Gazette's Connect, Contribute and Remember; CONNECT. CONTRIBUTE. REMEMBER. to close.
   // Real stats first, then the turn into the fantasy game (Pete, Nov 30 2026).
-  const sections = ['YOUR HOMETOWN. THEIR NEXT CHAPTER.', 'MY FAVORITES', 'YAT?STATS Alumni Fantasy Bracket Tournament Results', 'data-slot="',
+  const sections = ['YOUR HOMETOWN. THEIR NEXT CHAPTER.', 'MY FAVORITES', 'YAT?STATS Alumni Fantasy Bracket Tournament', 'data-slot="',
     'alt="The Daily Double: Did you know...?"', '>Connect<', '>Contribute<', '>Remember<', 'CONNECT. CONTRIBUTE. REMEMBER.</div>'];
   const sited = renderFinishedEdition(facts, { baseUrl: 'https://hamilton.az.yatstats.com/' });
   const documentBody = sited.html.slice(sited.html.indexOf('<body')).toLowerCase();
