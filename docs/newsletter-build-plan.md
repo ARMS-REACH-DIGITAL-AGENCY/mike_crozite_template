@@ -51,11 +51,16 @@ fails is still linked from the email (a broken image).
 |---|---|---|---|
 | MLB, TRIPLE-A, DOUBLE-A, HIGH-A, SINGLE-A, ROOKIE (and the Fall League) | MLB Stats API (`team_schedules`, every 10 min) | `player_game_logs`, every 10 min | His team's games are final |
 | INDY | INDY schedule feed (`v_indy_team_schedule_feed`) | ALPB 2:25 AM, iScore 2:35 AM | Those files are in |
-| NCAA-D1, NCAA-D2, NCAA-D3, NAIA, NJCAA, CCCAA, NWAC, INTERNATIONAL | none yet | The Baseball Cube, 3:00 AM | **When the PrestoSports APIs are known** (Pete) |
+| NCAA-D1, NCAA-D2, NCAA-D3, NAIA, NJCAA, CCCAA, NWAC | PrestoSports API live feeds | PrestoSports API live feeds | His team's games are final in Presto's live feed |
 
-Until the PrestoSports APIs give us college schedules, a game with a college
-player on either roster is built at the 4:00 AM deadline, the way everything
-is built today.
+College works exactly like MLB (Pete, Nov 30 2026): "ONCE A COLLEGE SCORE IS
+FINAL WE WILL KNOW 99% OF THE TIME BECAUSE WE WILL HAVE ACCESS TO PRESTO'S API
+LIVE FEEDS." A college game is certain as soon as Presto's live feed shows it
+final and the player's line is in, the same evening, not at 4:00 AM. The
+evening builder reads college finals from the Presto feeds once they are
+connected (`docs/yat-key-transition.md`: the PrestoSports API goes live after
+the YAT ID key transition). INTERNATIONAL has no live source named yet; ask
+Pete.
 
 ## Status
 
