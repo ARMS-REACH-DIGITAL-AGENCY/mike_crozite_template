@@ -37,7 +37,7 @@ const IN_THE_NEWS: Record<number, DailyDoubleCard> = {
 // drawn by scripts/newsletter-daily-double-art.cjs) and cut into slices: the top band, then one
 // slice per card, each linked to its card.
 // - wide: the two cards side by side under the wide burst. 1200 px, shown at 600 (computers).
-// - stack: one card wide, the cards one above the other under a narrower, taller burst (Pete,
+// - stack: one card wide, the cards one above the other under a burst as wide as the card (Pete,
 //   Nov 30 2026: "when they're stacked, the daily double becomes the same width as the one card").
 //   700 px, shown at 350. Phones get it; a school with only the sponsor card always gets it.
 export type DailyDoubleSlices = { top: string; cells: { path: string; width: number; link?: 'news' | 'partner' }[] };

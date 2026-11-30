@@ -304,7 +304,7 @@ export function renderDailyDigestLayout(input: DailyDigestLayoutInput): { html: 
     + `<tr><td colspan="${x.cells.length}" style="padding:0;line-height:0;font-size:0">${topImg(x, 600)}</td></tr><tr>`
     + x.cells.map(c => `<td width="${c.width}" style="width:${(c.width / 6).toFixed(4)}%;padding:0;line-height:0;font-size:0;vertical-align:top">${cellImg(c)}</td>`).join('')
     + `</tr></table>`;
-  // One card wide (Pete, Nov 30 2026): the narrower, taller burst, then the cards one above the other.
+  // One card wide (Pete, Nov 30 2026): the burst as wide as the card, then the cards one above the other.
   const stackHtml = (x: DailyDoubleArtSlices) => `<table role="presentation" width="350" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:350px;margin:0 auto;border-collapse:collapse">`
     + `<tr><td style="padding:0;line-height:0;font-size:0">${topImg(x, 350)}</td></tr>`
     + x.cells.map(c => `<tr><td style="padding:0;line-height:0;font-size:0">${cellImg(c)}</td></tr>`).join('')
