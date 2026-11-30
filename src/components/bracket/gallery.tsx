@@ -237,6 +237,27 @@ export function eliminations(index: Index) {
   }
   return out;
 }
+// When each school is knocked out of the bracket (Pete, Nov 30 2026): the week of its second
+// loss in a round's series. The series' third game is still played, but a school that has lost
+// two is out from that game on, so the leaderboard's bracket mark comes off then.
+export function bracketKnockouts(index: Index) {
+  const out = new Map<number, { round: number; week: number }>();
+  for (const r of index.rounds) {
+    for (const s of r.series) {
+      const losses = new Map<number, number>();
+      for (const g of s[7]) {
+        const winner = g[6];
+        if (winner == null) continue;
+        const loser = winner === s[1] ? s[2] : winner === s[2] ? s[1] : null;
+        if (loser == null) continue;
+        const n = (losses.get(loser) || 0) + 1;
+        losses.set(loser, n);
+        if (n === 2 && !out.has(loser)) out.set(loser, { round: r.r, week: g[1] });
+      }
+    }
+  }
+  return out;
+}
 export const ip = (outs: number) => `${Math.floor(outs / 3)}.${outs % 3}`;
 export const rate = (v: number) => (v >= 1 ? v.toFixed(3) : v.toFixed(3).replace(/^0/, ''));
 

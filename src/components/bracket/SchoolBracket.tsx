@@ -24,7 +24,7 @@ import { createPortal } from 'react-dom';
 import {
   type ActiveRosterPlayer, type GameBox, type GameRow, type Index, type LbGame,
   LAST_WEEK, LBT_ROUNDS, REGIONS, WORLD_SERIES, Face, Styles,
-  StatsDot, abbr, correctedRosterGame, fmtDate, fmtRange, loadActiveRoster, loadBoxes, refreshBoxes, loadIndex, loadLb, place, previewDate, rankRegion, shortName, standings,
+  StatsDot, abbr, bracketKnockouts, correctedRosterGame, fmtDate, fmtRange, loadActiveRoster, loadBoxes, refreshBoxes, loadIndex, loadLb, place, previewDate, rankRegion, shortName, standings,
 } from './gallery';
 import { type CurrentPlayerIdentity, type Star, type WeekCard, calendar, leadWeek, loadCurrentPlayerIdentities, loadStars, masterGames, records, liveBoard, runsThrough, schoolSeason, starLine } from './schoolSeason';
 import { type FantasyStageKey, selectStage, stageKeyForWeek, useBracketNav } from './bracketNav';
@@ -500,7 +500,19 @@ function RulesDrawer({ onClose }: { onClose: () => void }) {
 // The narrow column (a profile's teammates): the Most Runs Scored
 // Leaderboards through the last final week (live: through this week's days so far) - all 8 regions, or every school
 // A-Z (like the teammates' A-Z / Year). Opens on this school.
-function RegionColumn({ index, lb, me, final, onRules }: { index: Index; lb: LbGame[]; me: number; final: number; onRules: () => void }) {
+// A 4-team bracket (Pete, Nov 30 2026): the site's bracket icon cut down to two pairs, a final
+// and the winner's line, drawn in the scoreboard's yellow with a dark green outline.
+const BRACKET4 = 'M2 3H8V8H2M2 12H8V17H2M8 5.5H15V14.5H8M15 10H22';
+function BracketMark4() {
+  return (
+    <svg className="yfp-lb-mark" viewBox="0 0 24 20" role="img" aria-label="Still in the bracket">
+      <path d={BRACKET4} className="o" />
+      <path d={BRACKET4} className="i" />
+    </svg>
+  );
+}
+
+function RegionColumn({ index, lb, me, final, decided, onRules }: { index: Index; lb: LbGame[]; me: number; final: number; decided: number; onRules: () => void }) {
   const myRegion = index.schools[me]?.[1] || 1;
   // A region (1-8), most runs first - or 'az': the whole field A-Z.
   const [view, setView] = useState<number | 'az'>(myRegion);
@@ -518,6 +530,10 @@ function RegionColumn({ index, lb, me, final, onRules }: { index: Index; lb: LbG
     const b = boards.find((x) => x.region === view) || boards[0];
     return b.ranked.map((s, i) => ({ s, place: i + 1, region: b.region }));
   }, [boards, view, index]);
+  // Still alive in the bracket (Pete, Nov 30 2026): a small bracket mark beside the runs, until
+  // the school's second loss in a round's series is final (decided: the last final week).
+  const knockouts = useMemo(() => bracketKnockouts(index), [index]);
+  const alive = (h: number) => { const k = knockouts.get(h); return !k || k.week > decided; };
   const listRef = useRef<HTMLDivElement | null>(null);
   // Bring this school's line into view (inside the list only).
   useEffect(() => {
@@ -567,6 +583,12 @@ function RegionColumn({ index, lb, me, final, onRules }: { index: Index; lb: LbG
       const rfHead = list.querySelector<HTMLElement>('.yfp-lb-hcol .rf');
       const runsW = Math.ceil(Math.max(22, rfHead ? textW(rfHead) + 8 : 0));
       list.style.setProperty('--lb-runs-w', `${runsW}px`);
+      // ... then the bracket mark's own narrow column, right of the runs (Pete, Nov 30 2026).
+      const markW = Math.ceil(parseFloat(cs.fontSize) * 1.5);
+      list.style.setProperty('--lb-mark-w', `${markW}px`);
+      // SCHOOL starts over the school names, after the first row's seed ("#1 ").
+      const sd = list.querySelector<HTMLElement>('li a .sd');
+      list.style.setProperty('--lb-name-pad', `${sd ? Math.round(sd.getBoundingClientRect().width + parseFloat(getComputedStyle(sd).marginRight || '0')) : 0}px`);
       // The name column is one width in every region, so the runs sit in the
       // same place in each. A school and its runs are one group: the list
       // takes as many columns of those groups as fit, up to 3.
@@ -575,7 +597,7 @@ function RegionColumn({ index, lb, me, final, onRules }: { index: Index; lb: LbG
       // narrowed below, never cut or wrapped, down to MIN_SCALE of its size.
       const MIN_SCALE = 0.6;
       const avail = list.clientWidth - parseFloat(lcs.paddingLeft) - parseFloat(lcs.paddingRight);
-      const nameFor = (c: number) => Math.floor((avail + 22) / c) - 22 - rankW - runsW - 2 * gap;
+      const nameFor = (c: number) => Math.floor((avail + 22) / c) - 22 - rankW - runsW - markW - 3 * gap;
       let cols = 1;
       for (let c = 3; c > 1; c--) if (nameFor(c) >= longest * MIN_SCALE) { cols = c; break; }
       const nameW = Math.ceil(Math.max(0, Math.min(longest + 2, nameFor(cols))));
@@ -632,6 +654,7 @@ function RegionColumn({ index, lb, me, final, onRules }: { index: Index; lb: LbG
               {!seeded && <span className="rk">Region # - Seed #</span>}
               <span className="nm">School</span>
               <span className="rf">Total Runs</span>
+              <span className="bm" />
             </div>
           ))}
         </div>
@@ -640,6 +663,7 @@ function RegionColumn({ index, lb, me, final, onRules }: { index: Index; lb: LbG
             {!seeded && <span className="rk">{`R${region}-S${index.schools[s.h]?.[2] ?? '—'}`}</span>}
             <a href={`/${s.h}#sec-fantasy`}>{seeded && <b className="sd">{view === 'az' ? `R${region} ` : ''}#{index.schools[s.h]?.[2] ?? '—'}</b>}{shortName(index.schools[s.h]?.[0] || '')}<small>{place(index.schools[s.h]?.[0] || '')}</small></a>
             <span className="rf">{s.rf}</span>
+            <span className="bm">{alive(s.h) && <BracketMark4 />}</span>
           </li>
         ))}</ol>
       </div>
@@ -950,7 +974,7 @@ export default function SchoolBracket({ hsid }: { hsid: string }) {
                 </div>
               )}
             </div>
-            <RegionColumn index={index} lb={lb} me={me} final={cal.days ? Math.max(cal.final, cal.week) : cal.final} onRules={()=>setRules(true)}/>
+            <RegionColumn index={index} lb={lb} me={me} final={cal.days ? Math.max(cal.final, cal.week) : cal.final} decided={cal.final} onRules={()=>setRules(true)}/>
           </div>
         </div>
       )}
@@ -1385,8 +1409,15 @@ export default function SchoolBracket({ hsid }: { hsid: string }) {
         .yfz-panel .yfp-lb li .rk, .yfz-panel .yfp-lb li .rf { justify-self:center; width:3ch; text-align:right; font-variant-numeric:tabular-nums; }
         /* A-Z: the region-seed (R3-S15) centered under its header label. */
         .yfz-panel .yfp-lb-list.az li .rk { width:auto; text-align:center; }
-        .yfz-panel .yfp-lb-list.seeded .yfp-lb-hcol, .yfz-panel .yfp-lb-list.seeded li { grid-template-columns:var(--lb-name-w, minmax(0,1fr)) var(--lb-runs-w, 22px); }
-        .yfp-lb-list.seeded li { grid-template-columns:minmax(0,1fr) auto; }
+        .yfz-panel .yfp-lb-list.seeded .yfp-lb-hcol, .yfz-panel .yfp-lb-list.seeded li { grid-template-columns:var(--lb-name-w, minmax(0,1fr)) var(--lb-runs-w, 22px) var(--lb-mark-w, 16px); }
+        .yfp-lb-list.seeded li { grid-template-columns:minmax(0,1fr) auto auto; }
+        /* SCHOOL over the school names, not hanging off the left (Pete, Nov 30 2026). */
+        .yfz-panel .yfp-lb-hcol .nm { padding-left:var(--lb-name-pad, 0px); }
+        /* Still in the bracket: the 4-team bracket mark beside the runs (Pete, Nov 30 2026). */
+        .yfp-lb li .bm, .yfp-lb-hcol .bm { display:flex; align-items:center; justify-content:flex-start; min-width:0; }
+        .yfp-lb-mark { display:block; width:1.45em; height:1.2em; fill:none; stroke-linejoin:round; stroke-linecap:round; }
+        .yfp-lb-mark .o { stroke:#173b21; stroke-width:4.4; }
+        .yfp-lb-mark .i { stroke:#ffd34f; stroke-width:2.2; }
         /* The seed is quiet, as on the scoreboard (.yfp-green-seed; Pete, Nov 24 2026). */
         .yfp-lb li a .sd, .yfp-lb li.me a .sd { margin-right:.4em; font:400 .72em/1 var(--yfp-sb),"Arial Narrow",Oswald,sans-serif; color:var(--yfp-muted,rgba(255,255,255,.6)); font-variant-numeric:tabular-nums; }
         .yfz-panel .yfp-lb li a small { margin-left:6px; color:var(--yfp-muted); font-size:.78em; font-weight:400; }
