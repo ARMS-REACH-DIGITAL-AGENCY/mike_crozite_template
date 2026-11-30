@@ -299,6 +299,9 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
       built.tournamentUrl = blogUrl('tournament', TOURNAMENT, home);
       if (dd.news) built.dailyDouble = { imageUrl: abs(dd.news.path), url: dd.news.url, alt: dd.news.alt };
       built.sponsor = { name: dd.partner.name, imageUrl: abs(dd.partner.path), url: dd.partner.url };
+      built.dailyDoubleArt = { top: abs(dd.art.top), cells: dd.art.cells.map(c => ({ url: abs(c.path), width: c.width,
+        href: c.link === 'news' ? dd.news?.url : c.link === 'partner' ? dd.partner.url : undefined,
+        alt: c.link === 'news' ? dd.news?.alt || '' : c.link === 'partner' ? dd.partner.alt : '' })) };
       // Connect, Contribute, Remember (Pete, Nov 30 2026): the stories live on the blog; the
       // Digest shows each one's title and picture and links to it (the Gazette prints them in full).
       const f = gazetteFeatures(Number(recipient.home_hsid));

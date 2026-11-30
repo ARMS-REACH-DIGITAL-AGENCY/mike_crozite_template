@@ -31,6 +31,20 @@ const IN_THE_NEWS: Record<number, DailyDoubleCard> = {
   },
 };
 
-export function dailyDouble(hsid: number): { news?: DailyDoubleCard; partner: typeof FOUNDING_PARTNER } {
-  return { news: IN_THE_NEWS[hsid], partner: FOUNDING_PARTNER };
+// Pete's arch design (Nov 30 2026): the starburst arches over the cards, and a red badge in the
+// logo's yellow lettering sits under each card (PROGRAM ANNOUNCEMENT, SPONSOR ANNOUNCEMENT).
+// Email apps can't overlap pieces, so it is drawn as one picture (public/img/newsletter/daily-double,
+// drawn by the compose script on the PR) and cut into slices: the top band, then one slice per
+// card, each linked to its card. 1200 px wide, shown at 600.
+export type DailyDoubleArt = { top: string; cells: { path: string; width: number; link?: 'news' | 'partner' }[] };
+const ART = 'img/newsletter/daily-double/';
+const ART_BY_SCHOOL: Record<number, DailyDoubleArt> = {
+  5004: { top: `${ART}5004-top.jpg`, cells: [{ path: `${ART}5004-left.jpg`, width: 300, link: 'news' }, { path: `${ART}5004-right.jpg`, width: 300, link: 'partner' }] },
+};
+// A school without its own announcement: the sponsor card alone, centered.
+const ART_PARTNER_ONLY: DailyDoubleArt = { top: `${ART}partner-top.jpg`, cells: [
+  { path: `${ART}partner-left.jpg`, width: 175 }, { path: `${ART}partner-card.jpg`, width: 250, link: 'partner' }, { path: `${ART}partner-right.jpg`, width: 175 }] };
+
+export function dailyDouble(hsid: number): { news?: DailyDoubleCard; partner: typeof FOUNDING_PARTNER; art: DailyDoubleArt } {
+  return { news: IN_THE_NEWS[hsid], partner: FOUNDING_PARTNER, art: IN_THE_NEWS[hsid] && ART_BY_SCHOOL[hsid] ? ART_BY_SCHOOL[hsid] : ART_PARTNER_ONLY };
 }

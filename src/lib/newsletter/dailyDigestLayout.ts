@@ -69,6 +69,8 @@ export type DailyDigestPresentation = {
     intro?: string;
   };
   dailyDouble?: { imageUrl: string; url?: string; alt?: string };
+  /** The Daily Double as Pete's arch design, in slices: the top band, then one slice per card. */
+  dailyDoubleArt?: { top: string; cells: { url: string; width: number; href?: string; alt: string }[] };
   /** THE DAILY DOUBLE / DID YOU KNOW...? starburst (Pete's dd-phone design). */
   dailyDoubleLogo?: string;
   connect?: DailyDigestEditorial;
@@ -289,7 +291,15 @@ export function renderDailyDigestLayout(input: DailyDigestLayoutInput): { html: 
     dailyImage ? ddCard(dailyImage, presentation.dailyDouble?.url, presentation.dailyDouble?.alt || 'Community news') : '',
     partnerImage ? ddCard(partnerImage, sponsor?.url, sponsor?.name || 'Founding partner') : '',
   ].filter(Boolean);
-  const dailyDoubleHtml = ddCards.length ? `<section class="section daily-double" style="background:#ffffff;padding:18px 0 22px">`
+  // Pete's arch design (Nov 30 2026): one picture cut into slices, each card's slice linked to it.
+  const art = presentation.dailyDoubleArt;
+  const artHtml = art && safeUrl(art.top, true) && art.cells.every(c => safeUrl(c.url, true))
+    ? `<section class="section daily-double" style="background:#ffffff;border-top:0;padding:18px 0 18px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;margin:0 auto;border-collapse:collapse;table-layout:fixed">`
+      + `<tr><td colspan="${art.cells.length}" style="padding:0;line-height:0;font-size:0"><img src="${escapeHtml(safeUrl(art.top, true)!)}" alt="The Daily Double: Did you know...?" width="600" style="display:block;width:100%;max-width:600px;height:auto;border:0"></td></tr><tr>`
+      + art.cells.map(c => { const img = `<img src="${escapeHtml(safeUrl(c.url, true)!)}" alt="${escapeHtml(c.alt)}" width="${c.width}" style="display:block;width:100%;height:auto;border:0">`;
+        return `<td width="${c.width}" style="width:${(c.width / 6).toFixed(4)}%;padding:0;line-height:0;font-size:0;vertical-align:top">${c.href && safeUrl(c.href) ? `<a href="${escapeHtml(safeUrl(c.href)!)}" style="display:block">${img}</a>` : img}</td>`; }).join('')
+      + `</tr></table></section>` : '';
+  const dailyDoubleHtml = artHtml ? artHtml : ddCards.length ? `<section class="section daily-double" style="background:#ffffff;padding:18px 0 22px">`
     + (ddLogo ? `<img src="${escapeHtml(ddLogo)}" alt="The Daily Double: Did you know...?" width="380" style="display:block;width:380px;max-width:82%;height:auto;margin:0 auto 12px;border:0">` : '<h2>Daily Double</h2>')
     + `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;table-layout:fixed"><tr>`
     + (ddCards.length === 2

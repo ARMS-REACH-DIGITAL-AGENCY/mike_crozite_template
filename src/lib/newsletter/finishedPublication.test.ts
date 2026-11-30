@@ -144,8 +144,10 @@ test('the supplied Daily Digest newspaper template retains its sections and chan
   assert.doesNotMatch(sited.html, /Fantasy Desk|is included in this edition|Inform\. Educate\. Entertain\./);
   assert.doesNotMatch(sited.text, /FANTASY DESK|is included in this edition/);
   // The founding partner: the gallery's sponsor card, linked to its funnel; Hamilton's flyer beside it.
-  assert.match(sited.html, /<a href="https:\/\/www\.armsreachdigital\.agency\/pcmp"[^>]*><img src="https:\/\/hamilton\.az\.yatstats\.com\/img\/newsletter\/daily-double-payroll-impact\.jpg"/);
-  assert.match(sited.html, /img\/newsletter\/daily-double-hamilton-woods-field-2026\.jpg/);
+  // Pete's arch design (Nov 30 2026): one picture in slices; each card's slice links to its card.
+  assert.match(sited.html, /<img src="https:\/\/hamilton\.az\.yatstats\.com\/img\/newsletter\/daily-double\/5004-top\.jpg" alt="The Daily Double: Did you know\.\.\.\?"/);
+  assert.match(sited.html, /<a href="https:\/\/www\.armsreachdigital\.agency\/pcmp"[^>]*><img src="https:\/\/hamilton\.az\.yatstats\.com\/img\/newsletter\/daily-double\/5004-right\.jpg"/);
+  assert.match(sited.html, /<a href="https:\/\/hamilton\.az\.yatstats\.com\/\?utm_source=daily_digest[^"]*"[^>]*><img src="https:\/\/hamilton\.az\.yatstats\.com\/img\/newsletter\/daily-double\/5004-left\.jpg"/);
   assert.match(sited.html, /A Field That Will Forever Connect Generations[\s\S]*How to Contribute a Photo[\s\S]*The 2017 State Championship Team/);
   // READ MORE after the setup line goes to the tournament page (Pete, Nov 30 2026).
   assert.equal(readMore('... a 10-round tournament that culminates with a bang! Hamilton led.', 'https://blog.yatstats.com/tournament/how-it-works?school=x'),
@@ -169,7 +171,7 @@ test('the supplied Daily Digest newspaper template retains its sections and chan
   assert.match(noPicture.html, /The Daily Digest Report<\/div>/, 'without the picture, the same three lines in text');
   // A simulation links to the review site (login required), but its pictures load from the school's public address.
   const simulated = renderFinishedEdition(facts, { baseUrl: 'https://review.example.invalid/5004#sec-fantasy', assetBaseUrl: 'https://hamilton.az.yatstats.com/', simulation: true });
-  assert.match(simulated.html, /<img src="https:\/\/hamilton\.az\.yatstats\.com\/img\/newsletter\/daily-double-logo\.png"/);
+  assert.match(simulated.html, /<img src="https:\/\/hamilton\.az\.yatstats\.com\/img\/newsletter\/daily-double\/5004-top\.jpg"/);
   assert.doesNotMatch(simulated.html, /review\.example\.invalid\/img\/newsletter/);
   assert.match(result.html, /board-crown/);
   assert.doesNotMatch(result.html, /TEST REPLAY|DESIGN PROOF|Commissioner|needs_decision/);
