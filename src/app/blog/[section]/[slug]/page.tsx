@@ -59,7 +59,7 @@ export default async function BlogStoryPage({ params, searchParams }: { params: 
     <main style={{ background: '#ffffff', minHeight: '100vh', padding: '28px 16px 60px' }}>
       <article style={{ maxWidth: 680, margin: '0 auto', textAlign: 'left' }}>
         <p style={{ margin: '0 0 6px', font: '700 12px/1.4 Arial, Helvetica, sans-serif', letterSpacing: '2px', textTransform: 'uppercase', color: GREEN }}>
-          {section === 'connect' ? 'Connect' : section === 'contribute' ? 'Contribute' : 'Remember'}{story.kicker ? ` · ${story.kicker}` : ''}
+          {section === 'connect' ? 'Connect · ' : section === 'contribute' ? 'Contribute · ' : section === 'remember' ? 'Remember · ' : ''}{story.kicker || ''}
         </p>
         <h1 style={{ margin: '0 0 18px', font: '700 34px/1.15 Georgia, "Times New Roman", serif', color: INK }}>{story.title}</h1>
         {story.image && story.inset == null && (
@@ -93,6 +93,9 @@ export default async function BlogStoryPage({ params, searchParams }: { params: 
           </section>
         ))}
         {story.closing?.map((c, i) => <p key={i} style={{ ...P, fontWeight: i === story.closing!.length - 1 ? 700 : 400, textAlign: 'center' }}>{c}</p>)}
+        {story.links?.map((l) => (
+          <p key={l.url} style={{ ...P, margin: '10px 0 0' }}><a href={l.url} style={{ color: GREEN, fontWeight: 700 }}>{l.label} →</a></p>
+        ))}
         {(story.button || story.link) && (
           <p style={{ textAlign: 'center', margin: '24px 0 0' }}>
             <a href={href((story.button || story.link)!.href)} style={{ display: 'inline-block', padding: '13px 24px', background: GREEN, color: '#fff', font: '700 14px/1.35 Arial, Helvetica, sans-serif', letterSpacing: '.6px', textDecoration: 'none', textTransform: 'uppercase' }}>

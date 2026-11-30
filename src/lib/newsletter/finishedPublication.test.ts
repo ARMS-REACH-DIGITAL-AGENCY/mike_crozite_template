@@ -1,4 +1,5 @@
 // Unit fixtures only: these are not historical first-day publication proof.
+import { readMore } from './dailyDigestLayout';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -146,6 +147,9 @@ test('the supplied Daily Digest newspaper template retains its sections and chan
   assert.match(sited.html, /<a href="https:\/\/www\.armsreachdigital\.agency\/pcmp"[^>]*><img src="https:\/\/hamilton\.az\.yatstats\.com\/img\/newsletter\/daily-double-payroll-impact\.jpg"/);
   assert.match(sited.html, /img\/newsletter\/daily-double-hamilton-woods-field-2026\.jpg/);
   assert.match(sited.html, /A Field That Will Forever Connect Generations[\s\S]*How to Contribute a Photo[\s\S]*The 2017 State Championship Team/);
+  // READ MORE after the setup line goes to the tournament page (Pete, Nov 30 2026).
+  assert.equal(readMore('... a 10-round tournament that culminates with a bang! Hamilton led.', 'https://blog.yatstats.com/tournament/how-it-works?school=x'),
+    '... a 10-round tournament that culminates with a bang! <a href="https://blog.yatstats.com/tournament/how-it-works?school=x" style="font-weight:bold;color:#19583f;white-space:nowrap">READ MORE&nbsp;→</a> Hamilton led.');
   // The stories live on the blog; the Digest links to them (Pete, Nov 30 2026).
   for (const path of ['connect/woods', 'contribute/photo', 'remember/hamilton-2017-state-champions'])
     assert.ok(sited.html.includes(`href="https://blog.yatstats.com/${path}?school=https%3A%2F%2Fhamilton.az.yatstats.com%2F"`), path);

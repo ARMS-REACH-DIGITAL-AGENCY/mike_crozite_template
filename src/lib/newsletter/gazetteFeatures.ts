@@ -20,6 +20,8 @@ export type FeatureStory = {
   /** 'school': the fan's own school site; 'hamilton': hamilton.az.yatstats.com (a national story's home). */
   link?: { label: string; href: 'school' | 'hamilton' };
   button?: { label: string; href: 'school' };
+  /** More links under the story (the tournament page: the full rules, the sweepstakes rules). */
+  links?: { label: string; url: string }[];
   /** The Daily Digest's picture when the story has none of its own. */
   digestImage?: { path: string; caption: string };
 };
@@ -89,13 +91,36 @@ export function gazetteFeatures(hsid: number): FeatureSet {
  * stories online, like blog.yatstats.com/connect/woods, then the Digest can just include links to
  * those blog posts. That was the original idea."). The Gazette prints them in full; the Digest links.
  */
-export type FeatureSection = 'connect' | 'contribute' | 'remember';
+export type FeatureSection = 'connect' | 'contribute' | 'remember' | 'tournament';
+
+// The READ MORE page behind the newsletters' setup line (Pete, Nov 30 2026, his words; only
+// "wins concurrently with with" corrected to "runs concurrently with"). The scoring is worded from
+// the site's rules drawer (src/components/bracket/BracketRules.tsx).
+export const TOURNAMENT: FeatureStory = {
+  slug: 'how-it-works',
+  kicker: 'YAT?STATS Alumni Fantasy Bracket Tournament',
+  title: 'A Season-Long, 10-Round Tournament That Culminates With a Bang',
+  paragraphs: [
+    'Only 1 of the 1,024 alumni fantasy rosters will go undefeated for 10 Rounds (rounds last 3 weeks in real time, which equals 3 games in fantasy time).',
+    "But you shouldn't fret if your team is eliminated from bracket play. A second season-long contest runs concurrently with single-elimination bracket play. The 1,024 teams have been broken up into 8 regions of 128 teams. The one team from each region with the most total runs scored after the 10 rounds have been completed will play in an 8-team single-elimination bracket, with that winner playing the bracket winner in the Inaugural YAT?STATS Alumni Fantasy World Series.",
+  ],
+  steps: [{ title: 'How a game is scored', images: [], text: [
+    'Each week is one nine-inning game between two schools.',
+    'Innings 1–7 are Monday to Sunday. Each day, one run goes to the school whose alumni hit better (OPS+) and one to the school whose alumni pitched better (FIP-, lower is better).',
+    "Inning 8 does the same for the whole week. Inning 9 is one run for the better W-L% of the alumni's real teams that week. Most runs wins.",
+  ].join(' ') }],
+  links: [
+    { label: 'Sweepstakes rules', url: 'https://blog.yatstats.com/sweepstakes-rules' },
+  ],
+  link: { label: "Full rules on your school's Fantasy Bracket Tourney tab", href: 'school' },
+};
 export const BLOG_BASE = 'https://blog.yatstats.com';
 export function blogStories(): { section: FeatureSection; story: FeatureStory; hsid?: number }[] {
   return [
     { section: 'connect', story: CONNECT },
     { section: 'contribute', story: CONTRIBUTE_PHOTO },
     ...Object.entries(REMEMBER).map(([hsid, story]) => ({ section: 'remember' as const, story, hsid: Number(hsid) })),
+    { section: 'tournament', story: TOURNAMENT },
   ];
 }
 export function blogStory(section: string, slug: string) {

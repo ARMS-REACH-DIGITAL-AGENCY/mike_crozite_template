@@ -14,7 +14,7 @@ const base: DailyStoryFacts = {
 test('the Digest story names seeds, hometowns, the real-life day and the series stakes (Pete, Nov 30 2026)', () => {
   const { title, story } = dailyGameStory(base);
   assert.equal(title, 'BELLINGER GOES DEEP, HAMILTON TAKES THE LEAD');
-  assert.match(story, /^In our alumni fantasy baseball tournament, your Hamilton Huskies are playing No\. 12 Campo Verde \(Gilbert, AZ\) this week in Round 3\. /);
+  assert.match(story, /^In our alumni fantasy baseball tournament, your Hamilton Huskies are playing No\. 12 Campo Verde \(Gilbert, AZ\) this week in Round 3 of a season-long, 10-round tournament that culminates with a bang! /);
   assert.match(story, /Cody Bellinger [^.]+ the Yankees \(MLB\): 2-for-4, HR, 2 RBI\./);
   assert.match(story, /a run in the bottom of the 1st to take a 1-0 lead/);
   assert.match(story, /Hamilton leads 1-0 after 1\./);

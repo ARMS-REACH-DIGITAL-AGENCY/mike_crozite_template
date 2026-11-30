@@ -5,7 +5,7 @@
 // No raw feeds, scorer, sender, sponsor lookup or database writes belong here.
 import { createHash } from 'node:crypto';
 import { newsletterImageBase, schoolLogoUrl } from './newsletterImages';
-import { gazetteFeatures, blogUrl } from './gazetteFeatures';
+import { gazetteFeatures, blogUrl, TOURNAMENT } from './gazetteFeatures';
 import { dailyDouble, DAILY_DOUBLE_LOGO } from './dailyDouble';
 import { renderWeeklyGazetteLayout, type GazetteBatRow, type GazetteFeature, type GazettePitchRow, type GazetteTables } from './weeklyGazetteLayout';
 import { nearbyGames, regionTopGames } from './regionBoard';
@@ -296,6 +296,7 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
     if (site) {
       const dd = dailyDouble(Number(recipient.home_hsid)), home = new URL('/', site).toString();
       built.dailyDoubleLogo = abs(DAILY_DOUBLE_LOGO);
+      built.tournamentUrl = blogUrl('tournament', TOURNAMENT, home);
       if (dd.news) built.dailyDouble = { imageUrl: abs(dd.news.path), url: dd.news.url, alt: dd.news.alt };
       built.sponsor = { name: dd.partner.name, imageUrl: abs(dd.partner.path), url: dd.partner.url };
       // Connect, Contribute, Remember (Pete, Nov 30 2026): the stories live on the blog; the
@@ -422,7 +423,7 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
       sponsor: { name: 'American Solutions for Business', text: GAZETTE_SPONSOR_TEXT, link: { label: 'peteismyagent.com', url: 'https://peteismyagent.com' } },
       // SuperFans only (Pete, Nov 25 2026): their favorites from outside the home school.
       favorites: recipient.is_superfan && favRows.length ? { count: favRows.length, tables: { batters: fBat, pitchers: fPit, teamOpsPlus: null, teamFipMinus: null, totalWl: [0, 0] } } : undefined,
-      links: { statDrawer: drawer },
+      links: { statDrawer: drawer, readMore: (options.assetBaseUrl || base) ? blogUrl('tournament', TOURNAMENT, new URL('/', options.assetBaseUrl || base).toString()) : undefined },
       // Connect, Contribute, Remember (Pete, Nov 30 2026): pictures and links from the school's
       // own public site (in a simulation the review site needs a login, so its asset address).
       features: (() => { const site = options.assetBaseUrl || base; if (!site) return undefined;

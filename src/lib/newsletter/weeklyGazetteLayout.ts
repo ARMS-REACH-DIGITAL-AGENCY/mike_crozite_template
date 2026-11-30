@@ -1,3 +1,4 @@
+import { readMore } from './dailyDigestLayout';
 import type { TournamentEditorial } from './tournamentEditorial';
 import { fitEmailText } from './emailFit';
 /**
@@ -55,7 +56,7 @@ export type WeeklyGazetteInput = {
   favorites?: { count: number; tables: GazetteTables };
   /** The fan's favorites' transactions that week, in MLB's own words (Pete, Nov 24 2026). */
   transactions?: { date: string; type: string; text: string }[];
-  links: { statDrawer?: string };
+  links: { statDrawer?: string; readMore?: string };
   /** Bracket Madness (Pete, Nov 25 2026): the week's two-region boards, the fan's own pair first. */
   bracketMadness?: { subtitle: string; boards: { url: string; alt: string; heading?: string; pairs?: { home: string; away: string }[]; writeUps?: { title: string; text: string }[] }[] };
   /**
@@ -258,7 +259,8 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
     // picture sits outside the 22px text margins, the text around it stays inside.
     `<div style="padding:26px 22px 0"><p style="margin:0 0 8px;text-align:left;font:bold 12px Arial,Helvetica,sans-serif;letter-spacing:.2em;color:#19583f">${esc(school.toUpperCase())}'S WEEK</p>`,
     `<h2 style="margin:0 0 14px;font:bold 24px/1.2 Georgia,serif;text-align:left;text-transform:uppercase"><span style="display:inline-block">${esc(input.story.title)}</span></h2>${P(greeting, ';margin-bottom:6px')}`,
-    ...input.story.paragraphs.map((p) => P(p)),
+    // READ MORE after the setup line's "culminates with a bang!" (Pete, Nov 30 2026).
+    ...input.story.paragraphs.map((p) => readMore(P(p), input.links.readMore)),
     // The article's close belongs to the article, above the board (Pete, Nov 29 2026).
     input.promo ? P(input.promo) : '', sponsorHtml,
     `<p style="margin:0 0 6px;font:bold 20px/1.3 Georgia,serif">See you online!</p>`,
@@ -291,7 +293,7 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
     drawer ? `See each day of the week in the stat drawer: ${drawer}` : '',
     ...(favs && input.favorites ? ['SUPERFAN WEEKLY STATS', `Your ${input.favorites.count} favorites from outside ${school}.`, ...favs.text] : []),
     ...(favs && input.transactions?.length ? ["YOUR FAVORITES' TRANSACTIONS", ...input.transactions.map((t) => `${day(t.date, { month: 'short', day: 'numeric' })}: ${t.text}`)] : []),
-    `${school.toUpperCase()}'S WEEK`, input.story.title.toUpperCase(), greeting, ...input.story.paragraphs, input.promo || '', input.sponsor?.text || '', 'See you online!',
+    `${school.toUpperCase()}'S WEEK`, input.story.title.toUpperCase(), greeting, ...input.story.paragraphs, safeUrl(input.links.readMore) ? `Read more: ${safeUrl(input.links.readMore)}` : '', input.promo || '', input.sponsor?.text || '', 'See you online!',
     ...(madness.length ? ['BRACKET MADNESS AROUND THE COUNTRY', input.bracketMadness!.subtitle, ...madness.flatMap((b) => [b.alt, b.heading || '', ...b.pairs.map((m) => `${m.home} vs. ${m.away}`), ...b.writeUps.flatMap((m) => [m.title, m.text])])] : []),
     ...(leaders.length ? ["IT AIN'T OVER TILL IT'S OVER", input.runsLeaders!.subtitle] : []),
     ...[0, 1, 2, 3].flatMap((g) => [...leaders.slice(g, g + 1).flatMap((b) => [b.alt, b.heading || '', ...(b.spotlights || []).flatMap((m) => [m.title, m.text])]),

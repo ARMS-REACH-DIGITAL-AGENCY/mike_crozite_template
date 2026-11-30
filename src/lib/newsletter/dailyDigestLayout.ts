@@ -56,6 +56,8 @@ export type DailyDigestPresentation = {
   schoolLogo?: string;
   /** Unused since Nov 30 2026 (Pete: "The Daily Digest logo sucks. Lose it."). */
   mastheadLogo?: string;
+  /** The READ MORE page after the story's setup line: the tournament, the scoring, the sweepstakes rules. */
+  tournamentUrl?: string;
   /** The masthead: the school's Row 2 (crest, city, school, THE DAILY DIGEST REPORT), drawn per school. */
   mastheadImage?: string;
   sponsor?: {
@@ -172,6 +174,11 @@ function editorial(heading: string, item: DailyDigestEditorial | undefined): str
     + (url ? `<a href="${escapeHtml(url)}" style="font:bold 12px/1.2 Arial,Helvetica,sans-serif;color:#19583f;text-decoration:none;letter-spacing:.5px;text-transform:uppercase">${escapeHtml(item.cta || 'Read the story')} →</a>` : '')
     + `</td></tr></table>`;
 }
+// READ MORE right after "culminates with a bang!" (Pete, Nov 30 2026), to the tournament page.
+export function readMore(html: string, url?: string): string {
+  const u = safeUrl(url), bang = 'culminates with a bang!';
+  return u && html.includes(bang) ? html.replace(bang, `${bang} <a href="${escapeHtml(u)}" style="font-weight:bold;color:#19583f;white-space:nowrap">READ MORE&nbsp;→</a>`) : html;
+}
 // The turn from the fan's real stats to the fantasy game (Pete, Nov 30 2026): "give them what
 // they expect first, but then transition them into the fantasy" - not "The Fantasy Desk".
 const FANTASY_HEADING = 'YAT?STATS Alumni Fantasy Bracket Tournament Results';
@@ -250,7 +257,7 @@ export function renderDailyDigestLayout(input: DailyDigestLayoutInput): { html: 
     + input.transactions.map((t, i) => `<tr><td colspan="2" align="left" valign="top" class="fav-tx" style="${T}${i ? 'border-top:1px solid #d7dacd;' : ''}padding:6px 8px;text-align:left"><span class="fav-text">${escapeHtml(t.text)}</span></td></tr>`).join('')) : '';
   // The Fantasy Desk story in the small size of its series note, left-justified, tight lines (Pete, Nov 24 2026).
   const small = (css = '') => `margin:0 0 6px;font:13px/1.35 Arial,Helvetica,sans-serif;color:#202820;text-align:left;${css}`;
-  const storyHtml = input.story ? `<h3 class="story-title story-small-title" style="${small("font:bold 19px/1.15 'Arial Narrow','Helvetica Neue',Arial,sans-serif;letter-spacing:.3px;text-transform:uppercase;margin:4px 0 6px;color:#173b21")}">${escapeHtml(input.story.title)}</h3><p class="story-body story-small" style="${small('white-space:pre-line;font-size:14px;line-height:1.45')}">${escapeHtml(input.story.story)}</p>${'' /* No round line under the story (Pete, Nov 30 2026): the board's header carries it. */}${input.story.shoutouts.length ? `<div class="shoutouts">${input.story.shoutouts.map(item => `<p class="story-small" style="${small('margin:0 0 3px')}">${escapeHtml(item)}</p>`).join('')}</div>` : ''}` : `<p class="neutral story-small" style="${small()}">Follow your school’s alumni on the scoreboard below.</p>`;
+  const storyHtml = input.story ? `<h3 class="story-title story-small-title" style="${small("font:bold 19px/1.15 'Arial Narrow','Helvetica Neue',Arial,sans-serif;letter-spacing:.3px;text-transform:uppercase;margin:4px 0 6px;color:#173b21")}">${escapeHtml(input.story.title)}</h3><p class="story-body story-small" style="${small('white-space:pre-line;font-size:14px;line-height:1.45')}">${readMore(escapeHtml(input.story.story), presentation.tournamentUrl)}</p>${'' /* No round line under the story (Pete, Nov 30 2026): the board's header carries it. */}${input.story.shoutouts.length ? `<div class="shoutouts">${input.story.shoutouts.map(item => `<p class="story-small" style="${small('margin:0 0 3px')}">${escapeHtml(item)}</p>`).join('')}</div>` : ''}` : `<p class="neutral story-small" style="${small()}">Follow your school’s alumni on the scoreboard below.</p>`;
   const slotHtml = input.slots.map((slot, index) => boardSlot(slot, index, links.pickTeams));
   const boardImage = safeUrl(input.scoreboardImage, true);
   const boardAlt = `${input.regionLabel || 'Region'} scoreboard: ` + input.slots.map(slot => `${slot.awayLabel} ${plain(slot.awayRuns)}, ${slot.homeLabel} ${plain(slot.homeRuns)}`).join('; ');  // Pete's board (the Nov 13 Gazette design) as one picture; without it, the same games as an HTML board.
@@ -307,7 +314,7 @@ export function renderDailyDigestLayout(input: DailyDigestLayoutInput): { html: 
     'YOUR HOMETOWN. THEIR NEXT CHAPTER.', 'The Daily Digest powered by YAT?STATS', `${input.schoolName} · ${input.schoolLocation}`, `MY FAVORITES · ${issue.weekday}, ${issue.date}`,
     input.favoriteRows.length ? input.favoriteRows.map(row => [row.player_name, [row.team_name, row.level].filter(Boolean).join(' · '), row.line].filter(Boolean).join('\n')).join('\n\n') : emptyFavorites,
     input.transactions?.length ? ['TRANSACTIONS', ...input.transactions.map(t => t.text)].join('\n') : '',
-    safeUrl(links.favorites) ? `Add or change your favorite players: ${safeUrl(links.favorites)}` : '', FANTASY_HEADING.toUpperCase(), input.story ? [input.story.title, input.story.story, ...input.story.shoutouts].filter(Boolean).join('\n') : 'Follow your school’s alumni on the scoreboard below.', scoreboardText,
+    safeUrl(links.favorites) ? `Add or change your favorite players: ${safeUrl(links.favorites)}` : '', FANTASY_HEADING.toUpperCase(), input.story ? [input.story.title, input.story.story, safeUrl(presentation.tournamentUrl) ? `Read more: ${safeUrl(presentation.tournamentUrl)}` : '', ...input.story.shoutouts].filter(Boolean).join('\n') : 'Follow your school’s alumni on the scoreboard below.', scoreboardText,
     safeUrl(links.scoreboard), ['HOW A GAME IS SCORED', ...SCORING_LINES].join('\n'), ddCards.length ? 'THE DAILY DOUBLE: DID YOU KNOW...?' : '', dailyImage ? [presentation.dailyDouble?.alt || 'Community news', safeUrl(presentation.dailyDouble?.url)].filter(Boolean).join('\n') : '', partnerImage && sponsor ? [sponsor.name, safeUrl(sponsor.url)].filter(Boolean).join('\n') : '',
     editorialText('Connect', presentation.connect), editorialText('Contribute', presentation.contribute), editorialText('Remember', presentation.remember), 'CONNECT. CONTRIBUTE. REMEMBER.', safeUrl(links.home),
   ].filter(Boolean).join('\n\n');

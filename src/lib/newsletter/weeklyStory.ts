@@ -174,7 +174,7 @@ export function weeklySetup(game: StoryGame, hsid: number, info: (h: number) => 
   const opp = game.home_hsid === hsid ? Number(game.away_hsid) : Number(game.home_hsid);
   const me = info(hsid), them = info(opp);
   const ours = me.nickname ? `${me.name} ${me.nickname}` : `${me.name} alumni`;
-  return `In our alumni fantasy baseball tournament, your ${ours} played ${named(seedOf(game, opp), them.name)}${them.city ? ` (${them.city})` : ''} this week in Round ${game.round}.`;
+  return `In our alumni fantasy baseball tournament, your ${ours} played ${named(seedOf(game, opp), them.name)}${them.city ? ` (${them.city})` : ''} this week in Round ${game.round} of a season-long, 10-round tournament that culminates with a bang!`;
 }
 
 function weeklyStoryBody(game: StoryGame, hsid: number, games: StoryGame[], info: (h: number) => SchoolInfo,

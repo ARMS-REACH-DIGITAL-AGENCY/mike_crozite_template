@@ -15,7 +15,7 @@ test('mid-series: result, series status, who led the way', () => {
   const s = weeklyStory(g(1, 1, 8, 1), 5004, [g(1, 1, 8, 1)], info, '2026-03-23', '2026-03-29', '2026-03-30');
   assert.equal(s.title, 'Hamilton beats Campo Verde, 8-1.');
   // The setup line for a first-time reader (Pete, Nov 30 2026).
-  assert.equal(s.paragraphs[0], 'In our alumni fantasy baseball tournament, your Hamilton Huskies played No. 127 Campo Verde (Gilbert, AZ) this week in Round 1.');
+  assert.equal(s.paragraphs[0], 'In our alumni fantasy baseball tournament, your Hamilton Huskies played No. 127 Campo Verde (Gilbert, AZ) this week in Round 1 of a season-long, 10-round tournament that culminates with a bang!');
   assert.equal(s.paragraphs[1], 'No. 2 Hamilton beat No. 127 Campo Verde 8-1 in Week 1 of Round 1 (March 23–March 29). Hamilton leads the series 1-0.');
   assert.equal(s.paragraphs[2], 'Leading the way for the Huskies: Drew Swift (TRIPLE-A) went 5-for-16 with 1 double, 1 triple, 2 walks; Cody Bellinger (MLB) went 4-for-18 with 1 homer, 1 double, 2 walks; Josh Tiedemann (SINGLE-A) worked 2.0 innings with 3 strikeouts and 0 earned runs.');
   const away = weeklyStory(g(1, 1, 8, 1), 15525, [g(1, 1, 8, 1)], info, '2026-03-23', '2026-03-29', '2026-03-30');

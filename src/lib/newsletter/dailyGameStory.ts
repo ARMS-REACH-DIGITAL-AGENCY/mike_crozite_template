@@ -73,10 +73,12 @@ function effect(before: number, oppBefore: number, after: number, opp: number) {
   return `to cut it to ${opp}-${after}`;
 }
 
+/** Where the newsletters put the READ MORE link (Pete, Nov 30 2026): right after these words. */
+export const SETUP_BANG = 'culminates with a bang!';
 /** The Digest story's first line, on every day (the 8th, the 9th and extras too). */
 export function dailySetupLine(school: StoryTeam, opponent: StoryTeam, stage: string): string {
   const ours = school.nickname ? `${school.name} ${school.nickname}` : `${school.name} alumni`;
-  return `In our alumni fantasy baseball tournament, your ${ours} are playing ${named(opponent)} this week in ${stage}.`;
+  return `In our alumni fantasy baseball tournament, your ${ours} are playing ${named(opponent)} this week in ${stage} of a season-long, 10-round tournament that ${SETUP_BANG}`;
 }
 
 export function dailyGameStory(f: DailyStoryFacts): { title: string; story: string } {
