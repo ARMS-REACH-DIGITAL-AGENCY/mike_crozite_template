@@ -38,7 +38,7 @@ import { buildTournamentEditorial, selectTournamentEditorial } from '@/lib/newsl
 import { weeklyStory, type SchoolInfo, type StoryGame, type WeeklyStory } from '@/lib/newsletter/weeklyStory';
 import { shortName, type GameBox, type GameRow, type Index, type PlayerRow, type SeriesRow } from '@/components/bracket/gallery';
 import { inningStory } from '@/components/bracket/dayStory';
-import { dailyGameStory, type StoryStar } from '@/lib/newsletter/dailyGameStory';
+import { dailyGameStory, dailySetupLine, type StoryStar } from '@/lib/newsletter/dailyGameStory';
 import { FEATURED_STARS } from '@/lib/newsletter/featuredStars';
 
 export type Season = { season_key: string; is_test: boolean; opening_day: string; last_day: string; weeks: number; regions: number; schools_per_region: number };
@@ -518,7 +518,7 @@ export function buildNewsletterPublication(input: PublicationInput) {
   const storyTeam = (h: number, seed: number | null) => {
     const full = seasonNames.get(h) || '';
     const place = full.match(/\(([^)]*)\)\s*$/)?.[1]?.replace(/\s*,\s*/, ', ') || null;
-    return { name: shortName(full || String(h)).replace(/\s*\([^)]*\)\s*$/, ''), seed, place };
+    return { name: shortName(full || String(h)).replace(/\s*\([^)]*\)\s*$/, ''), seed, place, nickname: input.schoolInfo?.[String(h)]?.nickname ?? null };
   };
 
   for (const region of regions) {
@@ -580,7 +580,10 @@ export function buildNewsletterPublication(input: PublicationInput) {
             const mine = me === g[2];
             // Days 1-7: the Digest's own story, with seeds, hometowns, the real-life day and
             // the series stakes (Pete, Nov 30 2026). The 8th, 9th and extras keep the bracket's.
-            let told = { title: st.title, story: st.summary };
+            // Every day's story opens with the setup line (Pete, Nov 30 2026); the 8th, 9th and
+            // extras keep the bracket's own story after it.
+            let told = { title: st.title, story: dailySetupLine(storyTeam(me, mine ? row.home_seed : row.away_seed),
+              storyTeam(mine ? g[3] : g[2], mine ? row.away_seed : row.home_seed), 'Round ' + row.round) + ' ' + st.summary };
             if (saved.storyInning >= 0 && saved.storyInning <= 6 && box) {
               const kk = saved.storyInning, runsAt = g[5] || [];
               const at = (i: number, homeSide: boolean) => Number(runsAt[i * 2 + (homeSide ? 0 : 1)] || 0);
@@ -853,7 +856,8 @@ export async function prepareNewsletterPublication(db: Pick<PoolClient, 'query'>
   // The Gazette letter names each school's city and nickname (tbc_schools_raw; public.schools is never read).
   const fieldIds = [...new Set(rows.flatMap((r) => [r.home_hsid, r.away_hsid]).filter((h): h is number => h != null))];
   const schoolInfo: PublicationInput['schoolInfo'] = {};
-  if (week && fieldIds.length) {
+  // The Digest's story names the school's nickname too (Pete, Nov 30 2026).
+  if ((week || opts.date) && fieldIds.length) {
     const { rows: info } = await db.query<{ hsid: string; city: string | null; nickname: string | null }>(
       "SELECT hsid::text, NULLIF(regexp_replace(btrim(hslocation), '\\s*,\\s*', ', '), '') AS city, NULLIF(btrim(nickname), '') AS nickname FROM public.tbc_schools_raw WHERE hsid = ANY($1::int[])", [fieldIds]);
     for (const r of info) schoolInfo[r.hsid] = { city: r.city, nickname: r.nickname };

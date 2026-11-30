@@ -4,7 +4,7 @@ import { dailyGameStory, type DailyStoryFacts } from './dailyGameStory';
 
 const base: DailyStoryFacts = {
   key: '2027/3/101', k: 0,
-  school: { name: 'Hamilton', seed: 5, place: 'Chandler, AZ' }, opponent: { name: 'Campo Verde', seed: 12, place: 'Gilbert, AZ' },
+  school: { name: 'Hamilton', seed: 5, place: 'Chandler, AZ', nickname: 'Huskies' }, opponent: { name: 'Campo Verde', seed: 12, place: 'Gilbert, AZ' },
   schoolHome: true, stage: 'Round 3', bracket: true, gameNo: 2, series: { mine: 1, theirs: 0 },
   mineBefore: 0, theirsBefore: 0, mine: 1, theirs: 0,
   myStars: [{ name: 'Cody Bellinger', kind: 'bat', value: 372, club: 'Yankees', level: 'MLB', line: '2-for-4, HR, 2 RBI', homers: 1, featured: true }],
@@ -14,7 +14,7 @@ const base: DailyStoryFacts = {
 test('the Digest story names seeds, hometowns, the real-life day and the series stakes (Pete, Nov 30 2026)', () => {
   const { title, story } = dailyGameStory(base);
   assert.equal(title, 'BELLINGER GOES DEEP, HAMILTON TAKES THE LEAD');
-  assert.match(story, /^Round 3: No\. 5 Hamilton \(Chandler, AZ\) vs\. No\. 12 Campo Verde \(Gilbert, AZ\)/);
+  assert.match(story, /^In our alumni fantasy baseball tournament, your Hamilton Huskies are playing No\. 12 Campo Verde \(Gilbert, AZ\) this week in Round 3\. /);
   assert.match(story, /Cody Bellinger [^.]+ the Yankees \(MLB\): 2-for-4, HR, 2 RBI\./);
   assert.match(story, /a run in the bottom of the 1st to take a 1-0 lead/);
   assert.match(story, /Hamilton leads 1-0 after 1\./);

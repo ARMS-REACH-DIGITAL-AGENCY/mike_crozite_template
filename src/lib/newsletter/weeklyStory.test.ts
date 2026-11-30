@@ -14,14 +14,16 @@ const g = (week: number, game_no: number, hr: number, ar: number, extra: Partial
 test('mid-series: result, series status, who led the way', () => {
   const s = weeklyStory(g(1, 1, 8, 1), 5004, [g(1, 1, 8, 1)], info, '2026-03-23', '2026-03-29', '2026-03-30');
   assert.equal(s.title, 'Hamilton beats Campo Verde, 8-1.');
-  assert.equal(s.paragraphs[0], 'No. 2 Hamilton beat No. 127 Campo Verde 8-1 in Week 1 of Round 1 (March 23–March 29). Hamilton leads the series 1-0.');
-  assert.equal(s.paragraphs[1], 'Leading the way for the Huskies: Drew Swift (TRIPLE-A) went 5-for-16 with 1 double, 1 triple, 2 walks; Cody Bellinger (MLB) went 4-for-18 with 1 homer, 1 double, 2 walks; Josh Tiedemann (SINGLE-A) worked 2.0 innings with 3 strikeouts and 0 earned runs.');
+  // The setup line for a first-time reader (Pete, Nov 30 2026).
+  assert.equal(s.paragraphs[0], 'In our alumni fantasy baseball tournament, your Hamilton Huskies played No. 127 Campo Verde (Gilbert, AZ) this week in Round 1.');
+  assert.equal(s.paragraphs[1], 'No. 2 Hamilton beat No. 127 Campo Verde 8-1 in Week 1 of Round 1 (March 23–March 29). Hamilton leads the series 1-0.');
+  assert.equal(s.paragraphs[2], 'Leading the way for the Huskies: Drew Swift (TRIPLE-A) went 5-for-16 with 1 double, 1 triple, 2 walks; Cody Bellinger (MLB) went 4-for-18 with 1 homer, 1 double, 2 walks; Josh Tiedemann (SINGLE-A) worked 2.0 innings with 3 strikeouts and 0 earned runs.');
   const away = weeklyStory(g(1, 1, 8, 1), 15525, [g(1, 1, 8, 1)], info, '2026-03-23', '2026-03-29', '2026-03-30');
   assert.equal(away.title, 'Campo Verde falls to Hamilton, 8-1.');
-  assert.equal(away.paragraphs[1], 'No Campo Verde alumni played this week.');
+  assert.equal(away.paragraphs[2], 'No Campo Verde alumni played this week.');
   // The closing paragraph (Pete, Nov 29 2026: it was missing), without repeating the status.
-  assert.equal(s.paragraphs.length, 3);
-  assert.equal(s.paragraphs[2], 'Game 2 starts today and ends on Sunday. Be sure to check out the regional leaderboards below.');
+  assert.equal(s.paragraphs.length, 4);
+  assert.equal(s.paragraphs[3], 'Game 2 starts today and ends on Sunday. Be sure to check out the regional leaderboards below.');
 });
 
 test('series over: the TEST 3 sweep letter with the next opponent', () => {
@@ -29,8 +31,8 @@ test('series over: the TEST 3 sweep letter with the next opponent', () => {
     { ...g(4, 1, 0, 0), round: 2, round_name: 'Round 2', series_no: 1, away_hsid: 13700, away_seed: 66, winner_hsid: null }];
   const s = weeklyStory(games[2], 5004, games, info, '2026-04-06', '2026-04-12', '2026-04-13');
   assert.equal(s.title, 'Hamilton sweeps Campo Verde, 3-0.');
-  assert.equal(s.paragraphs[0], "Round 1 is in the books, and the Huskies didn't drop a game. No. 2 Hamilton beat No. 127 Campo Verde 3-0 in the best-of-three (4-0, 10-0, 6-0), outscoring them 20-0 over the three weeks. Next up: No. 66 Aledo (Aledo, TX) in Round 2, starting today, April 13.");
-  assert.match(s.paragraphs[1], /^The alumni who carried the series: Drew Swift \(TRIPLE-A\) went 15-for-48/);
+  assert.equal(s.paragraphs[1], "Round 1 is in the books, and the Huskies didn't drop a game. No. 2 Hamilton beat No. 127 Campo Verde 3-0 in the best-of-three (4-0, 10-0, 6-0), outscoring them 20-0 over the three weeks. Next up: No. 66 Aledo (Aledo, TX) in Round 2, starting today, April 13.");
+  assert.match(s.paragraphs[2], /^The alumni who carried the series: Drew Swift \(TRIPLE-A\) went 15-for-48/);
 });
 
 test('the full recap leads with the turning point and credits only the runs a side won (Pete, Nov 25 2026)', () => {
@@ -48,10 +50,10 @@ test('the full recap leads with the turning point and credits only the runs a si
   const s = weeklyStory(game, 5004, games, info, '2026-03-30', '2026-04-05', '2026-04-06');
   assert.equal(s.title, 'Hamilton beats Aledo, 8-4.');
   // Wednesday (the 3rd): Hamilton's team OPS+ was 70, so only the FIP- run counted - Murphy's, not Swift's.
-  assert.equal(s.paragraphs[0], 'It was tied 1-1 after two innings, but in the 3rd, Hamilton put up a run with the help of Patrick Murphy on the mound (33 FIP-). '
+  assert.equal(s.paragraphs[1], 'It was tied 1-1 after two innings, but in the 3rd, Hamilton put up a run with the help of Patrick Murphy on the mound (33 FIP-). '
     + 'Leading the way for the Huskies: Drew Swift (TRIPLE-A) went 5-for-16 (150 OPS+), Cody Bellinger (MLB) went 4-for-18 (120 OPS+) and Josh Tiedemann (SINGLE-A) worked 2.0 innings with 3 strikeouts (40 FIP-).');
-  assert.equal(s.paragraphs[1], 'The Hamilton alumni never looked back, adding runs in the 4th, 5th, 6th, 7th, 8th and 9th. Aledo answered in the 2nd, 5th, 6th and 8th, mostly behind Braydon Fisher.');
-  assert.match(s.paragraphs[2], /^That evens up this Fantasy Series with Aledo at a game apiece\. Week 3 should be fun\. As always, the rubber game starts today and ends on Sunday/);
-  assert.match(s.paragraphs[2], /Be sure to check out the regional leaderboards below\.$/);
+  assert.equal(s.paragraphs[2], 'The Hamilton alumni never looked back, adding runs in the 4th, 5th, 6th, 7th, 8th and 9th. Aledo answered in the 2nd, 5th, 6th and 8th, mostly behind Braydon Fisher.');
+  assert.match(s.paragraphs[3], /^That evens up this Fantasy Series with Aledo at a game apiece\. Week 3 should be fun\. As always, the rubber game starts today and ends on Sunday/);
+  assert.match(s.paragraphs[3], /Be sure to check out the regional leaderboards below\.$/);
   assert.doesNotMatch(s.paragraphs.join(' '), /no runs scored|in the first inning\. There were/i);
 });

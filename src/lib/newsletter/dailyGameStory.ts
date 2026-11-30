@@ -8,7 +8,7 @@
  * The 8th (the week's totals), the 9th (the clubs' W-L) and extra innings keep the bracket's
  * own story (src/components/bracket/dayStory.ts), which this file never changes.
  */
-export type StoryTeam = { name: string; seed?: number | null; place?: string | null };
+export type StoryTeam = { name: string; seed?: number | null; place?: string | null; nickname?: string | null };
 export type StoryStar = {
   name: string; kind: 'bat' | 'pit'; value: number; club: string; level: string;
   /** The day's line in the stat line's words: "2-for-4, HR, 2 RBI" / "6.0 IP, 3 H, 1 ER, 8 K, W". */
@@ -68,6 +68,12 @@ function effect(before: number, oppBefore: number, after: number, opp: number) {
   return `to cut it to ${opp}-${after}`;
 }
 
+/** The Digest story's first line, on every day (the 8th, the 9th and extras too). */
+export function dailySetupLine(school: StoryTeam, opponent: StoryTeam, stage: string): string {
+  const ours = school.nickname ? `${school.name} ${school.nickname}` : `${school.name} alumni`;
+  return `In our alumni fantasy baseball tournament, your ${ours} are playing ${named(opponent)} this week in ${stage}.`;
+}
+
 export function dailyGameStory(f: DailyStoryFacts): { title: string; story: string } {
   const seed = `${f.key}/${f.k}/${f.school.name}`;
   const day = DAYS[f.k] || '', inning = ORD(f.k + 1);
@@ -77,8 +83,9 @@ export function dailyGameStory(f: DailyStoryFacts): { title: string; story: stri
   const myStar = best(f.myStars), theirStar = best(f.theirStars);
   const sentences: string[] = [];
 
-  // The setting (Pete, Nov 30 2026: no weekday, no "Total Runs"): the round, both seeds and hometowns.
-  sentences.push(`${f.stage}: ${named(f.school)} vs. ${named(f.opponent)}.`);
+  // The setup, for a reader who has never seen the email (Pete, Nov 30 2026: "in our alumni
+  // fantasy baseball tournament, your Hamilton Huskies are playing Campo Verde this week").
+  sentences.push(dailySetupLine(f.school, f.opponent, f.stage));
 
   // The runs, in batting order (visitors first), each with the real-life day behind it.
   const halves = [
