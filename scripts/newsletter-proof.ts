@@ -97,6 +97,9 @@ async function main() {
       const fresh = (prepared.facts.stories as Record<string, any>[]).find(r => Number(r.game_id) === Number(stored.game_id) && Number(r.region) === Number(stored.region) && Number(r.hsid) === hsid);
       if (fresh) { stored.title = fresh.title; stored.story = fresh.story; editorialNote = 'story computed at proof time by the publish step under review; nothing written'; }
       else editorialNote = 'publish step found no story for this school today; stored story used';
+    } catch (err) {
+      // The saved games have moved past this day (a later replay day): show the stored story.
+      editorialNote = 'stored story used (publish step could not rerun this day: ' + String((err as Error).message || err) + ')';
     } finally { await db.query('ROLLBACK').catch(() => {}); db.release(); await pool.end(); }
   }
   const rendered = renderFinishedEdition(facts, { baseUrl: arg('base') || 'https://mike-crozite-template.vercel.app', imageEnv: process.env });

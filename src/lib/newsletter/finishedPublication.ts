@@ -306,7 +306,7 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
         const image = x.image || (x.digestImage ? { path: x.digestImage.path, alt: x.digestImage.caption } : undefined);
         built[key] = { kicker: x.kicker, title: x.title, body, url: url(x.button || x.link),
           cta: (x.button?.label || x.link?.label || 'Read more').replace(/\s*→\s*$/, ''),
-          imageUrl: image ? abs(image.path) : undefined, imageAlt: image?.alt }; }
+          imageUrl: image ? abs(image.path) : undefined, imageAlt: image?.alt, imageNarrow: !x.image && !!x.digestImage }; }
     }
     const presentation = { ...built, ...(facts.presentation?.daily || {}) };
     const schoolParts = school.split(' — ');
