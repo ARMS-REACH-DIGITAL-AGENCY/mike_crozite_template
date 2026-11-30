@@ -1,35 +1,19 @@
-import { iscoreBoxScoreGame, iscoreBoxScoreLines } from './indyIscoreBoxScore';
+import {
+  ISCORE_API_BASE, DEFAULT_LEAGUES, fetchJson, boxScoreUrl, persistIndyGameBoxScore,
+  saveIndyRawPayload as saveRawPayload, type IndyLeagueConfig,
+} from './indyIscoreGameIngest';
 import { personIdsSql } from '@/lib/personIdsSql';
-import crypto from 'crypto';
-import { gunzipSync } from 'zlib';
 import { query as readQuery } from '@/lib/db';
 // Ingest writes go through the writer connection; the site's read-only
 // pool is used only by the player-profile reader below.
-import { writerQuery as query } from '@/lib/dbWriter';
+import { writerQuery as query, writerIndyGameTransaction } from '@/lib/dbWriter';
 
-const ISCORE_API_BASE = 'https://api.microservices.iscoresports.com/api';
 const SOURCE_SYSTEM = 'iscore_central';
-const DEFAULT_TIMEOUT_MS = 25000;
 const DEFAULT_SIZE = 500;
 
 type AnyRecord = Record<string, unknown>;
 
-type IndyLeagueConfig = {
-  league_code: string;
-  league_name: string;
-  season_year: number;
-  season_id: string;
-  league_id: string;
-  stats_base_url?: string | null;
-  active?: boolean | null;
-};
-
 type LeaderboardKind = 'batting' | 'pitching';
-
-type FetchResult = {
-  url: string;
-  payload: unknown;
-};
 
 export type IndyIngestSummary = {
   leagueCode: string;
@@ -51,51 +35,6 @@ export type IndyStatsForPlayer = {
   recentGames: AnyRecord[];
 };
 
-const DEFAULT_LEAGUES: IndyLeagueConfig[] = [
-  {
-    league_code: 'ALPB',
-    league_name: 'Atlantic League',
-    season_year: 2026,
-    season_id: '9843025b-3dd7-4b1b-8776-a6b53a3bdb7a',
-    league_id: 'df9fb9cc-0fdb-4b79-8a3c-ad5d7b415a56',
-  },
-  {
-    league_code: 'AAPB',
-    league_name: 'American Association',
-    season_year: 2026,
-    season_id: 'aeab1d47-af95-4818-b69a-1943bd18800f',
-    league_id: '661d9b4b-0e17-412a-bb93-981ca40f021a',
-  },
-  {
-    league_code: 'FL',
-    league_name: 'Frontier League',
-    season_year: 2026,
-    season_id: 'f97588ea-7bc2-47ae-9bca-ca9ddc470c3f',
-    league_id: '1e909dc0-2136-47c3-b4a5-df7eccaa504e',
-  },
-  {
-    league_code: 'CPL',
-    league_name: 'Coastal Plain League',
-    season_year: 2026,
-    season_id: 'd7bafd19-85fb-4607-a7a7-d9e8909034cc',
-    league_id: '61a894f0-7e75-4e5f-a717-f755efac0cfb',
-  },
-  {
-    league_code: 'DBL',
-    league_name: 'MLB Draft League',
-    season_year: 2026,
-    season_id: 'abd0f707-3c93-45ba-ab40-360515234b64',
-    league_id: 'aee2072d-909c-405a-9ef0-ed65e236f896',
-  },
-  {
-    league_code: 'SFCBL',
-    league_name: 'SFCBL',
-    season_year: 2026,
-    season_id: '1a8ebd76-1702-4d2e-af70-88ad3a3a9040',
-    league_id: '541ef447-c3d8-497d-811e-54bf6d5d9478',
-  },
-];
-
 function normalizeString(value: unknown): string | null {
   if (value === null || value === undefined) return null;
   const s = String(value).trim();
@@ -106,10 +45,6 @@ function normalizeNumber(value: unknown): number | null {
   if (value === null || value === undefined || value === '') return null;
   const n = Number(String(value).replace(/[^0-9.-]/g, ''));
   return Number.isFinite(n) ? n : null;
-}
-
-function stableHash(payload: unknown): string {
-  return crypto.createHash('sha256').update(JSON.stringify(payload ?? null)).digest('hex');
 }
 
 function get(obj: unknown, ...keys: string[]): unknown {
@@ -311,36 +246,6 @@ function rowToSeasonInput(row: AnyRecord, kind: LeaderboardKind, league: IndyLea
   };
 }
 
-async function fetchJson(url: URL): Promise<FetchResult> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
-  try {
-    const res = await fetch(url, {
-      cache: 'no-store',
-      signal: controller.signal,
-      headers: {
-        accept: 'application/json, text/plain, */*',
-        origin: 'https://pro.iscorecentral.com',
-        referer: 'https://pro.iscorecentral.com/',
-        'user-agent': 'YATSTATS iScore indy ingestion/1.0',
-      },
-    });
-    if (!res.ok) {
-      const text = await res.text().catch(() => '');
-      throw new Error(`HTTP ${res.status} ${res.statusText} from ${url.toString()}: ${text.slice(0, 160)}`);
-    }
-    const contentType = res.headers.get('content-type') || '';
-    if (contentType.includes('gzip')) {
-      const buffer = Buffer.from(await res.arrayBuffer());
-      const text = gunzipSync(buffer).toString('utf8');
-      return { url: url.toString(), payload: JSON.parse(text) };
-    }
-    return { url: url.toString(), payload: await res.json() };
-  } finally {
-    clearTimeout(timeout);
-  }
-}
-
 function leaderboardUrl(league: IndyLeagueConfig, kind: LeaderboardKind, size = DEFAULT_SIZE, page = 0) {
   const base = league.stats_base_url || ISCORE_API_BASE;
   const url = new URL(`${base.replace(/\/$/, '')}/api/leaderboard/player/${kind}`);
@@ -363,14 +268,6 @@ function leagueGamesUrl(league: IndyLeagueConfig) {
   const url = new URL(`${ISCORE_API_BASE}/games`);
   url.searchParams.set('leagueId', league.league_id);
   return url;
-}
-
-function gameSummaryUrl(gameId: string) {
-  return new URL(`${ISCORE_API_BASE}/games/${gameId}/summary`);
-}
-
-function boxScoreUrl(gameId: string) {
-  return new URL(`${ISCORE_API_BASE}/public/games/${gameId}/boxScore/gzip`);
 }
 
 export async function ensureIndyIscoreTables() {
@@ -576,24 +473,8 @@ export async function ensureIndyIscoreTables() {
   }
 }
 
-async function saveIndyRawPayload(input: {
-  leagueCode?: string | null;
-  payloadType: string;
-  sourceUrl: string;
-  payload: unknown;
-  sourcePlayerId?: string | null;
-  sourceGameId?: string | null;
-}) {
-  const hash = stableHash(input.payload);
-  const { rows } = await query<{ id: string }>(
-    `insert into public.indy_iscore_raw_payloads (
-       source_system, league_code, payload_type, source_url, source_player_id, source_game_id, payload, payload_hash, fetched_at
-     ) values ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, now())
-     on conflict (source_system, payload_type, source_url, payload_hash) do update set fetched_at = now()
-     returning id`,
-    [SOURCE_SYSTEM, input.leagueCode || null, input.payloadType, input.sourceUrl, input.sourcePlayerId || null, input.sourceGameId || null, JSON.stringify(input.payload ?? null), hash]
-  );
-  return Number(rows[0]?.id);
+function saveIndyRawPayload(input: Parameters<typeof saveRawPayload>[1]) {
+  return saveRawPayload(query, input);
 }
 
 export async function loadActiveIndyIscoreLeagues(filter?: string | null) {
@@ -989,126 +870,24 @@ async function ingestGamesAndBoxScores(league: IndyLeagueConfig, dryRun: boolean
     );
     if (!force && already.rows[0]?.exists) continue;
 
-    if (!dryRun) {
-      const gamePayloadId = await saveIndyRawPayload({
-        leagueCode: league.league_code,
-        payloadType: 'game_summary',
-        sourceUrl: gameSummaryUrl(game.gameId).toString(),
-        sourceGameId: game.gameId,
-        payload: game.row,
-      });
-      await query(
-        `insert into public.indy_iscore_games_raw (
-           source_system, league_code, season_id, league_id, source_game_id, game_date,
-           home_team_abbrev, away_team_abbrev, status, raw_payload, raw_payload_id, updated_at
-         ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,now())
-         on conflict (source_system, league_code, season_id, source_game_id) do update set
-           game_date = coalesce(excluded.game_date, public.indy_iscore_games_raw.game_date),
-           home_team_abbrev = coalesce(excluded.home_team_abbrev, public.indy_iscore_games_raw.home_team_abbrev),
-           away_team_abbrev = coalesce(excluded.away_team_abbrev, public.indy_iscore_games_raw.away_team_abbrev),
-           status = coalesce(excluded.status, public.indy_iscore_games_raw.status),
-           raw_payload = excluded.raw_payload,
-           raw_payload_id = excluded.raw_payload_id,
-           updated_at = now()`,
-        [
-          SOURCE_SYSTEM,
-          league.league_code,
-          league.season_id,
-          league.league_id,
-          game.gameId,
-          game.date,
-          normalizeString(get(game.row, 'home_team_abbreviation', 'homeTeamAbbreviation')),
-          normalizeString(get(game.row, 'away_team_abbreviation', 'awayTeamAbbreviation')),
-          normalizeString(get(game.row, 'status', 'game_status')),
-          JSON.stringify(game.row),
-          gamePayloadId,
-        ]
-      );
-    }
-
     const box = await fetchJson(boxScoreUrl(game.gameId));
     boxScoresFetched += 1;
     if (dryRun) continue;
-    const rawPayloadId = await saveIndyRawPayload({
-      leagueCode: league.league_code,
-      payloadType: 'box_score',
-      sourceUrl: box.url,
-      sourceGameId: game.gameId,
-      payload: box.payload,
-    });
-    await query(
-      `insert into public.indy_iscore_box_scores_raw (
-         source_system, league_code, season_id, source_game_id, raw_payload, raw_payload_id, updated_at
-       ) values ($1,$2,$3,$4,$5::jsonb,$6,now())
-       on conflict (source_system, league_code, season_id, source_game_id) do update set
-         raw_payload = excluded.raw_payload,
-         raw_payload_id = excluded.raw_payload_id,
-         updated_at = now()`,
-      [SOURCE_SYSTEM, league.league_code, league.season_id, game.gameId, JSON.stringify(box.payload), rawPayloadId]
-    );
-
-    // iScore's box score keeps players in gameStatState.players (an object, not a list):
-    // read them there (Nov 30 2026; the old reader found none). Older shapes fall through.
-    const lines = iscoreBoxScoreLines(box.payload);
-    const homeAbbrev = normalizeString(get(game.row, 'home_team_abbreviation', 'homeTeamAbbreviation'));
-    const awayAbbrev = normalizeString(get(game.row, 'away_team_abbreviation', 'awayTeamAbbreviation'));
-    for (const line of lines) {
-      playerGameRows += 1;
-      await query(
-        `insert into public.indy_iscore_player_game_stats_raw (
-           source_system, league_code, season_id, source_game_id, source_player_id, stat_type,
-           game_date, team_abbrev, opponent_abbrev, raw_stats, raw_payload_id, updated_at
-         ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,now())
-         on conflict (source_system, league_code, season_id, source_game_id, source_player_id, stat_type) do update set
-           game_date = coalesce(excluded.game_date, public.indy_iscore_player_game_stats_raw.game_date),
-           team_abbrev = coalesce(excluded.team_abbrev, public.indy_iscore_player_game_stats_raw.team_abbrev),
-           opponent_abbrev = coalesce(excluded.opponent_abbrev, public.indy_iscore_player_game_stats_raw.opponent_abbrev),
-           raw_stats = excluded.raw_stats,
-           raw_payload_id = excluded.raw_payload_id,
-           updated_at = now()`,
-        [
-          SOURCE_SYSTEM, league.league_code, league.season_id, game.gameId, line.sourcePlayerId, line.statType, game.date,
-          line.teamSide === 'HOME' ? homeAbbrev : line.teamSide === 'AWAY' ? awayAbbrev : null,
-          line.teamSide === 'HOME' ? awayAbbrev : line.teamSide === 'AWAY' ? homeAbbrev : null,
-          JSON.stringify({ overall: line.stats, teamId: line.sourceTeamId, teamSide: line.teamSide, game: iscoreBoxScoreGame(box.payload) }),
-          rawPayloadId,
-        ]
-      );
-    }
-    const rows = lines.length ? [] : pickRows(box.payload)
-      .filter((row) => extractSourcePlayerId(row))
-      .slice(0, 1000);
-    for (const row of rows) {
+    playerGameRows += await writerIndyGameTransaction(tx => persistIndyGameBoxScore(tx, league, {
+      ...game,
+      homeAbbrev: normalizeString(get(game.row, 'home_team_abbreviation', 'homeTeamAbbreviation')),
+      awayAbbrev: normalizeString(get(game.row, 'away_team_abbreviation', 'awayTeamAbbreviation')),
+      status: normalizeString(get(game.row, 'status', 'game_status')),
+    }, box, payload => pickRows(payload).filter(row => extractSourcePlayerId(row)).slice(0, 1000).flatMap(row => {
       const sourcePlayerId = extractSourcePlayerId(row);
-      if (!sourcePlayerId) continue;
-      playerGameRows += 1;
-      await query(
-        `insert into public.indy_iscore_player_game_stats_raw (
-           source_system, league_code, season_id, source_game_id, source_player_id, stat_type,
-           game_date, team_abbrev, opponent_abbrev, raw_stats, raw_payload_id, updated_at
-         ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,now())
-         on conflict (source_system, league_code, season_id, source_game_id, source_player_id, stat_type) do update set
-           game_date = coalesce(excluded.game_date, public.indy_iscore_player_game_stats_raw.game_date),
-           team_abbrev = coalesce(excluded.team_abbrev, public.indy_iscore_player_game_stats_raw.team_abbrev),
-           opponent_abbrev = coalesce(excluded.opponent_abbrev, public.indy_iscore_player_game_stats_raw.opponent_abbrev),
-           raw_stats = excluded.raw_stats,
-           raw_payload_id = excluded.raw_payload_id,
-           updated_at = now()`,
-        [
-          SOURCE_SYSTEM,
-          league.league_code,
-          league.season_id,
-          game.gameId,
-          sourcePlayerId,
-          normalizeString(get(row, 'type', 'stat_type', 'category')) || 'baseball',
-          game.date,
-          extractTeamAbbreviation(row),
-          null,
-          JSON.stringify(row),
-          rawPayloadId,
-        ]
-      );
-    }
+      return sourcePlayerId ? [{
+        sourcePlayerId,
+        statType: normalizeString(get(row, 'type', 'stat_type', 'category')) || 'baseball',
+        teamAbbrev: extractTeamAbbreviation(row),
+        opponentAbbrev: null,
+        rawStats: row,
+      }] : [];
+    })));
   }
 
   return { gamesFound, boxScoresFetched, playerGameRows };
