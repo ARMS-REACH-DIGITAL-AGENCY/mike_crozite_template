@@ -21,4 +21,20 @@ Rerun the same command to resume. Existing box scores are never downloaded or mo
 DATABASE_URL="$APPROVED_PRODUCTION_DATABASE_URL" ISCORE_BACKFILL_PRODUCTION_HOST=ep-tiny-bird-a44r67gp.us-east-1.aws.neon.tech node scripts/indy-iscore-backfill.cjs --production --confirm-production
 ```
 
-QA execution and fixture test: not yet verified. Local runtime cannot reach iScore; branch-only CI runner requested with existing QA_DATABASE_URL secret. Never use production credentials in QA. No production writes. The real source fixture in src/lib/indyIscoreBoxScore.test.ts independently corroborates gameStatusId=3 for the Sep 13 ALPB game.
+The real source fixture in src/lib/indyIscoreBoxScore.test.ts independently corroborates gameStatusId=3 for the Sep 13 ALPB game.
+
+## QA execution results (Nov 30 2026)
+
+[Run 46395013460 and report artifact](https://github.com/ARMS-REACH-DIGITAL-AGENCY/mike_crozite_template/actions/runs/46395013460). Host guard, shared persistence regression test, and TypeScript compilation passed. Backfill exited nonzero with the following exceptions. Saved counts and identity coverage independently checked in QA Neon.
+
+| League | Found | Final | Fetched | Saved games | Lines | Matched | Unmatched | Failures |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| ALPB |657|633|633|629|17198|12477|4721|4|
+| AAPB |0|0|0|0|0|0|0|1 season discovery|
+| FL |927|913|913|913|24584|18904|5680|0|
+| CPL |355|352|352|351|10026|7082|2944|1|
+| DBL |135|135|135|132|3364|1494|1870|3|
+| SFCBL |375|307|307|305|8822|3570|5252|2|
+| Total |2449|2340|2340|2330|63994|43527|20467|11|
+
+Ten final boxes did not yield overall player lines; AAPB season discovery returned no matching games. Unmatched IDs and failure IDs are in the run artifact. Full coverage, other league local game dates and a second-run idempotency check remain unverified. Pete directed the code merge after being informed of the exceptions. This is not authorization to execute the production backfill. The temporary branch-only QA workflow is removed from the proposed production change; rerun using the documented QA command. No player links were changed.

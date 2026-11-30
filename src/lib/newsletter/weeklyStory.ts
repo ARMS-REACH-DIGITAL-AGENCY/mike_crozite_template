@@ -162,6 +162,24 @@ export function weeklyStory(game: StoryGame, hsid: number, games: StoryGame[], i
   monday: string, sunday: string, nextMonday: string,
   /** The level each player played at this week (from his game lines); his roster level otherwise. */
   levelOf: (id: string) => string | undefined = () => undefined): WeeklyStory {
+  // Every Gazette story opens with a line that sets it up for a reader who has never seen the
+  // email (Pete, Nov 30 2026: "in our alumni fantasy baseball tournament, your Hamilton Huskies
+  // are playing Campo Verde this week").
+  const story = weeklyStoryBody(game, hsid, games, info, monday, sunday, nextMonday, levelOf);
+  return { ...story, paragraphs: [weeklySetup(game, hsid, info), ...story.paragraphs] };
+}
+
+/** "In our alumni fantasy baseball tournament, your Hamilton Huskies played No. 113 Campo Verde (Gilbert, AZ) this week in Round 3." */
+export function weeklySetup(game: StoryGame, hsid: number, info: (h: number) => SchoolInfo): string {
+  const opp = game.home_hsid === hsid ? Number(game.away_hsid) : Number(game.home_hsid);
+  const me = info(hsid), them = info(opp);
+  const ours = me.nickname ? `${me.name} ${me.nickname}` : `${me.name} alumni`;
+  return `In our alumni fantasy baseball tournament, your ${ours} played ${named(seedOf(game, opp), them.name)}${them.city ? ` (${them.city})` : ''} this week in Round ${game.round} of a season-long, 10-round tournament that culminates with a bang!`;
+}
+
+function weeklyStoryBody(game: StoryGame, hsid: number, games: StoryGame[], info: (h: number) => SchoolInfo,
+  monday: string, sunday: string, nextMonday: string,
+  levelOf: (id: string) => string | undefined = () => undefined): WeeklyStory {
   const opp = game.home_hsid === hsid ? Number(game.away_hsid) : Number(game.home_hsid);
   const me = info(hsid), them = info(opp);
   const mine = runsOf(game, hsid), theirs = runsOf(game, opp);

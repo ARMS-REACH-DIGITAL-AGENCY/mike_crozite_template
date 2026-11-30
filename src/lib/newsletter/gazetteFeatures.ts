@@ -6,15 +6,24 @@
  * Pictures live in public/img/newsletter/features and are served by the school's own site.
  */
 export type FeatureStory = {
+  /** Its address on the blog: blog.yatstats.com/<section>/<slug> (Pete, Nov 30 2026). */
+  slug: string;
   kicker?: string; title: string; byline?: string;
   image?: { path: string; alt: string };
+  /** Magazine style (Pete, Nov 30 2026): the picture sits smaller inside the story, beside the text,
+   * after this many paragraphs, instead of across the top. */
+  inset?: number;
   paragraphs: string[];
   /** Illustrated steps, two pictures to a row. */
-  steps?: { title: string; text: string; images: { path: string; caption: string }[] }[];
+  steps?: { title: string; text: string; images: { path: string; caption: string }[]; formula?: string }[];
   closing?: string[];
   /** 'school': the fan's own school site; 'hamilton': hamilton.az.yatstats.com (a national story's home). */
-  link?: { label: string; href: 'school' | 'hamilton' };
+  link?: { label: string; href: 'school' | 'hamilton'; hash?: string };
   button?: { label: string; href: 'school' };
+  /** More links under the story (the tournament page: the full rules, the sweepstakes rules). */
+  links?: { label: string; url: string }[];
+  /** The Daily Digest's picture when the story has none of its own. */
+  digestImage?: { path: string; caption: string };
 };
 export type FeatureSet = { connect?: FeatureStory; contribute?: FeatureStory; remember?: FeatureStory };
 
@@ -22,6 +31,7 @@ const P = 'img/newsletter/features/';
 const STEP = (n: number, caption: string) => ({ path: `${P}contribute-photo/step-${n}.jpg`, caption });
 
 const CONTRIBUTE_PHOTO: FeatureStory = {
+  slug: 'photo',
   kicker: 'YAT?STATS NEWS / HOW TO CONTRIBUTE', title: 'How to Contribute a Photo',
   paragraphs: ['Every player has a story. Your photographs help preserve it. Here is how to contribute a high school photo using the Connect & Contribute Portal.'],
   steps: [
@@ -38,12 +48,15 @@ const CONTRIBUTE_PHOTO: FeatureStory = {
   ],
   closing: ['Help complete their baseball journey, one photograph at a time.', 'CONNECT. CONTRIBUTE. REMEMBER.'],
   button: { label: 'Start contributing', href: 'school' },
+  digestImage: { path: `${P}contribute-photo-thumb.jpg`, caption: 'The finished player card, ready to approve.' },
 };
 
 // Connect, national (Pete, Nov 30 2026: this one happens to be Hamilton's Coach Woods).
 const CONNECT: FeatureStory = {
+    slug: 'woods',
     kicker: 'YAT?STATS NEWS | Hamilton, Arizona', title: 'A Field That Will Forever Connect Generations',
     image: { path: `${P}hamilton-connect-coach-woods.jpg`, alt: 'Mike Woods, Head Coach, Hamilton Huskies' },
+    inset: 1,
     paragraphs: [
       'For 28 seasons, Coach Mike Woods built something far greater than a championship baseball program. He built a community.',
       'While ten state championships will forever be part of his remarkable legacy, perhaps his greatest accomplishment was his ability to connect people — and keep them connected long after their playing days ended.',
@@ -61,6 +74,7 @@ const CONNECT: FeatureStory = {
 // Remember, per school.
 const REMEMBER: Record<number, FeatureStory> = {
   5004: {
+    slug: 'hamilton-2017-state-champions',
     kicker: 'YAT?STATS NEWS | Hamilton, Arizona', title: 'The 2017 State Championship Team',
     image: { path: `${P}hamilton-remember-2017-state-champions.jpg`, alt: 'Hamilton Huskies, 2017 State Champions' },
     paragraphs: ['23 Players who played on that team went on to play at the next level.'],
@@ -70,4 +84,60 @@ const REMEMBER: Record<number, FeatureStory> = {
 
 export function gazetteFeatures(hsid: number): FeatureSet {
   return { connect: CONNECT, contribute: CONTRIBUTE_PHOTO, remember: REMEMBER[hsid] };
+}
+
+/**
+ * The stories live online, on the blog (Pete, Nov 30 2026: "if we kept these Connect and Contribute
+ * stories online, like blog.yatstats.com/connect/woods, then the Digest can just include links to
+ * those blog posts. That was the original idea."). The Gazette prints them in full; the Digest links.
+ */
+export type FeatureSection = 'connect' | 'contribute' | 'remember' | 'tournament';
+
+// The READ MORE page behind the newsletters' setup line (Pete, Nov 30 2026, his words; only
+// "wins concurrently with with" corrected to "runs concurrently with"). The scoring is worded from
+// the site's rules drawer (src/components/bracket/BracketRules.tsx).
+export const TOURNAMENT: FeatureStory = {
+  slug: 'how-it-works',
+  kicker: 'YAT?STATS Alumni Fantasy Bracket Tournament',
+  title: 'A Season-Long, 10-Round Tournament That Culminates With a Bang',
+  paragraphs: [
+    'Only 1 of the 1,024 alumni fantasy rosters will go undefeated for 10 Rounds (rounds last 3 weeks in real time, which equals 3 games in fantasy time).',
+    "But you shouldn't fret if your team is eliminated from bracket play. A second season-long contest runs concurrently with single-elimination bracket play. The 1,024 teams have been broken up into 8 regions of 128 teams. The one team from each region with the most total runs scored after the 10 rounds have been completed will play in an 8-team single-elimination bracket, with that winner playing the bracket winner in the Inaugural YAT?STATS Alumni Fantasy World Series.",
+  ],
+  // How alumni fantasy runs are determined (Pete, Nov 30 2026, his words; typos corrected and the
+  // 9th-inning sentence completed). Facts checked against src/components/bracket/BracketRules.tsx.
+  steps: [
+    { title: 'How alumni fantasy runs are determined', images: [], text: "Runs are awarded to an alumni fantasy roster based on each school's active alumni's real-world game results and how they compare to another high school's active alumni's results." },
+    { title: '', images: [], text: 'Because roster sizes can vary, we decided to use an offensive and a defensive indicator that uses averages as they relate to the level the player plays at.' },
+    { title: '', images: [], text: 'So position players are judged on their daily (innings 1–7) and weekly (inning 8) OPS+. The higher the better. League average is 100.',
+      formula: 'OPS+ = 100 × (OBP ÷ league OBP + SLG ÷ league SLG − 1)' },
+    { title: '', images: [], text: "Pitchers, on the other hand, are looking for the lowest possible number. A league-average FIP- is 100. The statistic measures a pitcher's performance independent of his team's defensive play. The lower the better.",
+      formula: "FIP- = 100 × FIP ÷ league FIP\nFIP = (13 × HR + 3 × (BB + HBP) − 2 × K) ÷ IP + the level's FIP constant" },
+    { title: '', images: [], text: 'Each alumni fantasy pitching staff as a whole is compared to its fantasy competitor using its cumulative FIP-, weighted by outs recorded at each level.' },
+    { title: '', images: [], text: "If this is sounding complicated, just think of it this way. Each day (which equates to one fantasy inning) has an offensive and a defensive run up for grabs. Any team whose pitching and hitting stats are better than its opponent's is awarded 2 runs that inning. Teams can each earn 1 run, or there's even a possibility that neither team is eligible to receive a run." },
+    { title: '', images: [], text: "The 8th inning uses the same scoring rules, but based on the team's weekly average." },
+    { title: '', images: [], text: "Only one run is awarded in the 9th inning. It goes to the fantasy team whose active alumni's real-life teams have the better weekly W-L record, regardless of whether the alumnus played or not." },
+  ],
+  links: [
+    { label: 'Sweepstakes rules', url: 'https://blog.yatstats.com/sweepstakes-rules' },
+  ],
+  link: { label: 'Read full scoring and tiebreaker rules', href: 'school', hash: 'sec-fantasy' },
+};
+export const BLOG_BASE = 'https://blog.yatstats.com';
+export function blogStories(): { section: FeatureSection; story: FeatureStory; hsid?: number }[] {
+  return [
+    { section: 'connect', story: CONNECT },
+    { section: 'contribute', story: CONTRIBUTE_PHOTO },
+    ...Object.entries(REMEMBER).map(([hsid, story]) => ({ section: 'remember' as const, story, hsid: Number(hsid) })),
+    { section: 'tournament', story: TOURNAMENT },
+  ];
+}
+export function blogStory(section: string, slug: string) {
+  return blogStories().find(x => x.section === section && x.story.slug === slug);
+}
+/** The story's blog address; a school's own site rides along so its buttons go back there. */
+export function blogUrl(section: FeatureSection, story: FeatureStory, school?: string): string {
+  const url = new URL(`/${section}/${story.slug}`, BLOG_BASE);
+  if (school) url.searchParams.set('school', school);
+  return url.toString();
 }

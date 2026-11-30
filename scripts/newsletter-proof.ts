@@ -85,6 +85,23 @@ async function main() {
       } finally { await db.query('ROLLBACK').catch(() => {}); db.release(); await pool.end(); }
     }
   }
+  // The Digest's game story, likewise: written at proof time by the publish step under review.
+  if (edition === 'daily' && facts.rows.daily_game_stories.length) {
+    const stored = facts.rows.daily_game_stories[0] as Record<string, any>;
+    const pool = new Pool({ connectionString: qa, max: 1, ssl: { rejectUnauthorized: false } });
+    const db = await pool.connect();
+    try {
+      await db.query('BEGIN');
+      const prepared = await prepareNewsletterPublication(db, { season: '2027', cutoffAt: addDays(date, 1) + 'T11:00:00Z', expectedBranch: process.env.PROOF_QA_BRANCH || '',
+        expectedEndpoint: new URL(qa).hostname, publicationTarget: 'isolated', historicalReplay: true, date });
+      const fresh = (prepared.facts.stories as Record<string, any>[]).find(r => Number(r.game_id) === Number(stored.game_id) && Number(r.region) === Number(stored.region) && Number(r.hsid) === hsid);
+      if (fresh) { stored.title = fresh.title; stored.story = fresh.story; editorialNote = 'story computed at proof time by the publish step under review; nothing written'; }
+      else editorialNote = 'publish step found no story for this school today; stored story used';
+    } catch (err) {
+      // The saved games have moved past this day (a later replay day): show the stored story.
+      editorialNote = 'stored story used (publish step could not rerun this day: ' + String((err as Error).message || err) + ')';
+    } finally { await db.query('ROLLBACK').catch(() => {}); db.release(); await pool.end(); }
+  }
   const rendered = renderFinishedEdition(facts, { baseUrl: arg('base') || 'https://mike-crozite-template.vercel.app', imageEnv: process.env });
   if (rendered.layoutVersion !== layout) throw new Error(`Rendered layout ${rendered.layoutVersion} differs from ${layout}`);
 
@@ -96,7 +113,7 @@ async function main() {
   const images = [...new Set([...rendered.html.matchAll(/<img[^>]+src="([^"]+)"/g)].map(m => m[1].replace(/&amp;/g, '&')))];
   const { chromium } = createRequire(path.join(process.cwd(), 'package.json'))('playwright');
   const browser = await chromium.launch();
-  const report: Record<string, unknown> = { editorial: edition === 'weekly' ? editorialNote : undefined, subject: rendered.subject, layout: rendered.layoutVersion, date, images: images.length, notes: rendered.notes };
+  const report: Record<string, unknown> = { editorial: editorialNote, subject: rendered.subject, layout: rendered.layoutVersion, date, images: images.length, notes: rendered.notes };
   try {
     for (const [label, width] of [['Mobile', 390], ['Desktop', 1280]] as const) {
       const page = await browser.newPage({ viewport: { width, height: 900 }, deviceScaleFactor: 2 });
