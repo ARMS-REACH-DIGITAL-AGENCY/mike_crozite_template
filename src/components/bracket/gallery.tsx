@@ -237,6 +237,39 @@ export function eliminations(index: Index) {
   }
   return out;
 }
+// When each school is knocked out of the bracket (Pete, Nov 30 2026): the week of its second
+// loss in a round's series. The series' third game is still played, but a school that has lost
+// two is out from that game on, so the leaderboard's bracket mark comes off then.
+export function bracketKnockouts(index: Index) {
+  const out = new Map<number, { round: number; week: number }>();
+  for (const r of index.rounds) {
+    for (const s of r.series) {
+      const losses = new Map<number, number>();
+      for (const g of s[7]) {
+        const winner = g[6];
+        if (winner == null) continue;
+        const loser = winner === s[1] ? s[2] : winner === s[2] ? s[1] : null;
+        if (loser == null) continue;
+        const n = (losses.get(loser) || 0) + 1;
+        losses.set(loser, n);
+        if (n === 2 && !out.has(loser)) out.set(loser, { round: r.r, week: g[1] });
+      }
+    }
+  }
+  return out;
+}
+// The bracket winner (Pete, Nov 30 2026): the winner of the last round's one series, once the
+// other finalist's second loss in it is final (decided: the last final week). Null until then.
+export function bracketWinner(index: Index, decided: number, knockouts = bracketKnockouts(index)): number | null {
+  const last = [...index.rounds].sort((a, b) => b.r - a.r)[0];
+  if (!last || last.series.length !== 1) return null;
+  const s = last.series[0];
+  for (const [winner, loser] of [[s[1], s[2]], [s[2], s[1]]]) {
+    const k = knockouts.get(loser);
+    if (k && k.round === last.r && k.week <= decided) return winner;
+  }
+  return null;
+}
 export const ip = (outs: number) => `${Math.floor(outs / 3)}.${outs % 3}`;
 export const rate = (v: number) => (v >= 1 ? v.toFixed(3) : v.toFixed(3).replace(/^0/, ''));
 
