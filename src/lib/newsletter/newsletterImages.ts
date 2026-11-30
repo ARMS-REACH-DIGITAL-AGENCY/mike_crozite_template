@@ -151,7 +151,10 @@ export async function dailyBoardPictures(db: ImageDatabase, o: { date: string; s
       .map(g => { const b = byGame.get([g.week, g.region, g.game_id].join('/'));
         return { away: side(g, 'away'), home: side(g, 'home'), framed: g === home, bracket: b?.stage === 'bracket',
           status: seriesStatus(bracket, b!, o.date, String(g.home_label ?? ''), String(g.away_label ?? '')) }; });
-    pictures.push({ kind: 'board', file: `${o.date}/${hsid}.png`, html: ready(regionBoardHtml({ label: 'Region ' + home.region, games, medallion: o.assets.medallion, bracketIcon: o.assets.bracketIcon, fontCss: o.assets.fontCss })),
+    // A Total Runs game is stored in region 0: the board shows the school's bracket region.
+    const region = Number(home.region) >= 1 ? Number(home.region)
+      : Number(bracket.find(r => r.stage === 'bracket' && (Number(r.home_hsid) === hsid || Number(r.away_hsid) === hsid))?.region ?? home.region);
+    pictures.push({ kind: 'board', file: `${o.date}/${hsid}.png`, html: ready(regionBoardHtml({ label: 'Region ' + region, games, medallion: o.assets.medallion, bracketIcon: o.assets.bracketIcon, fontCss: o.assets.fontCss })),
       selector: '#board', width: 1200, height: 2000, transparent: true });
   }
   return { pictures, skipped };
