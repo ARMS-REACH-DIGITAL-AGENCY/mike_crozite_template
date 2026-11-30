@@ -78,10 +78,13 @@ export default async function BlogStoryPage({ params, searchParams }: { params: 
         ))}
         <div style={{ clear: 'both' }} />
         {story.steps?.map((step, i) => (
-          <section key={i} style={{ margin: '26px 0 8px' }}>
-            <h2 style={{ margin: '0 0 8px', font: '700 22px/1.25 Georgia, "Times New Roman", serif', color: INK }}>{step.title}</h2>
-            <p style={P}>{step.text}</p>
-            <div style={{ display: 'grid', gridTemplateColumns: step.images.length > 1 ? '1fr 1fr' : '1fr', gap: 12, maxWidth: step.images.length > 1 ? '100%' : 320 }}>
+          <section key={i} style={{ margin: step.title ? '26px 0 8px' : '0 0 8px' }}>
+            {step.title && <h2 style={{ margin: '0 0 8px', font: '700 22px/1.25 Georgia, "Times New Roman", serif', color: INK }}>{step.title}</h2>}
+            {step.text && <p style={P}>{step.text}</p>}
+            {step.formula && (
+              <p style={{ margin: '0 0 16px', padding: '10px 14px', background: '#f3f4ee', borderRadius: 6, font: '600 15px/1.6 Arial, Helvetica, sans-serif', color: INK, whiteSpace: 'pre-line', textAlign: 'center' }}>{step.formula}</p>
+            )}
+            {step.images.length > 0 && <div style={{ display: 'grid', gridTemplateColumns: step.images.length > 1 ? '1fr 1fr' : '1fr', gap: 12, maxWidth: step.images.length > 1 ? '100%' : 320 }}>
               {step.images.map((m, j) => (
                 <figure key={j} style={{ margin: 0 }}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -89,7 +92,7 @@ export default async function BlogStoryPage({ params, searchParams }: { params: 
                   <figcaption style={{ margin: '6px 0 0', font: '400 13px/1.4 Arial, Helvetica, sans-serif', color: MUTED }}>{m.caption}</figcaption>
                 </figure>
               ))}
-            </div>
+            </div>}
           </section>
         ))}
         {story.closing?.map((c, i) => <p key={i} style={{ ...P, fontWeight: i === story.closing!.length - 1 ? 700 : 400, textAlign: 'center' }}>{c}</p>)}

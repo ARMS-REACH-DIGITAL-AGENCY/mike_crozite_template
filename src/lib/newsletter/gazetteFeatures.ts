@@ -15,7 +15,7 @@ export type FeatureStory = {
   inset?: number;
   paragraphs: string[];
   /** Illustrated steps, two pictures to a row. */
-  steps?: { title: string; text: string; images: { path: string; caption: string }[] }[];
+  steps?: { title: string; text: string; images: { path: string; caption: string }[]; formula?: string }[];
   closing?: string[];
   /** 'school': the fan's own school site; 'hamilton': hamilton.az.yatstats.com (a national story's home). */
   link?: { label: string; href: 'school' | 'hamilton'; hash?: string };
@@ -104,15 +104,24 @@ export const TOURNAMENT: FeatureStory = {
     'Only 1 of the 1,024 alumni fantasy rosters will go undefeated for 10 Rounds (rounds last 3 weeks in real time, which equals 3 games in fantasy time).',
     "But you shouldn't fret if your team is eliminated from bracket play. A second season-long contest runs concurrently with single-elimination bracket play. The 1,024 teams have been broken up into 8 regions of 128 teams. The one team from each region with the most total runs scored after the 10 rounds have been completed will play in an 8-team single-elimination bracket, with that winner playing the bracket winner in the Inaugural YAT?STATS Alumni Fantasy World Series.",
   ],
-  steps: [{ title: 'How a game is scored', images: [], text: [
-    'Each week is one nine-inning game between two schools.',
-    'Innings 1–7 are Monday to Sunday. Each day, one run goes to the school whose alumni hit better (OPS+) and one to the school whose alumni pitched better (FIP-, lower is better).',
-    "Inning 8 does the same for the whole week. Inning 9 is one run for the better W-L% of the alumni's real teams that week. Most runs wins.",
-  ].join(' ') }],
+  // How alumni fantasy runs are determined (Pete, Nov 30 2026, his words; typos corrected and the
+  // 9th-inning sentence completed). Facts checked against src/components/bracket/BracketRules.tsx.
+  steps: [
+    { title: 'How alumni fantasy runs are determined', images: [], text: "Runs are awarded to an alumni fantasy roster based on each school's active alumni's real-world game results and how they compare to another high school's active alumni's results." },
+    { title: '', images: [], text: 'Because roster sizes can vary, we decided to use an offensive and a defensive indicator that uses averages as they relate to the level the player plays at.' },
+    { title: '', images: [], text: 'So position players are judged on their daily (innings 1–7) and weekly (inning 8) OPS+. The higher the better. League average is 100.',
+      formula: 'OPS+ = 100 × (OBP ÷ league OBP + SLG ÷ league SLG − 1)' },
+    { title: '', images: [], text: "Pitchers, on the other hand, are looking for the lowest possible number. A league-average FIP- is 100. The statistic measures a pitcher's performance independent of his team's defensive play. The lower the better.",
+      formula: "FIP- = 100 × FIP ÷ league FIP\nFIP = (13 × HR + 3 × (BB + HBP) − 2 × K) ÷ IP + the level's FIP constant" },
+    { title: '', images: [], text: 'Each alumni fantasy pitching staff as a whole is compared to its fantasy competitor using its cumulative FIP-, weighted by outs recorded at each level.' },
+    { title: '', images: [], text: "If this is sounding complicated, just think of it this way. Each day (which equates to one fantasy inning) has an offensive and a defensive run up for grabs. Any team whose pitching and hitting stats are better than its opponent's is awarded 2 runs that inning. Teams can each earn 1 run, or there's even a possibility that neither team is eligible to receive a run." },
+    { title: '', images: [], text: "The 8th inning uses the same scoring rules, but based on the team's weekly average." },
+    { title: '', images: [], text: "Only one run is awarded in the 9th inning. It goes to the fantasy team whose active alumni's real-life teams have the better weekly W-L record, regardless of whether the alumnus played or not." },
+  ],
   links: [
     { label: 'Sweepstakes rules', url: 'https://blog.yatstats.com/sweepstakes-rules' },
   ],
-  link: { label: "Full rules on your school's Fantasy Bracket Tourney tab", href: 'school', hash: 'sec-fantasy' },
+  link: { label: 'Read full scoring and tiebreaker rules', href: 'school', hash: 'sec-fantasy' },
 };
 export const BLOG_BASE = 'https://blog.yatstats.com';
 export function blogStories(): { section: FeatureSection; story: FeatureStory; hsid?: number }[] {

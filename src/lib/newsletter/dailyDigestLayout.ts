@@ -185,16 +185,19 @@ const FANTASY_HEADING = 'YAT?STATS Alumni Fantasy Bracket Tournament Results';
 // How a game is scored, in its own box under the scoreboard (Pete, Nov 30 2026: the story stays in
 // the fantasy world; the scoring is explained separately). Words from the site's rules drawer
 // (src/components/bracket/BracketRules.tsx); the full rules are on the Fantasy Bracket Tourney tab.
+// Pete's own words (Nov 30 2026), the short part of "How alumni fantasy runs are determined";
+// the whole explanation, with the formulas, is on the tournament page.
+export const SCORING_HEADING = 'How alumni fantasy runs are determined';
 export const SCORING_LINES = [
-  'Each week is one nine-inning game between two schools.',
-  'Innings 1–7 are Monday to Sunday. Each day, one run goes to the school whose alumni hit better (OPS+) and one to the school whose alumni pitched better (FIP-, lower is better).',
-  "Inning 8 does the same for the whole week. Inning 9 is one run for the better W-L% of the alumni's real teams that week. Most runs wins.",
+  "Each day (which equates to one fantasy inning) has an offensive and a defensive run up for grabs. Any team whose pitching and hitting stats are better than its opponent's is awarded 2 runs that inning. Teams can each earn 1 run, or there's even a possibility that neither team is eligible to receive a run.",
+  "The 8th inning uses the same scoring rules, but based on the team's weekly average.",
+  "Only one run is awarded in the 9th inning. It goes to the fantasy team whose active alumni's real-life teams have the better weekly W-L record, regardless of whether the alumnus played or not.",
 ];
 function scoringBox(rulesUrl?: string): string {
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:separate;margin:12px 0 0"><tr><td bgcolor="#f3f4ee" style="background:#f3f4ee;border-radius:8px;padding:10px 12px;text-align:left">`
-    + `<div style="font:bold 11px/1.3 Arial,Helvetica,sans-serif;letter-spacing:2px;text-transform:uppercase;color:#173b21;margin:0 0 5px">How a game is scored</div>`
+    + `<div style="font:bold 11px/1.3 Arial,Helvetica,sans-serif;letter-spacing:2px;text-transform:uppercase;color:#173b21;margin:0 0 5px">${escapeHtml(SCORING_HEADING)}</div>`
     + SCORING_LINES.map(t => `<div style="font:12px/1.45 Arial,Helvetica,sans-serif;color:#444;margin:0 0 4px">${escapeHtml(t)}</div>`).join('')
-    + (safeUrl(rulesUrl) ? `<div style="font:bold 12px/1.3 Arial,Helvetica,sans-serif;margin:6px 0 0">${link('Full rules on the Fantasy Bracket Tourney tab →', rulesUrl)}</div>` : '')
+    + (safeUrl(rulesUrl) ? `<div style="font:bold 12px/1.3 Arial,Helvetica,sans-serif;margin:6px 0 0">${link('Read full scoring and tiebreaker rules →', rulesUrl)}</div>` : '')
     + `</td></tr></table>`;
 }
 // A section's label, left, with a red accent bar.
@@ -315,7 +318,7 @@ export function renderDailyDigestLayout(input: DailyDigestLayoutInput): { html: 
     input.favoriteRows.length ? input.favoriteRows.map(row => [row.player_name, [row.team_name, row.level].filter(Boolean).join(' · '), row.line].filter(Boolean).join('\n')).join('\n\n') : emptyFavorites,
     input.transactions?.length ? ['TRANSACTIONS', ...input.transactions.map(t => t.text)].join('\n') : '',
     safeUrl(links.favorites) ? `Add or change your favorite players: ${safeUrl(links.favorites)}` : '', FANTASY_HEADING.toUpperCase(), input.story ? [input.story.title, input.story.story, safeUrl(presentation.tournamentUrl) ? `Read more: ${safeUrl(presentation.tournamentUrl)}` : '', ...input.story.shoutouts].filter(Boolean).join('\n') : 'Follow your school’s alumni on the scoreboard below.', scoreboardText,
-    safeUrl(links.scoreboard), ['HOW A GAME IS SCORED', ...SCORING_LINES].join('\n'), ddCards.length ? 'THE DAILY DOUBLE: DID YOU KNOW...?' : '', dailyImage ? [presentation.dailyDouble?.alt || 'Community news', safeUrl(presentation.dailyDouble?.url)].filter(Boolean).join('\n') : '', partnerImage && sponsor ? [sponsor.name, safeUrl(sponsor.url)].filter(Boolean).join('\n') : '',
+    safeUrl(links.scoreboard), [SCORING_HEADING.toUpperCase(), ...SCORING_LINES].join('\n'), ddCards.length ? 'THE DAILY DOUBLE: DID YOU KNOW...?' : '', dailyImage ? [presentation.dailyDouble?.alt || 'Community news', safeUrl(presentation.dailyDouble?.url)].filter(Boolean).join('\n') : '', partnerImage && sponsor ? [sponsor.name, safeUrl(sponsor.url)].filter(Boolean).join('\n') : '',
     editorialText('Connect', presentation.connect), editorialText('Contribute', presentation.contribute), editorialText('Remember', presentation.remember), 'CONNECT. CONTRIBUTE. REMEMBER.', safeUrl(links.home),
   ].filter(Boolean).join('\n\n');
   return { html, text };
