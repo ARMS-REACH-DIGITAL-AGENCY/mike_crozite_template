@@ -39,7 +39,7 @@ fails is still linked from the email (a broken image).
    Once a fan's whole edition is certain, the email is built and waits.
 4. **Each picture and story carries a stamp of the numbers it was made
    from.** It is redone only if those numbers change, for example from the
-   overnight INDY files or a 3:00 AM stats correction.
+   overnight INDY files or a stat correction in a live feed.
 5. **At 4:00 AM the job only checks and sends.** It compares the stamps with
    the final numbers and redoes the few that changed. Any scoreboard picture
    still missing goes out as the same games in a plain table, never as a
@@ -61,6 +61,15 @@ evening builder reads college finals from the Presto feeds once they are
 connected (`docs/yat-key-transition.md`: the PrestoSports API goes live after
 the YAT ID key transition). INTERNATIONAL has no live source named yet; ask
 Pete.
+
+## Not a source: The Baseball Cube (Pete, Nov 30 2026)
+
+The bracket tournament's daily scores never rely on The Baseball Cube (TBC).
+It is at most a backup, and even then what it gives us today is not enough:
+each player's season totals as they stand at the end of the day. There are no
+daily box scores, only a guess at a day's line from the change between two
+daily files. Daily lines come from the live feeds: MLB Stats API, the INDY
+feeds, and the PrestoSports API for college.
 
 ## Status
 
