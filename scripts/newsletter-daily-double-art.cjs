@@ -9,7 +9,7 @@ const [,, out, variant, ...cards] = process.argv; // cards: "image::badge::mode"
 const b64 = (f) => 'data:' + (f.endsWith('.png') ? 'image/png' : f.endsWith('.webp') ? 'image/webp' : 'image/jpeg') + ';base64,' + fs.readFileSync(f).toString('base64');
 (async () => {
   const W = 1200, CW = 450, CH = 630, GAP = 36, PILL = Math.round(CW * 1.06);
-  const LW = 1196, LTOP = 6, FLAT = LTOP + Math.round(LW * 300 / 1080), TOP = FLAT + 14; // the starburst's flat bottom edge; the cards tuck under it
+  const LW = 1196, LTOP = 6, FLAT = LTOP + Math.round(LW * 346 / 1080), TOP = FLAT + 12; // the starburst's flat bottom edge; the cards tuck under it
   const n = cards.length, total = n * CW + (n - 1) * GAP, x0 = (W - total) / 2;
   const font = fs.readFileSync(path.join(process.cwd(), 'public/fonts/lilita-one-latin.woff2')).toString('base64');
   const logo = b64(path.join(process.cwd(), 'public/img/newsletter/daily-double/logo-flat.png'));
@@ -29,7 +29,7 @@ const b64 = (f) => 'data:' + (f.endsWith('.png') ? 'image/png' : f.endsWith('.we
     .callout{z-index:3;transform:translate(-50%,-50%);background:#fff;color:#173b21}
     .callout:before{content:"";position:absolute;left:50%;bottom:-25px;transform:translateX(-50%);border-left:17px solid transparent;border-right:17px solid transparent;border-top:21px solid #173b21}
     .callout:after{content:"";position:absolute;left:50%;bottom:-16px;transform:translateX(-50%);border-left:11px solid transparent;border-right:11px solid transparent;border-top:14px solid #fff}
-  </style></head><body><div id="c">${cardHtml}<div class="callout" style="left:${W / 2}px;top:${FLAT}px">DID YOU KNOW...?</div><img src="${logo}" style="position:absolute;left:${(W - LW) / 2}px;top:${LTOP}px;width:${LW}px;z-index:0;filter:drop-shadow(7px 0 0 #fff) drop-shadow(-7px 0 0 #fff) drop-shadow(0 7px 0 #fff) drop-shadow(0 -7px 0 #fff) drop-shadow(0 3px 6px rgba(0,0,0,.25))"></div></body></html>`;
+  </style></head><body><div id="c">${cardHtml}<div class="callout" style="left:${W / 2}px;top:${FLAT - 40}px">DID YOU KNOW...?</div><img src="${logo}" style="position:absolute;left:${(W - LW) / 2}px;top:${LTOP}px;width:${LW}px;z-index:0;filter:drop-shadow(7px 0 0 #fff) drop-shadow(-7px 0 0 #fff) drop-shadow(0 7px 0 #fff) drop-shadow(0 -7px 0 #fff) drop-shadow(0 3px 6px rgba(0,0,0,.25))"></div></body></html>`;
   const b = await chromium.launch(); const p = await b.newPage({ deviceScaleFactor: 1 });
   await p.setContent(html); await p.evaluate(() => document.fonts.ready); await p.evaluate(() => Promise.all([...document.images].map(i => i.decode())));
   await (await p.$('#c')).screenshot({ path: out });
