@@ -131,6 +131,9 @@ export function dailyGameStory(f: DailyStoryFacts): { title: string; story: stri
   if (f.mine && !f.theirs) {
     const what = m > t && f.mineBefore <= f.theirsBefore ? 'TAKES THE LEAD' : m === t ? `TIES IT IN THE ${inning.toUpperCase()}` : m > t ? `ADDS ${RUNS(f.mine)}` : `CHIPS AWAY`;
     title = star ? (star.kind === 'pit' ? `${last(star.name).toUpperCase()} DEALS, ${SS} ${what}` : star.homers ? `${last(star.name).toUpperCase()} GOES DEEP, ${SS} ${what}` : `${last(star.name).toUpperCase()} SPARKS ${SS}`) : `${SS} ${what}`;
+  } else if (f.theirs && !f.mine && m > t) {
+    // The fan's school is still ahead: the headline stays with it.
+    title = `${SS} STILL LEADS ${m}-${t}`;
   } else if (f.theirs && !f.mine) {
     const what = t > m && f.theirsBefore <= f.mineBefore ? 'TAKES THE LEAD' : t === m ? 'TIES IT' : t > m ? `ADDS ${RUNS(f.theirs)}` : 'CHIPS AWAY';
     title = star ? `${last(star.name).toUpperCase()} AND ${OO} ${what === 'TIES IT' ? 'TIE IT' : what.replace(/^TAKES/, 'TAKE').replace(/^ADDS/, 'ADD').replace(/^CHIPS/, 'CHIP')}` : `${OO} ${what}`;

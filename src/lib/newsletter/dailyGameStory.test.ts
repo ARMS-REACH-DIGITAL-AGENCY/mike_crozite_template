@@ -29,6 +29,8 @@ test('a quiet day, a weak line and a Total Runs game', () => {
   assert.doesNotMatch(quiet.story, /Swift/, 'only a day worth bragging about leads a story');
   assert.match(quiet.story, /Hamilton leads 3-0 after 4, with three more days/);
   assert.match(quiet.story, /Total Runs/);
+  const still = dailyGameStory({ ...base, k: 5, mine: 0, theirs: 1, mineBefore: 5, theirsBefore: 0, myStars: [] });
+  assert.equal(still.title, 'HAMILTON STILL LEADS 5-1');
   const g3 = dailyGameStory({ ...base, gameNo: 3, series: { mine: 1, theirs: 1 }, mine: 0, theirs: 2, myStars: [],
     theirStars: [{ name: 'Joe Schiefer', kind: 'pit', value: 40, club: 'Somerset Patriots', level: 'DOUBLE-A', line: '6.0 IP, 2 H, 0 ER, 8 K, W' }] });
   assert.equal(g3.title, 'SCHIEFER AND CAMPO VERDE TAKE THE LEAD');
