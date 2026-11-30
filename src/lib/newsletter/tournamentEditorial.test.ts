@@ -57,3 +57,10 @@ test('write-ups name the big-league alumni: MLB first, never lower levels (Pete,
  assert.match(up.items[1].text,/Big-league names on both sides: Cody Bellinger \(Chicago Cubs, MLB\) for School 4, Drew Swift \(Reno Aces, TRIPLE-A\) for School 3\./);
  assert.doesNotMatch(up.items[1].text,/Joe Minor/);
 });
+test("Pete's featured stars are named first at their school, even in a week they didn't play (Nov 30 2026)",()=>{
+ // Hamilton (5004): Cody Bellinger is featured. Its opponent has an MLB alum who did play.
+ const g1=[game(1,1,5004,2,65,64,5004,{home_school_name:'Hamilton (Chandler,AZ)'})];
+ const lines:Parameters<typeof buildTournamentEditorial>[1]=[['2','YAT9','Some Pitcher','2026-04-03','p',[3,0,0],'1','Reno Aces','TRIPLE-A','TRIPLE-A','Opp',[0,0,0,0],true,'9']];
+ const up=selectTournamentEditorial(buildTournamentEditorial(g1,lines,1,'2026-04-06T11:00:00Z'),5004,3).regions!.find(r=>r.region===3)!;
+ assert.match(up.items[1].text,/Big-league names on both sides: Cody Bellinger for Hamilton, Some Pitcher \(Reno Aces, TRIPLE-A\) for School 2\./);
+});

@@ -1,3 +1,5 @@
+import { FEATURED_STARS } from './featuredStars';
+const FEATURED=new Set(FEATURED_STARS.map(f=>f.hsid));
 // Publication only. Freeze the editorial material alongside the weekly box
 // score. Future scheduled pairings are shown only when both teams had clinched
 // by this edition's cutoff; never read a later game's runs or winner.
@@ -72,8 +74,14 @@ export function buildTournamentEditorial(games:Game[],lines:Line[],week:number,c
   // Each school's big-league alumni who played this week (Pete, Nov 29 2026: name the players
   // who draw attention). MLB first, then TRIPLE-A; the busiest first.
   const LEVELS=['MLB','TRIPLE-A'];
-  const starsBy=new Map<number,{name:string;club:string;level:string;rank:number;work:number}[]>();
+  const starsBy=new Map<number,{name:string;club:string;level:string;rank:number;work:number;id?:string}[]>();
+  // Pete's featured stars come first at their schools, in his order, whether or not they played this week.
+  FEATURED_STARS.forEach((f,i)=>{const list=starsBy.get(f.hsid)||starsBy.set(f.hsid,[]).get(f.hsid)!;list.push({name:f.name,club:'',level:'',rank:-100+i,work:0,id:f.yatid});});
+  const featured=new Map(FEATURED_STARS.map(f=>[f.yatid,f]));
   for(const l of lines){
+    const fx=featured.get(l[1]);
+    // A featured star is named by name alone: the club he played for that week can be a rehab stop.
+    if(fx)continue;
     if(!l[1]||!l[2]||!l[7]||Date.parse(l[3]+'T23:59:59Z')>=asOf)continue;
     const rank=LEVELS.indexOf(String(l[9]||''));if(rank<0)continue;
     const h=Number(l[0]);if(!h)continue;
@@ -134,7 +142,7 @@ export function selectTournamentEditorial(snapshot:ReturnType<typeof buildTourna
   // the facts with some color. Every school with its seed, city and state.
   const nextDay=snapshot.cutoff?DAY(snapshot.cutoff):'';
   // Star power: a school's best-known alumni this week, e.g. "Cody Bellinger (Chicago Cubs, MLB)".
-  const starsOf=(t:Team,n=2)=>(snapshot.starsBy?.get(t.id)||[]).slice(0,n).map(x=>x.name+' ('+x.club+', '+x.level+')');
+  const starsOf=(t:Team,n=2)=>(snapshot.starsBy?.get(t.id)||[]).slice(0,n).map(x=>x.club?x.name+' ('+x.club+', '+x.level+')':x.name);
   const starLine=(t:Team)=>{const st=starsOf(t);return st.length?' Star power for '+t.name+': '+st.join(' and ')+'.':'';};
   const starPair=(a:Team,b:Team)=>{const x=starsOf(a,1),y=starsOf(b,1);
     return x.length&&y.length?' Big-league names on both sides: '+x[0]+' for '+a.name+', '+y[0]+' for '+b.name+'.':starLine(a)+starLine(b);};
@@ -189,9 +197,11 @@ export function selectTournamentEditorial(snapshot:ReturnType<typeof buildTourna
   const leaders:LeaderWriteUps[]=[1,2,3,4,5,6,7,8].map(r=>{
     const items:EditorialItem[]=[];
     const ups=(snapshot.upcoming||[]).filter(p=>regionOf(p.home.id)===r||regionOf(p.away.id)===r);
-    const big=[...ups].sort((a,b)=>runsOf(b.home.id)+runsOf(b.away.id)-runsOf(a.home.id)-runsOf(a.away.id))[0];
+    // Pete's featured stars first (Nov 30 2026), then the biggest combined run total.
+    const fame=(p:Pairing)=>Number(FEATURED.has(p.home.id))+Number(FEATURED.has(p.away.id));
+    const big=[...ups].sort((a,b)=>fame(b)-fame(a)||runsOf(b.home.id)+runsOf(b.away.id)-runsOf(a.home.id)-runsOf(a.away.id))[0];
     if(big)items.push({region:r,title:'Circle this one: '+short(big.home)+' vs. '+short(big.away),
-      text:label(big.home)+', with '+runsOf(big.home.id)+' season runs, meets '+label(big.away)+', with '+runsOf(big.away.id)+', next week — the biggest combined run total of any Most Runs matchup in Region '+r+'. Every run counts toward the season-long race.'});
+      text:label(big.home)+', with '+runsOf(big.home.id)+' season runs, meets '+label(big.away)+', with '+runsOf(big.away.id)+', next week'+(fame(big)?'.':' — the biggest combined run total of any Most Runs matchup in Region '+r+'.')+starPair(big.home,big.away)+' Every run counts toward the season-long race.'});
     const roles=(x:Spotlight)=>{const [p,q]=[x.a?.role,x.b?.role];return p==='b'&&q==='b'?'share a lineup':p==='p'&&q==='p'?'share a pitching staff':'are teammates, one at the plate and one on the mound,';};
     const tm=spotlights.filter(x=>x.region===r).sort((a,b)=>Number(mine(b))-Number(mine(a))).slice(0,2);
     for(const x of tm){const pick=hash(x.club||'')%3;
