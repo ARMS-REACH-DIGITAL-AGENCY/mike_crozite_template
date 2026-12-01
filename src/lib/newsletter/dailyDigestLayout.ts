@@ -201,8 +201,10 @@ export function readMore(html: string, url?: string): string {
 // The turn from the fan's real stats to the fantasy game (Pete, Nov 30 2026): "give them what
 // they expect first, but then transition them into the fantasy" - not "The Fantasy Desk".
 // The bars' titles (Pete's Dec 1 2026 mock-up), on two lines on purpose.
-const FANTASY_BAR = ['Alumni Fantasy Baseball', 'Bracket Tournament'];
-const CLUBHOUSE_BAR = ['Clubhouse Bulletin Board'];
+// Three lines, none wrapping (Pete, Dec 1 2026 markup).
+const FANTASY_BAR = ['Active Alumni', 'Fantasy Baseball', 'Bracket Tournament'];
+// Two lines, "Bulletin Board" kept together (Pete, Dec 1 2026).
+const CLUBHOUSE_BAR = ['Clubhouse', 'Bulletin Board'];
 // A full-width section bar in the MY FAVORITES style (Pete, Nov 30 2026: "treat it like the My
 // Favorites section"; the little red line didn't read as a divider).
 // How a game is scored, in its own box under the scoreboard (Pete, Nov 30 2026: the story stays in

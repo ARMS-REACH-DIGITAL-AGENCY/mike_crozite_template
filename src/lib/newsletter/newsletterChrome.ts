@@ -34,8 +34,10 @@ export const GREEN = '#173b21', GOLD = '#f5d76e';
 export function brandBar(lines: string[], logo?: string, id?: string): string {
   const img = safeUrl(logo);
   return `<table role="presentation"${id ? ` id="${esc(id)}"` : ''} width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${GREEN}" style="width:100%;border-collapse:collapse;background:${GREEN}"><tr>`
-    + (img ? `<td width="96" valign="middle" bgcolor="${GREEN}" style="width:96px;padding:7px 4px 7px 10px;background:${GREEN}"><img src="${esc(img)}" alt="YAT?STATS" width="86" style="display:block;width:86px;height:auto;border:0"></td>` : '')
-    + `<td class="fav-head" align="right" valign="middle" bgcolor="${GREEN}" style="padding:7px 10px 7px 6px;background:${GREEN};text-align:right;font:bold 15px/1.2 Arial,sans-serif;letter-spacing:.3px;color:${GOLD};text-transform:uppercase">`
+    // A bigger logo, and a title set in lines keeps each line whole (Pete, Dec 1 2026 markup);
+    // a one-line title may still wrap on a narrow phone.
+    + (img ? `<td width="118" valign="middle" bgcolor="${GREEN}" style="width:118px;padding:10px 4px 10px 10px;background:${GREEN}"><img src="${esc(img)}" alt="YAT?STATS" width="108" style="display:block;width:108px;height:auto;border:0"></td>` : '')
+    + `<td class="fav-head" align="right" valign="middle" bgcolor="${GREEN}" style="padding:10px 10px 10px 6px;background:${GREEN};text-align:right;font:bold 15px/1.25 Arial,sans-serif;letter-spacing:.3px;color:${GOLD};text-transform:uppercase${lines.length > 1 ? ';white-space:nowrap' : ''}">`
     + lines.map(esc).join('<br>') + `</td></tr></table>`;
 }
 
