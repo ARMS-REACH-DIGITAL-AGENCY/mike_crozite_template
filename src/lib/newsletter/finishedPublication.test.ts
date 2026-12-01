@@ -122,7 +122,7 @@ test('daily layout keeps saved values', () => {
   assert.doesNotMatch(result.html, /pipeline|approved_by|review-copy|commissioner/i);
   assert.match(result.html, /https:\/\/isolated\.example\.invalid\/5004\?asof=2026-03-25/);
   // Only the shared footer's four tours (Pete's own addresses) go to yatstats.com.
-  assert.doesNotMatch(result.html.replace(/https:\/\/yatstats\.com\/(?:fans|programs|players|partners)\//g, ''), /https:\/\/yatstats\.com/);
+  assert.doesNotMatch(result.html.replace(/https:\/\/yatstats\.com\/(?:fans|programs|players|partners|privacy-policy|terms-and-conditions)\//g, ''), /https:\/\/yatstats\.com/);
   assert.equal(result.facts.presentation?.baseUrl, 'https://isolated.example.invalid/5004?asof=2026-03-25');
   assert.deepEqual(result.hashes, renderFinishedEdition(result.facts).hashes);
   assert.equal(result.hashes.html, createHash('sha256').update(result.html).digest('hex'));
@@ -141,7 +141,7 @@ test('the supplied Daily Digest newspaper template retains its sections and chan
   // Pete, Dec 1 2026: the green bars carry the logo and two-line titles; MORE TO READ is the
   // CLUBHOUSE BULLETIN BOARD; the shared footer closes.
   const sections = ['YOUR HOMETOWN. THEIR NEXT CHAPTER.', 'MY FAVORITES', 'Alumni Fantasy Baseball<br>Bracket Tournament', 'data-slot="',
-    'alt="The Daily Double: Did you know...?"', 'Clubhouse Bulletin Board', '>Connect<', '>Contribute<', '>Remember<', 'CONNECT. CONTRIBUTE. REMEMBER.</div>', '928-928-2228', 'info@yatstats.com'];
+    'alt="The Daily Double: Did you know...?"', 'Clubhouse Bulletin Board', '>Connect<', '>Contribute<', '>Remember<', 'CONNECT. CONTRIBUTE. REMEMBER.</div>', '(928) 928-2228', 'info@yatstats.com', '>Unsubscribe<'];
   const sited = renderFinishedEdition(facts, { baseUrl: 'https://hamilton.az.yatstats.com/' });
   const documentBody = sited.html.slice(sited.html.indexOf('<body')).toLowerCase();
   let previous = -1;

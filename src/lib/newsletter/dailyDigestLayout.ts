@@ -86,6 +86,8 @@ export type DailyDigestPresentation = {
   chrome?: ChromeAssets;
   /** Where names in the stories link to (newsletterLinks.ts). */
   linkBook?: LinkBook;
+  /** The fan's opt-out link (unsubscribe.ts). */
+  unsubscribeUrl?: string;
 };
 
 export type DailyDigestLayoutInput = {
@@ -366,7 +368,7 @@ export function renderDailyDigestLayout(input: DailyDigestLayoutInput): { html: 
     + `<tr><td bgcolor="${RULE}" style="height:2px;line-height:2px;font-size:0;background:${RULE}">&nbsp;</td></tr>`
     + `</table>`;
   // The footer every Digest and Gazette shares (Pete, Dec 1 2026).
-  const footer = sharedFooter({ schoolName: input.schoolName, hub: safeUrl(links.home) ? new URL(safeUrl(links.home)!).origin + '/' : undefined, assets: presentation.chrome });
+  const footer = sharedFooter({ schoolName: input.schoolName, hub: safeUrl(links.home) ? new URL(safeUrl(links.home)!).origin + '/' : undefined, assets: presentation.chrome, unsubscribeUrl: presentation.unsubscribeUrl });
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only"><title>${escapeHtml(input.subject)}</title><style>${STYLE}</style></head><body bgcolor="#ffffff" style="margin:0;padding:0;background:#ffffff"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;border-collapse:collapse;background:#ffffff"><tr><td align="center" bgcolor="#ffffff" style="background:#ffffff"><main class="paper" style="display:block;width:100%;max-width:600px;margin:0 auto;background:#ffffff">${mastheadHtml}<section class="pad favorites" style="background:#ffffff;padding:14px 0 6px">${favoriteHtml}<div style="height:10px;line-height:10px;font-size:0">&nbsp;</div>${txHtml}${safeUrl(links.favorites) ? `<p class="favorite-link" style="margin:10px 0 4px;padding:0 8px;font:bold 12px/1.25 Arial,Helvetica,sans-serif;text-align:center">${link('Add or change your favorite players →', links.favorites)}</p>` : ''}</section><section class="section fantasy" style="text-align:left;background:#ffffff;border-top:0;padding:18px 0 12px">${brandBar(FANTASY_BAR, presentation.chrome?.logo)}<div style="padding:12px 8px 0">${storyHtml}</div>${boardHtml}</section>${dailyDoubleHtml}${(() => { const cards = editorial('Connect', presentation.connect) + editorial('Contribute', presentation.contribute) + editorial('Remember', presentation.remember);
       return cards ? `<section class="more-reads" style="padding:16px 0 8px;background:#ffffff">${brandBar(CLUBHOUSE_BAR, presentation.chrome?.logo)}<div style="padding:12px 8px 0">${cards}</div></section>` : ''; })()}`
     + `${footer.html}</main></td></tr></table></body></html>`;

@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { newsletterImageBase, schoolLogoUrl, dailyDoubleDefaultFile } from './newsletterImages';
 import { tagsIn, schoolUrl, type LinkBook } from './newsletterLinks';
 import { chromeAssets } from './newsletterChrome';
+import { unsubscribeUrl } from './unsubscribe';
 import { gazetteFeatures, blogUrl, TOURNAMENT, defaultRemember, featureHref } from './gazetteFeatures';
 import { dailyDouble, DAILY_DOUBLE_LOGO, type DailyDoubleSlices } from './dailyDouble';
 import { renderWeeklyGazetteLayout, type GazetteBatRow, type GazetteFeature, type GazettePitchRow, type GazetteTables } from './weeklyGazetteLayout';
@@ -320,6 +321,8 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
   book.hub = schoolUrl(book, homeHsid0) || (assetSite ? new URL('/', assetSite).toString() : undefined);
   const hub = book.hub;
   const chrome = assetSite ? chromeAssets(path => new URL('/' + path, assetSite).toString()) : undefined;
+  // Every newsletter carries the fan's own opt-out link (Pete, Dec 1 2026).
+  const unsubscribe = unsubscribeUrl(hub, recipient.firebase_uid ? String(recipient.firebase_uid) : undefined);
   if (cadence === 'daily') {
     const favoriteIds = new Set(facts.selection.favorites.map(yat));
     for (const row of rows.daily_stat_lines) if (!favoriteIds.has(yat(row.yatid))) throw new Error('Daily edition includes a player outside the recipient favorites');
@@ -392,7 +395,7 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
       // the school's public address. A simulation's links go to the review site, which needs a
       // login, so its logo still comes from the school's public address (Pete, Nov 29 2026).
       presentation: { mastheadImage: newsletterImageBase('masthead', options.imageEnv) ? `${newsletterImageBase('masthead', options.imageEnv)}/${Number(recipient.home_hsid)}.png` : undefined,
-        schoolLogo: schoolLogoUrl(Number(recipient.home_hsid)), chrome, linkBook: book, ...presentation, links: { home: section('sec-active'), favorites: section('sec-active'),
+        schoolLogo: schoolLogoUrl(Number(recipient.home_hsid)), chrome, linkBook: book, unsubscribeUrl: unsubscribe, ...presentation, links: { home: section('sec-active'), favorites: section('sec-active'),
         scoreboard: section('sec-fantasy'), ...presentation.links } },
     });
     rowKeys.daily_stat_lines = rows.daily_stat_lines.map(row => [iso(row.stats_date), row.stat_line_id]);
@@ -488,7 +491,7 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
       favorites: recipient.is_superfan && favRows.length ? { count: favRows.length, tables: { batters: fBat, pitchers: fPit, teamOpsPlus: null, teamFipMinus: null, totalWl: [0, 0] } } : undefined,
       linkBook: book, chrome,
       // Every scoreboard picture is one link, to the fan's school's tournament section (Pete, Dec 1 2026).
-      links: { statDrawer: drawer, boards: drawer, hub, readMore: (options.assetBaseUrl || base) ? blogUrl('tournament', TOURNAMENT, new URL('/', options.assetBaseUrl || base).toString()) : undefined },
+      links: { statDrawer: drawer, boards: drawer, hub, unsubscribe, readMore: (options.assetBaseUrl || base) ? blogUrl('tournament', TOURNAMENT, new URL('/', options.assetBaseUrl || base).toString()) : undefined },
       // Connect, Contribute, Remember (Pete, Nov 30 2026): pictures and links from the school's
       // own public site (in a simulation the review site needs a login, so its asset address).
       features: (() => { const site = options.assetBaseUrl || base; if (!site) return undefined;

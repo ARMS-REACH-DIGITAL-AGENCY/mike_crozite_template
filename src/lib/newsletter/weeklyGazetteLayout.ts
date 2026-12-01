@@ -63,7 +63,7 @@ export type WeeklyGazetteInput = {
   /** The fan's favorites' transactions that week, in MLB's own words (Pete, Nov 24 2026). */
   transactions?: { date: string; type: string; text: string }[];
   /** statDrawer: the hub's stat drawer; boards: where every scoreboard picture links (the hub's leaderboard, Pete, Dec 1 2026); hub: the school's address (footer). */
-  links: { statDrawer?: string; readMore?: string; boards?: string; hub?: string };
+  links: { statDrawer?: string; readMore?: string; boards?: string; hub?: string; unsubscribe?: string };
   /** Where names in the stories link to (newsletterLinks.ts). */
   linkBook?: LinkBook;
   /** Link every mention of a name, not only its first (heavier: Gmail clips past ~102 KB). */
@@ -255,7 +255,7 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
       + `<div style="font-weight:bold">${L(m.home)}</div><div style="color:#666;font-size:11px;letter-spacing:.05em">VS.</div><div style="font-weight:bold">${L(m.away)}</div></td>`).join('') + (pairs.length % 2 && i === Math.ceil(pairs.length / 2) - 1 ? '<td width="50%"></td>' : '') + `</tr>`).join('')
     + `</table></div>` : '';
   // The footer every Digest and Gazette shares (Pete, Dec 1 2026).
-  const footer = sharedFooter({ schoolName: school, hub: input.links.hub, assets: input.chrome });
+  const footer = sharedFooter({ schoolName: school, hub: input.links.hub, assets: input.chrome, unsubscribeUrl: input.links.unsubscribe });
   const html = [
     `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(input.subject)}</title><style>${STYLE}</style></head><body style="margin:0;background:#e3e5dc"><div style="width:100%;max-width:600px;margin:0 auto;background:#ffffff;border-top:5px solid #19583f;color:#202820;font-family:Arial,Helvetica,sans-serif">`,
     masthead ? `<div style="padding:14px 12px 4px"><img src="${esc(masthead)}" width="600" alt="Yataboy Gazette" style="display:block;width:100%;max-width:600px;height:auto;margin:0 auto"></div>` : '',
