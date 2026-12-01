@@ -168,10 +168,11 @@ test('the supplied Daily Digest newspaper template retains its sections and chan
   // Without a site address there are no pictures to show, and no placeholders either.
   assert.doesNotMatch(result.html, /The Daily Double: Did you know|>Connect<|is included in this edition/);
   // The simplified masthead (Pete, Nov 24 2026): white, no dateline, no
-  // greeting; the favorites bar carries the date instead of SUPERFAN.
+  // greeting; the favorites bar carries the date instead of SUPERFAN: the day
+  // the stat lines happened, not the day it is sent (Pete, Dec 1 2026).
   assert.match(result.html, /<table role="presentation" class="masthead-table"[^>]*bgcolor="#ffffff"/);
   assert.doesNotMatch(result.html, /class="mast-dateline"|class="intro"|Good morning|SUPERFAN/);
-  assert.match(result.html, />MY FAVORITES<\/td><td[^>]*>Thursday, March 26, 2026<\/td>/);
+  assert.match(result.html, />MY FAVORITES<\/td><td[^>]*>Wednesday, March 25, 2026<\/td>/);
   assert.doesNotMatch(result.html, /FAN FAVORITES|WHERE THEY YAT/);
   // The masthead is the school's Row 2, drawn per school (Pete, Nov 30 2026); no Daily Digest logo.
   assert.match(sited.html, /<img src="[^"]*\/newsletter\/digest\/masthead\/5004\.png" alt="[^"]*The Daily Digest Report"/);
@@ -314,15 +315,29 @@ test('each favorite is two tight lines in one table, with no Next Game (Pete, No
   assert.match(result.html, /<body bgcolor="#ffffff"/);
 });
 
-test('each favorite: name | game line, team | season line, (LEVEL) on a third line; a key for the season lines (Pete, Nov 25 2026)', () => {
+test('each favorite (Pete, Dec 1 2026): name with the day\'s line under it; team, tiny level and SEASON line right; another school\'s player gets his school', () => {
   const facts = fixture();
-  facts.rows.daily_stat_lines[0] = { ...facts.rows.daily_stat_lines[0], player_name: 'Carson Tucker', team_name: 'San Antonio Missions', level: 'DOUBLE-A',
-    line: '2-5 | 2 2B, RBI, 2 R, K\n.270/.329/.363' };
+  const home = Number(facts.recipient.home_hsid);
+  const base = facts.rows.daily_stat_lines[0];
+  facts.rows.daily_stat_lines = [
+    { ...base, player_name: 'Pete Crow-Armstrong', hsid: 2623, team_name: 'Chicago Cubs', level: 'MLB', line: '1-4 | 2B, K\n.280/.372/.570' },
+    { ...base, player_name: 'Carson Tucker', hsid: home, team_name: 'San Antonio Missions', level: 'DOUBLE-A', line: '2-5 | 2 2B, RBI, 2 R, K\n.270/.329/.363' },
+  ];
+  facts.links = { schools: {}, schoolNames: { '2623': 'Mount Lebanon (Pittsburgh, PA)', [String(home)]: 'Home School (Town, AZ)' } };
   const html = renderFinishedEdition(facts).html;
-  assert.match(html, />Carson Tucker<\/span><\/td><td[^>]*><span class="fav-text">2-5 \| 2 2B, RBI, 2 R, K<\/span>/);
-  assert.match(html, />San Antonio Missions<\/span><\/td><td[^>]*><span class="fav-text">\.270\/\.329\/\.363<\/span>/);
-  assert.match(html, /<tr><td[^>]*class="fav-team"[^>]*><span class="fav-text">\(DOUBLE-A\)<\/span><\/td>/);
-  assert.match(html, /Season lines: batters AVG\/OBP\/SLG · pitchers ERA\/WHIP\/FIP/);
+  // The name never wraps, and the day's line sits right under it, not bold.
+  assert.match(html, /class="fav-name" style="[^"]*white-space:nowrap[^"]*"><span class="fav-text" style="font-weight:bold;[^"]*">Carson Tucker<\/span><br><span class="fav-text fav-stat" style="padding-left:6px">2-5 \| 2 2B, RBI, 2 R, K<\/span>/);
+  // Right: team, then "DOUBLE-A SEASON" tiny and light, then the season line (Pete, Dec 1 2026).
+  assert.match(html, />San Antonio Missions<\/span><div style="font-size:9px;[^"]*"><span class="fav-text" style="color:#9aa39d">DOUBLE-A SEASON<\/span><\/div><span class="fav-text fav-slash"[^>]*>\.270\/\.329\/\.363<\/span>/);
+  // The school line only for another school's player; never the fan's own school.
+  assert.match(html, /class="fav-school" style="[^"]*text-align:right[^"]*">Mount Lebanon \(Pittsburgh, PA\)<\/td>/);
+  assert.doesNotMatch(html, /Home School \(Town, AZ\)/);
+  assert.match(html, />SEASON - Batters: AVG\/OBP\/SLG;&nbsp; Pitchers: ERA\/WHIP\/FIP</);
+  // The plain-text part carries the school too.
+  assert.match(renderFinishedEdition(facts).text, /1-4 \| 2B, K\n\.280\/\.372\/\.570\nMount Lebanon \(Pittsburgh, PA\)/);
+  // A player who also belongs to the home school (one person, many schools) gets no school line.
+  facts.links = { ...facts.links, homePlayers: [String(facts.rows.daily_stat_lines[0].yatid)] };
+  assert.doesNotMatch(renderFinishedEdition(facts).html, /class="fav-school"/);
 });
 
 test('the scoreboard: home game first, then the 7 closest schools\' games, nearest first, none twice (Pete, Nov 25 2026)', () => {

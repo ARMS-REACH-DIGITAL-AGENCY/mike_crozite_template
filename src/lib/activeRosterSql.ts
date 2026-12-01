@@ -5,7 +5,10 @@
 // OBP is the official (H + BB + HBP) / (AB + BB + HBP + SF) (Pete, Nov 24 2026).
 import { confirmed2026GameLogPlayersSql } from '@/lib/activeAlumni';
 
-export function buildActiveRosterSql(schoolPlayersFilter: string, statsRowsFilter: string): string {
+// withLevelLines: also return the season line at EVERY level he played this season
+// (batting_levels / pitching_levels), for the Daily Digest (Pete, Dec 1 2026: a
+// season line is never a composite; a player who moved levels shows one per level).
+export function buildActiveRosterSql(schoolPlayersFilter: string, statsRowsFilter: string, withLevelLines = false): string {
   // Verified source IDs are resolved to the canonical school card without
   // rewriting or attaching the duplicate TBC record to the high school.
   const canonicalSourceFilter = statsRowsFilter.replace('playerid::text', 'canonical_playerid::text');
@@ -649,7 +652,19 @@ export function buildActiveRosterSql(schoolPlayersFilter: string, statsRowsFilte
         ) THEN true
         WHEN lb.stat_year IS NULL THEN COALESCE(cg.has_pitching, false)
         ELSE false
-      END AS is_pitcher
+      END AS is_pitcher${withLevelLines ? `,
+      (SELECT jsonb_agg(jsonb_build_object('level', bl.bat_level, 'year', bl.stat_year,
+          'avg', CASE WHEN bl.ab > 0 THEN ROUND(bl.h / bl.ab, 3) END,
+          'obp', CASE WHEN (bl.ab + bl.bb + bl.hbp + bl.sf) > 0 THEN ROUND((bl.h + bl.bb + bl.hbp) / (bl.ab + bl.bb + bl.hbp + bl.sf), 3) END,
+          'slg', CASE WHEN bl.ab > 0 THEN ROUND((bl.h + bl."2b" + (bl."3b" * 2) + (bl.hr * 3)) / bl.ab, 3) END,
+          'pa', bl.ab + bl.bb + bl.hbp + bl.sf))
+        FROM batting_2026_by_level bl WHERE bl.playerid = sp.playerid::text) AS batting_levels,
+      (SELECT jsonb_agg(jsonb_build_object('level', pl.pit_level, 'year', pl.pitch_year,
+          'era', CASE WHEN pl.outs > 0 THEN ROUND((pl.er * 9) / (pl.outs::numeric / 3), 2) END,
+          'whip', CASE WHEN pl.outs > 0 THEN ROUND((pl.hits_allowed + pl.bb) / (pl.outs::numeric / 3), 2) END,
+          'fip', CASE WHEN pl.outs > 0 THEN ROUND((13 * pl.hr_allowed + 3 * (pl.bb + pl.hbp_allowed) - 2 * pl.ko) / (pl.outs::numeric / 3) + 3.10, 2) END,
+          'outs', pl.outs))
+        FROM pitching_2026_by_level pl WHERE pl.playerid::text = sp.playerid::text) AS pitching_levels` : ''}
     FROM school_players sp
     JOIN active_playerids ap ON sp.playerid::text = ap.playerid
     LEFT JOIN latest_batting  lb ON sp.playerid::text = lb.playerid

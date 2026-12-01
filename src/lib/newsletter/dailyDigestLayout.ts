@@ -28,6 +28,8 @@ export type DailyDigestFavoriteRow = {
   next_game?: string;
   team_name?: string;
   level?: string;
+  /** "Mount Lebanon (Pittsburgh, PA)": only for a player from another school. */
+  school?: string;
   line: string;
 };
 
@@ -227,8 +229,9 @@ function editorialText(heading: string, item: DailyDigestEditorial | undefined):
 }
 
 export function renderDailyDigestLayout(input: DailyDigestLayoutInput): { html: string; text: string } {
-  const issue = dateParts(input.issueDateISO);
-  dateParts(input.statsDateISO); // the stats date must still be a valid day
+  dateParts(input.issueDateISO); // the send date must still be a valid day
+  // MY FAVORITES carries the day the stat lines happened, not the send date (Pete, Dec 1).
+  const played = dateParts(input.statsDateISO);
   const presentation = input.presentation ?? {};
   const links = presentation.links ?? {};
   const sponsor = presentation.sponsor;
@@ -251,30 +254,43 @@ export function renderDailyDigestLayout(input: DailyDigestLayoutInput): { html: 
   // names left, stats right, full width, no Next Game. One table, because
   // Gmail nested separate per-player tables and indented them.
   const T = 'font:13px/1.28 Arial,Helvetica,sans-serif;color:#202820;';
-  const favCell = (align: 'left' | 'right', css: string, body: string, cls: string) =>
-    `<td align="${align}" valign="top" class="${cls}" style="${T}text-align:${align};white-space:nowrap;${css}"><span class="fav-text">${body}</span></td>`;
+  // Favorites (Pete, Dec 1 2026): one font size; only the name is bold.
+  //   NAME (never wraps)                  Team
+  //     that day's line, tight under it   (LEVEL) tiny
+  //                                       SEASON tiny + season line
+  //   Mount Lebanon (Pittsburgh, PA) tiny: other schools' players only
+  const TINY = 'font-size:9px;letter-spacing:.3px;';
   const favoriteRowsHtml = input.favoriteRows.map((row, i) => {
     const [stat, ...rest] = String(row.line ?? '').split('\n');
-    const season = rest.join(' ');
-    // Three lines for every player (Pete, Nov 25 2026): name | game line,
-    // team | season line, then (LEVEL) on its own line.
+    // One season line per level he played this season (Pete, Dec 1 2026): never a composite.
+    // A line may name its level ("TRIPLE-A|.257/.355/.359"); a bare line is at his current level.
+    const seasons = rest.filter(Boolean).map(x => { const [a, b] = x.split('|'); return b == null ? { level: row.level || '', line: a } : { level: a, line: b }; });
     const team = row.team_name || '';
-    const level = row.level ? `(${row.level})` : '';
+    const level = row.level || '';
     const rule = i ? 'border-top:1px solid #d7dacd;' : '';
-    const size = (value:string,side:'left'|'right',bold=false) => `font-size:${fitEmailText(bold?value.toUpperCase():value,side==='left'?148:136,13,bold)}px;`;
+    const nameSize = fitEmailText(String(row.player_name ?? '').toUpperCase(), 180, 13, true);
     const profile = row.yatid && row.hsid != null ? playerUrl(presentation.linkBook, String(row.yatid), row.hsid, String(row.player_name || '')) : undefined;
     const nameHtml = profile ? `<a href="${escapeHtml(profile)}" style="color:#202820;text-decoration:none">${escapeHtml(row.player_name)}</a>` : escapeHtml(row.player_name);
-    return `<tr>${favCell('left', `${rule}padding:7px 4px 0 7px;font-weight:bold;text-transform:uppercase;${size(row.player_name ?? '','left',true)}`, nameHtml, 'fav-name')}`
-      + `${favCell('right', `${rule}padding:7px 7px 0 4px;white-space:nowrap;${size(stat,'right')}`, escapeHtml(stat), 'fav-stat')}</tr>`
-      + `<tr>${favCell('left', `padding:1px 4px ${level ? 0 : 7}px 7px;${size(team,'left')}`, escapeHtml(team), 'fav-team')}`
-      + `${favCell('right', `padding:1px 7px ${level ? 0 : 7}px 4px;white-space:nowrap;${size(season,'right')}`, escapeHtml(season), 'fav-slash')}</tr>`
-      + (level ? `<tr>${favCell('left', 'padding:1px 4px 7px 7px;font-size:12px;', escapeHtml(level), 'fav-team')}<td class="fav-team" style="${T}padding:0 8px 6px 6px"></td></tr>` : '');
+    // The school, tiny and light, right under the season line's column (Pete, Dec 1 2026).
+    const school = row.school ? `<tr><td colspan="2" align="right" class="fav-school" style="${T}${TINY}color:#9aa39d;text-align:right;padding:8px 7px 2px">${escapeHtml(row.school)}</td></tr>` : '';
+    const pad = row.school ? 2 : 7;
+    const left = `<td align="left" valign="top" width="55%" class="fav-name" style="${T}width:55%;text-align:left;white-space:nowrap;${rule}padding:7px 4px ${pad}px 7px">`
+      + `<span class="fav-text" style="font-weight:bold;text-transform:uppercase;font-size:${nameSize}px">${nameHtml}</span><br>`
+      + `<span class="fav-text fav-stat" style="padding-left:6px">${escapeHtml(stat)}</span></td>`;
+    const right = `<td align="right" valign="top" width="45%" class="fav-team" style="${T}width:45%;text-align:right;${rule}padding:7px 7px ${pad}px 4px">`
+      + `<span class="fav-text">${escapeHtml(team)}</span>`
+      // "MLB SEASON" tiny and light, then that level's season line under it (Pete, Dec 1 2026).
+      + (seasons.length ? seasons.map(x => `<div style="${TINY}color:#9aa39d;text-transform:uppercase;margin-top:6px;line-height:1.2"><span class="fav-text" style="color:#9aa39d">${escapeHtml([x.level, 'SEASON'].filter(Boolean).join(' '))}</span></div>`
+        + `<span class="fav-text fav-slash" style="color:#5e6a62;white-space:nowrap">${escapeHtml(x.line)}</span>`).join('')
+        : level ? `<br><span class="fav-text" style="${TINY}color:#9aa39d">${escapeHtml(level)}</span>` : '')
+      + `</td>`;
+    return `<tr>${left}${right}</tr>${school}`;
   }).join('');
   const favHead = (left: string, right: string) => `<tr><td align="left" class="fav-head" width="52%" bgcolor="#173b21" style="width:52%;background:#173b21;padding:7px 7px;font:bold 12px/1.25 Arial,Helvetica,sans-serif;letter-spacing:0;color:#f5d76e;text-align:left;white-space:nowrap">${left}</td><td align="right" class="fav-head" width="48%" bgcolor="#173b21" style="width:48%;background:#173b21;padding:7px 7px;font:bold ${fitEmailText(right,136,12,true)}px/1.25 Arial,Helvetica,sans-serif;letter-spacing:0;color:#f5d76e;text-align:right;white-space:nowrap">${right}</td></tr>`;
   const favTable = (rows: string) => `<table role="presentation" class="fav" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;table-layout:fixed;border-collapse:collapse;background:#ffffff">${rows}</table>`;
   // A small key under the list for the season lines (Pete, Nov 25 2026).
-  const seasonKey = `<tr><td colspan="2" class="fav-key" style="font:10px/1.3 Arial,Helvetica,sans-serif;color:#646b60;border-top:1px solid #d7dacd;padding:5px 8px;text-align:center" align="center">Season lines: batters AVG/OBP/SLG · pitchers ERA/WHIP/FIP</td></tr>`;
-  const favoriteHtml = favTable(favHead('MY FAVORITES', escapeHtml(`${issue.weekday}, ${issue.date}`))
+  const seasonKey = `<tr><td colspan="2" class="fav-key" style="font:11px/1.3 Arial,Helvetica,sans-serif;color:#19583f;border-top:1px solid #d7dacd;padding:7px 8px;text-align:center" align="center">SEASON - Batters: AVG/OBP/SLG;&nbsp; Pitchers: ERA/WHIP/FIP</td></tr>`;
+  const favoriteHtml = favTable(favHead('MY FAVORITES', escapeHtml(`${played.weekday}, ${played.date}`))
     + (input.favoriteRows.length ? favoriteRowsHtml + seasonKey : `<tr><td colspan="2" class="favorite-empty" style="${T}padding:16px 8px 18px">${emptyFavorites}</td></tr>`));
   // Pete, Nov 24 2026: any favorite in a transaction, under My Favorites.
   const txHtml = input.transactions?.length ? favTable(favHead('TRANSACTIONS', '')
@@ -374,8 +390,8 @@ export function renderDailyDigestLayout(input: DailyDigestLayoutInput): { html: 
     + `${footer.html}</main></td></tr></table></body></html>`;
   const scoreboardText = input.slots.map((slot, index) => slot ? `${slot.home ? '[HOME] ' : ''}${slot.awaySeed ? `${slot.awaySeed} ` : ''}${slot.awayLabel}${slot.awayCity ? ` (${slot.awayCity})` : ''}: ${slot.awayInnings.map(plain).join(' | ')} — R ${plain(slot.awayRuns)}\n${slot.homeSeed ? `${slot.homeSeed} ` : ''}${slot.homeLabel}${slot.homeCity ? ` (${slot.homeCity})` : ''}: ${slot.homeInnings.map(plain).join(' | ')} — R ${plain(slot.homeRuns)}` : 'ADD A TEAM').join('\n\n');
   const text = [
-    'YOUR HOMETOWN. THEIR NEXT CHAPTER.', 'The Daily Digest powered by YAT?STATS', `${input.schoolName} · ${input.schoolLocation}`, `MY FAVORITES · ${issue.weekday}, ${issue.date}`,
-    input.favoriteRows.length ? input.favoriteRows.map(row => [row.player_name, [row.team_name, row.level].filter(Boolean).join(' · '), row.line].filter(Boolean).join('\n')).join('\n\n') : emptyFavorites,
+    'YOUR HOMETOWN. THEIR NEXT CHAPTER.', 'The Daily Digest powered by YAT?STATS', `${input.schoolName} · ${input.schoolLocation}`, `MY FAVORITES · ${played.weekday}, ${played.date}`,
+    input.favoriteRows.length ? input.favoriteRows.map(row => [row.player_name, [row.team_name, row.level].filter(Boolean).join(' · '), String(row.line ?? '').split('\n').map((x, i) => i && x.includes('|') ? x.replace('|', ' season: ') : x).join('\n'), row.school].filter(Boolean).join('\n')).join('\n\n') : emptyFavorites,
     input.transactions?.length ? ['TRANSACTIONS', ...input.transactions.map(t => t.text)].join('\n') : '',
     safeUrl(links.favorites) ? `Add or change your favorite players: ${safeUrl(links.favorites)}` : '', FANTASY_BAR.join(' ').toUpperCase(), input.story ? [untag(setupText), setupText && safeUrl(presentation.tournamentUrl) ? `Read more: ${safeUrl(presentation.tournamentUrl)}` : '', untag(input.story.title), untag(bodyText), ...input.story.shoutouts.map(untag)].filter(Boolean).join('\n') : 'Follow your school’s alumni on the scoreboard below.', scoreboardText,
     safeUrl(links.scoreboard), [SCORING_HEADING.toUpperCase(), ...SCORING_LINES].join('\n'), ddCards.length ? 'THE DAILY DOUBLE: DID YOU KNOW...?' : '', dailyImage ? [presentation.dailyDouble?.alt || 'Community news', safeUrl(presentation.dailyDouble?.url)].filter(Boolean).join('\n') : '', partnerImage && sponsor ? [sponsor.name, safeUrl(sponsor.url)].filter(Boolean).join('\n') : '',
