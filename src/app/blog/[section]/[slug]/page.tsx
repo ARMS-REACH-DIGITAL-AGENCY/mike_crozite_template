@@ -22,11 +22,14 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
   if (!found) return {};
   const { story } = found, url = `${BLOG_BASE}/${section}/${slug}`;
   const image = story.image?.path || story.digestImage?.path;
+  const images = image ? [`${BLOG_BASE}/${image}`] : undefined;
+  const description = story.seoDescription || story.paragraphs[0];
   return {
-    title: `${story.title} | YAT?STATS News`,
-    description: story.paragraphs[0],
+    title: { absolute: `${story.seoTitle || story.title} | YAT?STATS News` },
+    description,
     alternates: { canonical: url },
-    openGraph: { title: story.title, description: story.paragraphs[0], url, type: 'article', images: image ? [`${BLOG_BASE}/${image}`] : undefined },
+    openGraph: { title: story.title, description, url, type: 'article', siteName: 'YAT?STATS News', images },
+    twitter: { card: images ? 'summary_large_image' : 'summary', title: story.title, description, images },
   };
 }
 
@@ -48,6 +51,22 @@ export default async function BlogStoryPage({ params, searchParams }: { params: 
   const found = blogStory(section, slug);
   if (!found) notFound();
   const { story, hsid } = found;
+  const url = `${BLOG_BASE}/${section}/${slug}`;
+  const articleImage = story.image?.path || story.digestImage?.path;
+  const articleSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'Article',
+    headline: story.title,
+    description: story.seoDescription || story.paragraphs[0],
+    url,
+    mainEntityOfPage: { '@type': 'WebPage', '@id': url },
+    publisher: { '@type': 'Organization', name: 'YAT?STATS News', url: BLOG_BASE + '/' },
+    inLanguage: 'en',
+    articleSection: section === 'tournament' ? 'Alumni Fantasy Baseball' : section.charAt(0).toUpperCase() + section.slice(1),
+    ...(articleImage ? { image: [`${BLOG_BASE}/${articleImage}`] } : {}),
+  };
+  // Do not invent publication dates or author names. Escape HTML script delimiters.
+  const schemaJson = JSON.stringify(articleSchema).replace(/</g, '\\u003c');
   // The fan's school (from the Digest), else the story's own school (Remember), else yatstats.com.
   const school = schoolSite((await searchParams).school)
     || (hsid ? schoolSite(await getSchoolCanonicalUrl(null, String(hsid)).catch(() => '')) : undefined)
@@ -58,6 +77,7 @@ export default async function BlogStoryPage({ params, searchParams }: { params: 
 
   return (
     <main style={{ background: '#ffffff', minHeight: '100vh', padding: '28px 16px 60px' }}>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: schemaJson }} />
       <article style={{ maxWidth: 680, margin: '0 auto', textAlign: 'left' }}>
         <p style={{ margin: '0 0 6px', font: '700 12px/1.4 Arial, Helvetica, sans-serif', letterSpacing: '2px', textTransform: 'uppercase', color: GREEN }}>
           {section === 'connect' ? 'Connect · ' : section === 'contribute' ? 'Contribute · ' : section === 'remember' ? 'Remember · ' : ''}{story.kicker || ''}
@@ -109,7 +129,8 @@ export default async function BlogStoryPage({ params, searchParams }: { params: 
         )}
         <p style={{ margin: '40px 0 0', paddingTop: 16, borderTop: `3px solid ${INK}`, textAlign: 'center', font: '700 15px/1.4 Arial, Helvetica, sans-serif', color: INK }}>
           CONNECT. CONTRIBUTE. REMEMBER.<br />
-          <a href={school} style={{ color: GREEN, fontWeight: 400 }}>Back to your school&apos;s YAT?STATS hub</a>
+          <a href={school} style={{ color: GREEN, fontWeight: 400 }}>Back to your school&apos;s YAT?STATS hub</a><br />
+          <a href={BLOG_BASE + '/'} style={{ color: GREEN, fontWeight: 400 }}>Read more YAT?STATS News</a>
         </p>
       </article>
     </main>
