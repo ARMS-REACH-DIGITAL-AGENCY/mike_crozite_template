@@ -36,6 +36,8 @@ export type FeatureStory = {
   /** A list of players, each linked to his profile (Pete, Dec 1 2026: the 2017 champions who
    * played at the next level). site: the school site his profile is on. */
   roster?: { heading: string; site: string; hsid: number; players: { name: string; yatid: string; level: string }[] };
+  /** A video the story's picture opens, with a play caption under it (Pete, Dec 1 2026). */
+  video?: { url: string; label: string };
 };
 export type FeatureHref = 'school' | 'hamilton' | 'alltime' | 'contribute' | 'woods';
 export type FeatureSet = { connect?: FeatureStory; contribute?: FeatureStory; remember?: FeatureStory };
@@ -127,6 +129,8 @@ const REMEMBER: Record<number, FeatureStory> = {
       { name: 'Jacob Thiele', yatid: 'YAT000031', level: 'NJCAA' },
       { name: 'Jose Valenzuela', yatid: 'YAT000009', level: 'NJCAA' },
     ] },
+    // The last out (Pete's corrected link, Dec 1 2026): the team picture opens it.
+    video: { url: 'https://youtu.be/q6MKuGiOEGw', label: 'Watch the last out: 2017 Hamilton v Pinnacle State Championship Game' },
     link: { label: "See the 2017 team on Hamilton's All-Time Next-Level List →", href: 'alltime', team: '2017' },
   },
 };

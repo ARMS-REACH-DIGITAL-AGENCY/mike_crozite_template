@@ -90,10 +90,24 @@ export default async function BlogStoryPage({ params, searchParams }: { params: 
           {section === 'connect' ? 'Connect · ' : section === 'contribute' ? 'Contribute · ' : section === 'remember' ? 'Remember · ' : ''}{story.kicker || ''}
         </p>
         <h1 style={{ margin: '0 0 18px', font: '700 34px/1.15 Georgia, "Times New Roman", serif', color: INK }}>{story.title}</h1>
-        {story.image && story.inset == null && (
+        {story.image && story.inset == null && (story.video ? (
+          // The picture opens the video, with a play button on it (Pete, Dec 1 2026).
+          <figure style={{ margin: '0 0 20px' }}>
+            <a href={story.video.url} target="_blank" rel="noopener" style={{ position: 'relative', display: 'block' }} aria-label={story.video.label}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={img(story.image.path)} alt={story.image.alt} style={{ display: 'block', width: '100%', height: 'auto', borderRadius: 6 }} />
+              <span aria-hidden="true" style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%,-50%)', width: 76, height: 54, borderRadius: 14, background: 'rgba(200,0,0,.9)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <span style={{ width: 0, height: 0, borderLeft: '22px solid #fff', borderTop: '13px solid transparent', borderBottom: '13px solid transparent', marginLeft: 6 }} />
+              </span>
+            </a>
+            <figcaption style={{ margin: '8px 0 0', font: '700 15px/1.4 Arial, Helvetica, sans-serif' }}>
+              <a href={story.video.url} target="_blank" rel="noopener" style={{ color: GREEN, textDecoration: 'none' }}>&#9654; {story.video.label}</a>
+            </figcaption>
+          </figure>
+        ) : (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={img(story.image.path)} alt={story.image.alt} style={{ display: 'block', width: '100%', height: 'auto', borderRadius: 6, margin: '0 0 20px' }} />
-        )}
+        ))}
         {story.paragraphs.map((p, i) => (
           <div key={i}>
             {/* Magazine style (Pete, Nov 30 2026): the picture smaller, inside the story, text beside it. */}

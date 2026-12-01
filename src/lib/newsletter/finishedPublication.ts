@@ -512,6 +512,7 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
           out[key] = { kicker: f.kicker, title: f.title, paragraphs: f.paragraphs, closing: f.closing, inset: f.inset,
             image: f.image ? { url: abs(f.image.path), alt: f.image.alt } : undefined,
             steps: f.steps?.map((st) => ({ title: st.title, text: st.text, images: st.images.map((m) => ({ url: abs(m.path), caption: m.caption })) })),
+            video: f.video,
             roster: f.roster ? { heading: f.roster.heading, players: f.roster.players.map((pl) => ({ name: pl.name, level: pl.level, url: rosterPlayerUrl(f.roster!, pl) })) } : undefined,
             link: f.link ? { label: f.link.label, url: featureHref(f.link.href, home, f.link.hash, f.link.team) } : undefined, button: f.button ? { label: f.button.label, url: featureHref(f.button.href, home) } : undefined }; }
         return out; })(),

@@ -200,7 +200,9 @@ const FEATURES = [{ key: 'connect', heading: 'Connect' }, { key: 'contribute', h
 export type GazetteFeature = { kicker?: string; title: string; image?: { url: string; alt: string }; inset?: number; paragraphs: string[];
   steps?: { title: string; text: string; images: { url: string; caption: string }[] }[]; closing?: string[]; link?: { label: string; url: string }; button?: { label: string; url: string };
   /** A list of players, each linked to his profile (Pete, Dec 1 2026). */
-  roster?: { heading: string; players: { name: string; level: string; url: string }[] } };
+  roster?: { heading: string; players: { name: string; level: string; url: string }[] };
+  /** The video the picture opens, with a play caption under it. */
+  video?: { url: string; label: string } };
 // One feature story, in the edition's text margins; its picture runs the full width.
 function featureHtml(heading: string, f: GazetteFeature): string {
   const pic = (u: string, alt: string) => safeUrl(u) ? `<img src="${esc(safeUrl(u)!)}" alt="${esc(alt)}" width="600" style="display:block;width:100%;max-width:600px;height:auto;border:0">` : '';
@@ -210,7 +212,8 @@ function featureHtml(heading: string, f: GazetteFeature): string {
   return `<div style="padding:26px 0 24px;border-top:3px solid #202820;border-bottom:3px solid #202820;margin-bottom:18px"><div style="padding:0 22px">`
     + `<p style="margin:0 0 6px;font:bold 12px Arial,Helvetica,sans-serif;letter-spacing:.2em;color:#19583f;text-transform:uppercase">${esc(heading)}${f.kicker ? ` · ${esc(f.kicker)}` : ''}</p>`
     + `<h2 style="margin:0 0 14px;font:bold 26px/1.2 Georgia,serif;text-align:left;text-transform:uppercase">${esc(f.title)}</h2></div>`
-    + (f.image && f.inset == null ? `<div style="padding:0 0 16px">${pic(f.image.url, f.image.alt)}</div>` : '')
+    + (f.image && f.inset == null ? `<div style="padding:0 0 16px">${f.video && safeUrl(f.video.url) ? `<a href="${esc(safeUrl(f.video.url)!)}" style="text-decoration:none">${pic(f.image.url, f.image.alt)}</a>`
+        + `<p style="margin:8px 22px 0;font:bold 15px/1.35 Arial,Helvetica,sans-serif"><a href="${esc(safeUrl(f.video.url)!)}" style="color:#19583f;text-decoration:none">&#9654; ${esc(f.video.label)}</a></p>` : pic(f.image.url, f.image.alt)}</div>` : '')
     // Magazine style: the picture smaller, inside the story, the text wrapping beside it.
     + `<div style="padding:0 22px">` + f.paragraphs.map((t, i) => (f.image && f.inset === i && safeUrl(f.image.url)
       ? `<img src="${esc(safeUrl(f.image.url)!)}" alt="${esc(f.image.alt)}" width="250" align="right" style="float:right;width:46%;max-width:250px;height:auto;margin:4px 0 10px 16px;border:0">` : '') + P(t)).join('')
@@ -226,6 +229,7 @@ function featureHtml(heading: string, f: GazetteFeature): string {
     + `</div></div>`;
 }
 const featureText = (heading: string, f: GazetteFeature) => [heading.toUpperCase(), f.kicker || '', f.title.toUpperCase(), ...f.paragraphs,
+  ...(f.video ? [`${f.video.label}: ${f.video.url}`] : []),
   ...(f.roster ? [f.roster.heading.toUpperCase(), ...f.roster.players.map((pl) => `${pl.name} (${pl.level}) ${pl.url}`)] : []),
   ...(f.steps || []).flatMap((st) => [st.title.toUpperCase(), st.text]), ...(f.closing || []), f.link ? `${f.link.label} ${f.link.url}` : '', f.button ? `${f.button.label}: ${f.button.url}` : ''];
 // Names in the text link to their pages (Pete, Dec 1 2026); without addresses, just the words.
