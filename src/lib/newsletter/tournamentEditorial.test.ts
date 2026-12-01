@@ -75,5 +75,7 @@ test("teammates facing off in a non-bracket game, in Pete's words (Dec 1 2026)",
  assert.equal(untag(teammatesText(x,'2026-06-08T11:00:00.000Z')),"New York Yankee teammates, Anthony Volpe and Ben Rice will be fantasy opponents next week in their non-bracket 4th round matchup. Volpe's Delbarton Alumni (#58) will take on Rice's Noble and Greenough Alumni (#124) starting May 25th and running through June 14th. I wonder if they know this. Share the news about the YAT?STATS Alumni Fantasy Tournament on social media. Maybe it finds one of them and triggers some smack talk between the big league duo. Who do you think will come out on top?");
  // A minor-league club keeps its name; no "big league" for them.
  const minors=untag(teammatesText({...x,club:'Louisville Bats',level:'TRIPLE-A',gameNo:1},'2026-05-25T11:00:00.000Z'));
+ assert.match(untag(teammatesText({...x,club:'Philadelphia Phillies'},'2026-06-08T11:00:00.000Z')),/^Philadelphia Phillies teammates, /);
+ assert.match(untag(teammatesText({...x,club:'Los Angeles Dodgers'},'2026-06-08T11:00:00.000Z')),/^Los Angeles Dodger teammates, /);
  assert.match(minors,/^Louisville Bats teammates, .* starting May 25th and running through June 14th\. .*smack talk between the two teammates\./);
 });

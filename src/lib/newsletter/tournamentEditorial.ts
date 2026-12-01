@@ -126,7 +126,9 @@ const MONTH_DAY=(iso:string)=>{const d=new Date(iso+'T12:00:00Z');return d.toLoc
 const plusDays=(iso:string,n:number)=>new Date(Date.parse(iso+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);
 const lastName=(n:string)=>n.trim().split(/\s+/).filter(w=>!/^(Jr\.?|Sr\.?|II|III|IV)$/i.test(w)).slice(-1)[0]||n;
 // "Yankee teammates", as baseball people say it, for a big-league club; other clubs keep their name.
-const clubAsAdjective=(club:string,level?:string)=>level==='MLB'&&/[^s]s$/.test(club)&&!/Sox$/.test(club)?club.slice(0,-1):club;
+// Plural names baseball people keep ("Phillies teammates", "Mets teammates", "Red Sox teammates").
+const KEEP_PLURAL=/(Phillies|Mets|Reds|Cubs|Rays|Twins|Rockies|Athletics|Sox)$/;
+const clubAsAdjective=(club:string,level?:string)=>level==='MLB'&&/[^s]s$/.test(club)&&!KEEP_PLURAL.test(club)?club.slice(0,-1):club;
 /**
  * Two teammates whose schools meet next week in a non-bracket (Most Runs) game, in Pete's words
  * (Dec 1 2026). cutoff: the edition's cutoff, the Monday the coming week starts; a round is three
