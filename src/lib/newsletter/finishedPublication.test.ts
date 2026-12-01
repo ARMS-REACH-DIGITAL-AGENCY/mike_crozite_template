@@ -140,7 +140,7 @@ test('the supplied Daily Digest newspaper template retains its sections and chan
   // Real stats first, then the turn into the fantasy game (Pete, Nov 30 2026).
   // Pete, Dec 1 2026: the green bars carry the logo and two-line titles; MORE TO READ is the
   // CLUBHOUSE BULLETIN BOARD; the shared footer closes.
-  const sections = ['YOUR HOMETOWN. THEIR NEXT CHAPTER.', 'MY FAVORITES', 'Alumni Fantasy Baseball<br>Bracket Tournament', 'data-slot="',
+  const sections = ['YOUR HOMETOWN. THEIR NEXT CHAPTER.', 'MY FAVORITES', 'Active Alumni<br>Fantasy Baseball<br>Bracket Tournament', 'data-slot="',
     'alt="The Daily Double: Did you know...?"', 'Clubhouse Bulletin Board', '>Connect<', '>Contribute<', '>Remember<', 'CONNECT. CONTRIBUTE. REMEMBER.</div>', '(928) 928-2228', 'info@yatstats.com', '>Unsubscribe<'];
   const sited = renderFinishedEdition(facts, { baseUrl: 'https://hamilton.az.yatstats.com/' });
   const documentBody = sited.html.slice(sited.html.indexOf('<body')).toLowerCase();

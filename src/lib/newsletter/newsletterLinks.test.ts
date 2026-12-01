@@ -49,7 +49,7 @@ test('the shared footer: the yatstats.com footer, the opt-out, phone and info@ o
   assert.match(f.text, /Fans: https:\/\/yatstats\.com\/fans\//);
   assert.match(f.text, /Unsubscribe: mailto:info@yatstats\.com/);
   // The green bar: logo left, gold title right, on two lines.
-  const bar = brandBar(['Alumni Fantasy Baseball', 'Bracket Tournament'], assets.logo);
+  const bar = brandBar(['Active Alumni', 'Fantasy Baseball', 'Bracket Tournament'], assets.logo);
   assert.match(bar, /<img src="https:\/\/hamilton\.az\.yatstats\.com\/img\/newsletter\/yatstats-bar-logo\.png"/);
-  assert.match(bar, /Alumni Fantasy Baseball<br>Bracket Tournament/);
+  assert.match(bar, /white-space:nowrap">Active Alumni<br>Fantasy Baseball<br>Bracket Tournament/);
 });
