@@ -333,6 +333,11 @@ test('each favorite (Pete, Dec 1 2026): name with the day\'s line under it; team
   assert.match(html, /class="fav-school"[^>]*>Mount Lebanon \(Pittsburgh, PA\)<\/td>/);
   assert.doesNotMatch(html, /Home School \(Town, AZ\)/);
   assert.match(html, /Season lines: batters AVG\/OBP\/SLG · pitchers ERA\/WHIP\/FIP/);
+  // The plain-text part carries the school too.
+  assert.match(renderFinishedEdition(facts).text, /1-4 \| 2B, K\n\.280\/\.372\/\.570\nMount Lebanon \(Pittsburgh, PA\)/);
+  // A player who also belongs to the home school (one person, many schools) gets no school line.
+  facts.links = { ...facts.links, homePlayers: [String(facts.rows.daily_stat_lines[0].yatid)] };
+  assert.doesNotMatch(renderFinishedEdition(facts).html, /class="fav-school"/);
 });
 
 test('the scoreboard: home game first, then the 7 closest schools\' games, nearest first, none twice (Pete, Nov 25 2026)', () => {
