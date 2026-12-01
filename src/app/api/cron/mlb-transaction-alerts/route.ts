@@ -8,6 +8,11 @@ export const dynamic = "force-dynamic";
 const JOB_NAME = "mlb_transaction_superfan_alerts";
 const SOURCE = "MLB Transactions";
 const DISCOVERY_SOURCE = "mlb_transactions";
+// Pete, Dec 1 2026: never again. A transaction MLB dated more than this long ago is old news (a
+// catch-up load of the season's transactions, like Nov 9's): no email, no ARMS post.
+const MAX_AGE_DAYS = 2;
+// The last safety net: at most this many alerts to one fan in one run.
+const MAX_PER_FAN_PER_RUN = 3;
 
 const MEANINGFUL_TYPES = new Set([
   "Status Change",
@@ -47,6 +52,7 @@ type TransactionRow = {
   current_org_or_conference_name: string | null;
   microsite_url: string | null;
   to_team_level: string | null;
+  yatid: string | null;
 };
 
 type RecipientRow = {
@@ -124,9 +130,11 @@ function profileUrl(tx: TransactionRow): string {
   const hsid = text(tx.hsid);
   const slug = slugifyName(tx.first_name, tx.last_name);
   const base = text(tx.microsite_url).replace(/\/$/, "");
-  if (base) return `${base}/player/${encodeURIComponent(tx.playerid)}/${slug}#ppTab-news`;
-  if (hsid) return `https://yatstats.com/${encodeURIComponent(hsid)}/player/${encodeURIComponent(tx.playerid)}/${slug}#ppTab-news`;
-  return "https://yatstats.com/news";
+  const id = text(tx.yatid) || tx.playerid;
+  // The profile lives on the school's own address (yatstats.com/<hsid>/player/... is the splash
+  // site and 404s); without one, the school-less fallback goes to the home page.
+  if (base && hsid) return `${base}/${encodeURIComponent(hsid)}/player/${encodeURIComponent(id)}/${slug}#ppTab-news`;
+  return "https://yatstats.com/";
 }
 
 function buildEmailHtml(tx: TransactionRow, recipient: RecipientRow): string {
@@ -231,6 +239,19 @@ async function insertTransactionNews(tx: TransactionRow): Promise<boolean> {
   return (result.rowCount ?? 0) > 0;
 }
 
+/** Claims one send. True only the first time ever for this transaction and recipient. */
+async function claim(transactionId: string, recipient: string): Promise<boolean> {
+  const { rowCount } = await query(
+    `INSERT INTO public.mlb_transaction_alert_sends (transaction_id, recipient) VALUES ($1::bigint, $2) ON CONFLICT DO NOTHING`,
+    [transactionId, recipient],
+  );
+  return (rowCount ?? 0) > 0;
+}
+const isRecent = (tx: TransactionRow) => {
+  const at = tx.effective_date ? new Date(tx.effective_date).getTime() : NaN;
+  return Number.isFinite(at) && Date.now() - at <= MAX_AGE_DAYS * 86400000;
+};
+
 async function postArmsWebhook(tx: TransactionRow, recipientCount: number) {
   const webhookUrl = process.env.ARMS_PLAYER_ALERT_WEBHOOK_URL?.trim();
   if (!webhookUrl) return;
@@ -285,13 +306,17 @@ async function loadTransactions(
       COALESCE(NULLIF(trim(f.first_name), ''), NULLIF(trim(p.firstname), '')) AS first_name,
       COALESCE(NULLIF(trim(f.last_name), ''), NULLIF(trim(p.lastname), '')) AS last_name,
       f.hsid::text AS hsid,
+      f.yatid,
       f.level_label,
       f.current_team_name,
       f.current_org_or_conference_name,
       ss.microsite_url,
       to_lookup.level_label AS to_team_level
     FROM public.player_transactions pt
-    LEFT JOIN public.flip_card_front_stage f ON f.playerid::text = pt.playerid::text
+    -- The player's card by his YAT ID (Pete, Dec 1 2026: cards filed by YAT ID only were missed).
+    LEFT JOIN LATERAL (
+      SELECT * FROM public.flip_card_front_stage c WHERE c.yatid = public.yat_id_for(pt.playerid::text) ORDER BY c.updated_at DESC NULLS LAST LIMIT 1
+    ) f ON true
     LEFT JOIN public.tbc_players_raw p ON p.playerid::text = pt.playerid::text
     LEFT JOIN public.school_success ss ON ss.hsid::text = f.hsid::text
     LEFT JOIN public.team_id_map tim
@@ -337,42 +362,61 @@ export async function GET(req: NextRequest) {
     let emailFailures = 0;
     let webhookFailures = 0;
 
+    // Without the ledger nothing is sent (never risk a repeat).
+    const { rows: ledger } = await query(`SELECT to_regclass('public.mlb_transaction_alert_sends') IS NOT NULL AS ok`);
+    if (!ledger[0]?.ok) throw new Error("mlb_transaction_alert_sends is missing; no alerts sent");
+    const perFan = new Map<string, number>();
+    let skippedOld = 0, skippedNoCard = 0, txFailures = 0, alreadySent = 0;
+    let cursorAt: string | Date = lastCreatedAt, cursorId = lastTransactionId;
+    const saveCursor = async () => query(
+      `UPDATE public.ingest_job_health SET last_result = coalesce(last_result,'{}'::jsonb) || $2::jsonb, updated_at = NOW() WHERE job_name = $1`,
+      [JOB_NAME, JSON.stringify({ lastCreatedAt: cursorAt, lastTransactionId: cursorId })]);
+
     for (const tx of transactions) {
-      if (!MEANINGFUL_TYPES.has(text(tx.transaction_type))) continue;
-      meaningful++;
+      // One bad transaction is logged and skipped; it never stops the run (Pete, Dec 1 2026).
+      try {
+        if (!MEANINGFUL_TYPES.has(text(tx.transaction_type))) continue;
+        meaningful++;
+        if (!isRecent(tx)) { skippedOld++; continue; }
+        if (!text(tx.hsid)) { skippedNoCard++; continue; }
 
-      if (await insertTransactionNews(tx)) newsCreated++;
+        if (await insertTransactionNews(tx)) newsCreated++;
 
-      const recipients = await getRecipients(tx.playerid);
-
-      for (const recipient of recipients) {
-        const contactId = text(recipient.arms_contact_id) || await findOrCreateGhlContact(
-          recipient.email,
-          text(recipient.first_name) || undefined,
-          text(recipient.last_name) || undefined,
-          text(tx.hsid) || undefined,
-          undefined,
-        );
-
-        if (!contactId) {
-          emailFailures++;
-          continue;
+        const recipients = await getRecipients(tx.playerid);
+        for (const recipient of recipients) {
+          const email = text(recipient.email).toLowerCase();
+          if ((perFan.get(email) || 0) >= MAX_PER_FAN_PER_RUN) continue;
+          // Claimed before sending: a crash after this can never send it twice.
+          if (!await claim(tx.id, email)) { alreadySent++; continue; }
+          perFan.set(email, (perFan.get(email) || 0) + 1);
+          const contactId = text(recipient.arms_contact_id) || await findOrCreateGhlContact(
+            recipient.email,
+            text(recipient.first_name) || undefined,
+            text(recipient.last_name) || undefined,
+            text(tx.hsid) || undefined,
+            undefined,
+          );
+          if (!contactId) { emailFailures++; continue; }
+          const sent = await sendGHLEmail(contactId, emailSubject(tx), buildEmailHtml(tx, recipient));
+          if (sent) emailsSent++;
+          else emailFailures++;
         }
 
-        const sent = await sendGHLEmail(
-          contactId,
-          emailSubject(tx),
-          buildEmailHtml(tx, recipient),
-        );
-        if (sent) emailsSent++;
-        else emailFailures++;
-      }
-
-      try {
-        await postArmsWebhook(tx, recipients.length);
+        if (await claim(tx.id, "arms-webhook")) {
+          try {
+            await postArmsWebhook(tx, recipients.length);
+          } catch (error) {
+            webhookFailures++;
+            console.error("MLB transaction ARMS webhook failed", { transactionId: tx.id, error });
+          }
+        }
       } catch (error) {
-        webhookFailures++;
-        console.error("MLB transaction ARMS webhook failed", { transactionId: tx.id, error });
+        txFailures++;
+        console.error("MLB transaction alert skipped", { transactionId: tx.id, error });
+      } finally {
+        // The place is saved after every transaction, so nothing is ever processed twice.
+        cursorAt = tx.created_at; cursorId = tx.id;
+        await saveCursor().catch(() => {});
       }
     }
 
@@ -387,6 +431,10 @@ export async function GET(req: NextRequest) {
       superFanEmailsSent: emailsSent,
       emailFailures,
       webhookFailures,
+      skippedOld,
+      skippedNoCard,
+      alreadySent,
+      transactionFailures: txFailures,
       lastCreatedAt: cursor.created_at,
       lastTransactionId: cursor.id,
     };

@@ -1,0 +1,33 @@
+name: Transaction Alerts Tests
+
+# Pete, Dec 1 2026: a fan must never get the same transaction alert twice.
+on:
+  workflow_dispatch:
+  push:
+    branches: [Easter-NEWS]
+    paths:
+      - src/app/api/cron/mlb-transaction-alerts/**
+      - migrations/20261201_mlb_transaction_alert_sends.sql
+      - .github/workflows/transaction-alerts-tests.yml
+  pull_request:
+    paths:
+      - src/app/api/cron/mlb-transaction-alerts/**
+      - migrations/20261201_mlb_transaction_alert_sends.sql
+      - .github/workflows/transaction-alerts-tests.yml
+
+jobs:
+  transaction-alerts:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.ref }}
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install
+      - name: Run transaction alert tests
+        run: npx tsx --test --experimental-test-module-mocks src/app/api/cron/mlb-transaction-alerts/route.test.ts
