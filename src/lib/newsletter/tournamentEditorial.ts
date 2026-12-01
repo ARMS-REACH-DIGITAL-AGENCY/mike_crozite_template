@@ -216,7 +216,7 @@ export function selectTournamentEditorial(snapshot:ReturnType<typeof buildTourna
         .sort((a,b)=>Number(isMine(b.winner)||isMine(b.loser))-Number(isMine(a.winner)||isMine(a.loser))||(b.winner.seed-b.loser.seed)-(a.winner.seed-a.loser.seed));
       const verb=(gapN:number)=>gapN>=60?'stun':gapN>=25?'upset':'steal Game 1 from';
       const items=ups.slice(0,4).map(f=>({region:r,title:'The '+teamHead(f.winner)+' '+verb(f.winner.seed-f.loser.seed)+' the '+teamHead(f.loser),
-        text:'The '+teamFirst(f.winner)+' beat the '+teamFirst(f.loser)+(f.score?', '+f.score+',':'')+' in Game 1 of their best-of-three bracket series. One more win and they\'re into Round '+(f.round+1)+'.'+starPair(f.winner,f.loser)+' Can the '+alumni(f.loser)+' bounce back and force a Game 3?'}));
+        text:'The '+teamFirst(f.winner)+' beat the '+teamFirst(f.loser)+(f.score?', '+f.score+',':'')+' in Game 1 of their best-of-three bracket series. One more win and they\'re into the '+ROUND_NAME(games1.length)+'.'+starPair(f.winner,f.loser)+' Can the '+alumni(f.loser)+' bounce back and force a Game 3?'}));
       // News style (Pete, Dec 1 2026): "Not many surprises in the first week of Sweet 16, Region 1
       // bracket play. Only one upset to speak of as the Great Oak Alumni shock the region's #4 seed,
       // Damien. Both California schools start Game 2 on Monday, June 1st."
@@ -237,7 +237,7 @@ export function selectTournamentEditorial(snapshot:ReturnType<typeof buildTourna
         const f=sc.reduce((t,x)=>t+Number(x.split('–')[0]),0),a2=sc.reduce((t,x)=>t+Number(x.split('–')[1]),0);return {sc,f,a2};};
       const items=ordered.slice(0,4).map(c=>{const {sc,f,a2}=total(c);
         return {region:r,title:'The '+teamHead(c.winner)+' sweep the '+teamHead(c.loser)+(gap(c)>0?', upset complete':''),
-          text:'The '+teamFirst(c.winner)+' took both games from the '+teamFirst(c.loser)+' ('+sc.join(', ')+'), outscoring them '+f+'–'+a2+'. '+(c.round<10?'They\'re into Round '+(c.round+1)+'.':'They win the region.')+starLine(c.winner)+' Game 3 still counts toward season runs, so nobody gets the week off.'};});
+          text:'The '+teamFirst(c.winner)+' took both games from the '+teamFirst(c.loser)+' ('+sc.join(', ')+'), outscoring them '+f+'–'+a2+'. '+(c.round<10?'They\'re into the '+ROUND_NAME(Math.max(1,Math.round(((snapshot.alive?.get(r)?.alive||0)+swept.length)/2)))+'.':'They win the region.')+starLine(c.winner)+' Game 3 still counts toward season runs, so nobody gets the week off.'};});
       // News style (Pete, Dec 1 2026). The round's field: the schools still alive plus the ones swept out this week.
       const left=(snapshot.alive?.get(r)?.alive||0)+swept.length,series=Math.max(swept.length,Math.round(left/2)),stage2=ROUND_NAME(series*2),next2=ROUND_NAME(series);
       const lead=ordered[0];

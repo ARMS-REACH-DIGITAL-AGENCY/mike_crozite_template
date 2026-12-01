@@ -34,7 +34,7 @@ test('region write-ups by week of the round: upsets, sweeps, next round (Pete, N
  const up=selectTournamentEditorial(buildTournamentEditorial(week1,[],1,'2026-04-06T11:00:00Z'),1,3).regions!.find(r=>r.region===3)!;
  assert.equal(up.kind,'upsets');assert.equal(up.heading,'Region 3 · Game 1 upsets');
  assert.equal(up.items[0].title,'One upset in Region 3');assert.equal(up.items[0].text,"Not many surprises in the first week of Final Four, Region 3 bracket play. Only one upset to speak of as the School 4 Alumni (#65) shock the region's #64 seed, School 3. The two schools start Game 2 on Monday, April 6th.");
- assert.equal(up.items[1].title,'The School 4 Alumni (#65) steal Game 1 from the School 3 Alumni (#64)');assert.match(up.items[1].text,/in Game 1 of their best-of-three bracket series\. One more win and they're into Round 2\. Can the School 3 Alumni bounce back and force a Game 3\?$/);
+ assert.equal(up.items[1].title,'The School 4 Alumni (#65) steal Game 1 from the School 3 Alumni (#64)');assert.match(up.items[1].text,/in Game 1 of their best-of-three bracket series\. One more win and they're into the Region Final\. Can the School 3 Alumni bounce back and force a Game 3\?$/);
  // Game 2 week: series 1 swept 2-0; series 2 tied 1-1 (no sweep).
  const week2=[...week1,game(2,1,1,2,1,128,1),game(2,2,3,4,64,65,3)];
  const sw=selectTournamentEditorial(buildTournamentEditorial(week2,[],2,'2026-04-06T11:00:00Z'),1,3).regions!.find(r=>r.region===3)!;
