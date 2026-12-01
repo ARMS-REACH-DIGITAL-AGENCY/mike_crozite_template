@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { BlogContact } from './BlogContact';
 import { BLOG_BASE, blogStories, blogUrl, type FeatureSection } from '@/lib/newsletter/gazetteFeatures';
 
 export const metadata: Metadata = {
@@ -62,6 +63,7 @@ export default function BlogHomePage() {
           CONNECT. CONTRIBUTE. REMEMBER.<br />
           <a href="https://yatstats.com/" style={{ color: '#19583f', fontWeight: 400 }}>Visit YAT?STATS</a>
         </footer>
+        <BlogContact />
       </div>
     </main>
   );

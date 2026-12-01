@@ -9,6 +9,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { blogStories, blogStory, BLOG_BASE, featureHref, type FeatureHref } from '@/lib/newsletter/gazetteFeatures';
 import { getSchoolCanonicalUrl } from '@/lib/schoolCanonical';
+import { BlogContact } from '../../BlogContact';
 
 type Params = { section: string; slug: string };
 
@@ -21,12 +22,15 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
   const found = blogStory(section, slug);
   if (!found) return {};
   const { story } = found, url = `${BLOG_BASE}/${section}/${slug}`;
-  const image = story.image?.path || story.digestImage?.path;
+  const image = story.image?.path || story.digestImage?.path || story.socialImage;
+  const images = image ? [`${BLOG_BASE}/${image}`] : undefined;
+  const description = story.seoDescription || story.paragraphs[0];
   return {
-    title: `${story.title} | YAT?STATS News`,
-    description: story.paragraphs[0],
+    title: { absolute: `${story.seoTitle || story.title} | YAT?STATS News` },
+    description,
     alternates: { canonical: url },
-    openGraph: { title: story.title, description: story.paragraphs[0], url, type: 'article', images: image ? [`${BLOG_BASE}/${image}`] : undefined },
+    openGraph: { title: story.title, description, url, type: 'article', siteName: 'YAT?STATS News', images },
+    twitter: { card: images ? 'summary_large_image' : 'summary', title: story.title, description, images },
   };
 }
 
@@ -48,16 +52,39 @@ export default async function BlogStoryPage({ params, searchParams }: { params: 
   const found = blogStory(section, slug);
   if (!found) notFound();
   const { story, hsid } = found;
+  const url = `${BLOG_BASE}/${section}/${slug}`;
+  const articleImage = story.image?.path || story.digestImage?.path || story.socialImage;
+  const articleSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'Article',
+    headline: story.title,
+    description: story.seoDescription || story.paragraphs[0],
+    url,
+    mainEntityOfPage: { '@type': 'WebPage', '@id': url },
+    publisher: { '@type': 'Organization', name: 'YAT?STATS News', url: BLOG_BASE + '/' },
+    inLanguage: 'en',
+    articleSection: section === 'tournament' ? 'Alumni Fantasy Baseball' : section.charAt(0).toUpperCase() + section.slice(1),
+    ...(articleImage ? { image: [`${BLOG_BASE}/${articleImage}`] } : {}),
+  };
+  // Do not invent publication dates or author names. Escape HTML script delimiters.
+  const schemaJson = JSON.stringify(articleSchema).replace(/</g, '\\u003c');
   // The fan's school (from the Digest), else the story's own school (Remember), else yatstats.com.
-  const school = schoolSite((await searchParams).school)
-    || (hsid ? schoolSite(await getSchoolCanonicalUrl(null, String(hsid)).catch(() => '')) : undefined)
-    || 'https://yatstats.com/';
-  // The story's button goes where the newsletters send it (gazetteFeatures.featureHref).
-  const href = (to: FeatureHref) => featureHref(to, school.replace(/\/?$/, '/'));
+  const selectedSchool = schoolSite((await searchParams).school)
+    || (hsid ? schoolSite(await getSchoolCanonicalUrl(null, String(hsid)).catch(() => '')) : undefined);
+  const school = selectedSchool && !/^https:\/\/(?:www\.)?yatstats\.com\/$/i.test(selectedSchool) ? selectedSchool : undefined;
+  const home = 'https://yatstats.com/';
+  // For public search visitors without a selected school, lead to the global school search.
+  // Never construct a school-only route or anchor on the separate corporate landing site.
+  const needsSchool = (to: FeatureHref) => to === 'contribute' || to === 'alltime' || to === 'school';
+  const href = (to: FeatureHref, hash?: string) =>
+    !school && needsSchool(to) ? home : featureHref(to, school || home, hash);
+  const label = (to: FeatureHref, original: string) =>
+    !school && needsSchool(to) ? 'Find your school’s YAT?STATS hub' : original.replace(/\s*→\s*$/, '');
   const img = (path: string) => `/${path}`;
 
   return (
     <main style={{ background: '#ffffff', minHeight: '100vh', padding: '28px 16px 60px' }}>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: schemaJson }} />
       <article style={{ maxWidth: 680, margin: '0 auto', textAlign: 'left' }}>
         <p style={{ margin: '0 0 6px', font: '700 12px/1.4 Arial, Helvetica, sans-serif', letterSpacing: '2px', textTransform: 'uppercase', color: GREEN }}>
           {section === 'connect' ? 'Connect · ' : section === 'contribute' ? 'Contribute · ' : section === 'remember' ? 'Remember · ' : ''}{story.kicker || ''}
@@ -102,15 +129,30 @@ export default async function BlogStoryPage({ params, searchParams }: { params: 
         ))}
         {(story.button || story.link) && (
           <p style={{ textAlign: 'center', margin: '24px 0 0' }}>
-            <a href={story.button ? href(story.button.href) : featureHref(story.link!.href, school.replace(/\/?$/, '/'), story.link!.hash)} style={{ display: 'inline-block', padding: '13px 24px', background: GREEN, color: '#fff', font: '700 14px/1.35 Arial, Helvetica, sans-serif', letterSpacing: '.6px', textDecoration: 'none', textTransform: 'uppercase' }}>
-              {(story.button || story.link)!.label.replace(/\s*→\s*$/, '')} →
+            <a href={story.button ? href(story.button.href) : href(story.link!.href, story.link!.hash)} style={{ display: 'inline-block', padding: '13px 24px', background: GREEN, color: '#fff', font: '700 14px/1.35 Arial, Helvetica, sans-serif', letterSpacing: '.6px', textDecoration: 'none', textTransform: 'uppercase' }}>
+              {label((story.button || story.link)!.href, (story.button || story.link)!.label)} →
             </a>
           </p>
         )}
-        <p style={{ margin: '40px 0 0', paddingTop: 16, borderTop: `3px solid ${INK}`, textAlign: 'center', font: '700 15px/1.4 Arial, Helvetica, sans-serif', color: INK }}>
+        {story.button && story.link && (
+          <p style={{ ...P, textAlign: 'center', marginTop: 16 }}>
+            <a href={href(story.link.href, story.link.hash)} style={{ color: GREEN, fontWeight: 700 }}>{label(story.link.href, story.link.label)} →</a>
+          </p>
+        )}
+        <nav aria-label="More YAT?STATS articles" style={{ margin: '32px 0 0', padding: '16px 0', borderTop: '1px solid #d7dacd', font: '400 16px/1.65 Arial, sans-serif' }}>
+          <strong style={{ color: INK }}>More from YAT?STATS News</strong>
+          <ul style={{ margin: '8px 0 0', paddingLeft: 20 }}>
+            {blogStories().filter((entry) => entry.section !== section || entry.story.slug !== slug).map((entry) => (
+              <li key={entry.section + '/' + entry.story.slug}><a href={BLOG_BASE + '/' + entry.section + '/' + entry.story.slug} style={{ color: GREEN }}>{entry.story.title}</a></li>
+            ))}
+          </ul>
+        </nav>
+        <p style={{ margin: '24px 0 0', paddingTop: 16, borderTop: `3px solid ${INK}`, textAlign: 'center', font: '700 15px/1.4 Arial, Helvetica, sans-serif', color: INK }}>
           CONNECT. CONTRIBUTE. REMEMBER.<br />
-          <a href={school} style={{ color: GREEN, fontWeight: 400 }}>Back to your school&apos;s YAT?STATS hub</a>
+          <a href={school || home} style={{ color: GREEN, fontWeight: 400 }}>{school ? 'Back to your school’s YAT?STATS hub' : 'Find your school’s YAT?STATS hub'}</a><br />
+          <a href={BLOG_BASE + '/'} style={{ color: GREEN, fontWeight: 400 }}>Read more YAT?STATS News</a>
         </p>
+        <BlogContact />
       </article>
     </main>
   );
