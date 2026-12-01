@@ -227,8 +227,9 @@ function editorialText(heading: string, item: DailyDigestEditorial | undefined):
 }
 
 export function renderDailyDigestLayout(input: DailyDigestLayoutInput): { html: string; text: string } {
-  const issue = dateParts(input.issueDateISO);
-  dateParts(input.statsDateISO); // the stats date must still be a valid day
+  dateParts(input.issueDateISO); // the send date must still be a valid day
+  // MY FAVORITES carries the day the stat lines happened, not the send date (Pete, Dec 1).
+  const played = dateParts(input.statsDateISO);
   const presentation = input.presentation ?? {};
   const links = presentation.links ?? {};
   const sponsor = presentation.sponsor;
@@ -274,7 +275,7 @@ export function renderDailyDigestLayout(input: DailyDigestLayoutInput): { html: 
   const favTable = (rows: string) => `<table role="presentation" class="fav" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;table-layout:fixed;border-collapse:collapse;background:#ffffff">${rows}</table>`;
   // A small key under the list for the season lines (Pete, Nov 25 2026).
   const seasonKey = `<tr><td colspan="2" class="fav-key" style="font:10px/1.3 Arial,Helvetica,sans-serif;color:#646b60;border-top:1px solid #d7dacd;padding:5px 8px;text-align:center" align="center">Season lines: batters AVG/OBP/SLG · pitchers ERA/WHIP/FIP</td></tr>`;
-  const favoriteHtml = favTable(favHead('MY FAVORITES', escapeHtml(`${issue.weekday}, ${issue.date}`))
+  const favoriteHtml = favTable(favHead('MY FAVORITES', escapeHtml(`${played.weekday}, ${played.date}`))
     + (input.favoriteRows.length ? favoriteRowsHtml + seasonKey : `<tr><td colspan="2" class="favorite-empty" style="${T}padding:16px 8px 18px">${emptyFavorites}</td></tr>`));
   // Pete, Nov 24 2026: any favorite in a transaction, under My Favorites.
   const txHtml = input.transactions?.length ? favTable(favHead('TRANSACTIONS', '')
@@ -374,7 +375,7 @@ export function renderDailyDigestLayout(input: DailyDigestLayoutInput): { html: 
     + `${footer.html}</main></td></tr></table></body></html>`;
   const scoreboardText = input.slots.map((slot, index) => slot ? `${slot.home ? '[HOME] ' : ''}${slot.awaySeed ? `${slot.awaySeed} ` : ''}${slot.awayLabel}${slot.awayCity ? ` (${slot.awayCity})` : ''}: ${slot.awayInnings.map(plain).join(' | ')} — R ${plain(slot.awayRuns)}\n${slot.homeSeed ? `${slot.homeSeed} ` : ''}${slot.homeLabel}${slot.homeCity ? ` (${slot.homeCity})` : ''}: ${slot.homeInnings.map(plain).join(' | ')} — R ${plain(slot.homeRuns)}` : 'ADD A TEAM').join('\n\n');
   const text = [
-    'YOUR HOMETOWN. THEIR NEXT CHAPTER.', 'The Daily Digest powered by YAT?STATS', `${input.schoolName} · ${input.schoolLocation}`, `MY FAVORITES · ${issue.weekday}, ${issue.date}`,
+    'YOUR HOMETOWN. THEIR NEXT CHAPTER.', 'The Daily Digest powered by YAT?STATS', `${input.schoolName} · ${input.schoolLocation}`, `MY FAVORITES · ${played.weekday}, ${played.date}`,
     input.favoriteRows.length ? input.favoriteRows.map(row => [row.player_name, [row.team_name, row.level].filter(Boolean).join(' · '), row.line].filter(Boolean).join('\n')).join('\n\n') : emptyFavorites,
     input.transactions?.length ? ['TRANSACTIONS', ...input.transactions.map(t => t.text)].join('\n') : '',
     safeUrl(links.favorites) ? `Add or change your favorite players: ${safeUrl(links.favorites)}` : '', FANTASY_BAR.join(' ').toUpperCase(), input.story ? [untag(setupText), setupText && safeUrl(presentation.tournamentUrl) ? `Read more: ${safeUrl(presentation.tournamentUrl)}` : '', untag(input.story.title), untag(bodyText), ...input.story.shoutouts.map(untag)].filter(Boolean).join('\n') : 'Follow your school’s alumni on the scoreboard below.', scoreboardText,

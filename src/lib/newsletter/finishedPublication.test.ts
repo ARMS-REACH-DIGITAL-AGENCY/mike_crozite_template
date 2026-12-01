@@ -168,10 +168,11 @@ test('the supplied Daily Digest newspaper template retains its sections and chan
   // Without a site address there are no pictures to show, and no placeholders either.
   assert.doesNotMatch(result.html, /The Daily Double: Did you know|>Connect<|is included in this edition/);
   // The simplified masthead (Pete, Nov 24 2026): white, no dateline, no
-  // greeting; the favorites bar carries the date instead of SUPERFAN.
+  // greeting; the favorites bar carries the date instead of SUPERFAN: the day
+  // the stat lines happened, not the day it is sent (Pete, Dec 1 2026).
   assert.match(result.html, /<table role="presentation" class="masthead-table"[^>]*bgcolor="#ffffff"/);
   assert.doesNotMatch(result.html, /class="mast-dateline"|class="intro"|Good morning|SUPERFAN/);
-  assert.match(result.html, />MY FAVORITES<\/td><td[^>]*>Thursday, March 26, 2026<\/td>/);
+  assert.match(result.html, />MY FAVORITES<\/td><td[^>]*>Wednesday, March 25, 2026<\/td>/);
   assert.doesNotMatch(result.html, /FAN FAVORITES|WHERE THEY YAT/);
   // The masthead is the school's Row 2, drawn per school (Pete, Nov 30 2026); no Daily Digest logo.
   assert.match(sited.html, /<img src="[^"]*\/newsletter\/digest\/masthead\/5004\.png" alt="[^"]*The Daily Digest Report"/);
