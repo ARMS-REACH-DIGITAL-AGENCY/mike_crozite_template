@@ -8,6 +8,7 @@ export async function GET() {
   try {
     const schools = await getLiveSchools();
     return xmlResponse(sitemapIndexXml([
+      'https://blog.yatstats.com/sitemaps/blog.xml',
       ...schools.filter((s) => !s.retiredInto).map((s) => `${SITEMAP_ROOT}/sitemaps/school/${s.hsid}.xml`),
     ]));
   } catch {
