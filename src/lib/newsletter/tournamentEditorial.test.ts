@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import { buildTournamentEditorial,selectTournamentEditorial as selectTagged } from './tournamentEditorial';
+import { buildTournamentEditorial,selectTournamentEditorial as selectTagged,teammatesText } from './tournamentEditorial';
 import { untag } from './newsletterLinks';
 // The write-ups carry link tags (newsletterLinks.ts); these tests read the words.
 const selectTournamentEditorial=(...a:Parameters<typeof selectTagged>)=>JSON.parse(untag(JSON.stringify(selectTagged(...a)))) as ReturnType<typeof selectTagged>;
@@ -66,4 +66,14 @@ test("Pete's featured stars are named first at their school, even in a week they
  const lines:Parameters<typeof buildTournamentEditorial>[1]=[['2','YAT9','Some Pitcher','2026-04-03','p',[3,0,0],'1','Reno Aces','TRIPLE-A','TRIPLE-A','Opp',[0,0,0,0],true,'9']];
  const up=selectTournamentEditorial(buildTournamentEditorial(g1,lines,1,'2026-04-06T11:00:00Z'),5004,3).regions!.find(r=>r.region===3)!;
  assert.match(up.items[1].text,/Big-league names on both sides: Cody Bellinger for Hamilton, Some Pitcher \(Reno Aces, TRIPLE-A\) for School 2\./);
+});
+
+test("teammates facing off in a non-bracket game, in Pete's words (Dec 1 2026)",()=>{
+ const x={region:1,club:'New York Yankees',teamid:'147',level:'MLB',round:4,gameNo:3,a:{name:'Anthony Volpe',role:'b',id:'YAT000001'},b:{name:'Ben Rice',role:'b',id:'YAT000002'},
+  home:{id:101,seed:58,name:'Delbarton School',place:'Morristown, NJ'},away:{id:102,seed:124,name:'Noble and Greenough',place:'Dedham, MA'},item:{title:'',text:''}};
+ // The week of June 8 is Game 3 of Round 4: the round ran May 25 through June 14.
+ assert.equal(untag(teammatesText(x,'2026-06-08T11:00:00.000Z')),"New York Yankee teammates, Anthony Volpe and Ben Rice will be fantasy opponents next week in their non-bracket 4th round matchup. Volpe's Delbarton Alumni (#58) will take on Rice's Noble and Greenough Alumni (#124) starting May 25th and running through June 14th. I wonder if they know this. Share the news about the YAT?STATS Alumni Fantasy Tournament on social media. Maybe it finds one of them and triggers some smack talk between the big league duo. Who do you think will come out on top?");
+ // A minor-league club keeps its name; no "big league" for them.
+ const minors=untag(teammatesText({...x,club:'Louisville Bats',level:'TRIPLE-A',gameNo:1},'2026-05-25T11:00:00.000Z'));
+ assert.match(minors,/^Louisville Bats teammates, .* starting May 25th and running through June 14th\. .*smack talk between the two teammates\./);
 });

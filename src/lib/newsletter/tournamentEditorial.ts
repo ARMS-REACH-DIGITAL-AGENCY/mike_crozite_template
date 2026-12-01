@@ -16,10 +16,10 @@ export type LeaderWriteUps={region:number;heading:string;items:EditorialItem[];n
 export type TournamentEditorial={advancing:EditorialItem[];nextRound:EditorialItem[];deciding:EditorialItem[];teammates:EditorialItem[];regions?:RegionWriteUps[];leaders?:LeaderWriteUps[];homeRegion?:number};
 type Game={stage:string;region:number;round:number;series_no:number;game_no:number;week:number;status:string;locked_at?:string|null;home_hsid:number|null;away_hsid:number|null;home_seed:number|null;away_seed:number|null;home_school_name:string|null;away_school_name:string|null;home_runs?:number|null;away_runs?:number|null;winner_hsid:number|null};
 type Line=readonly [string,string,string,string,'b'|'p',number[],string,string,string,string,string,number[],boolean,string?];
-type Team={id:number;seed:number;name:string;place:string};
+export type Team={id:number;seed:number;name:string;place:string};
 type Series={region:number;round:number;home:Team;away:Team;hw:number;aw:number;scores:string[];winner?:Team;loser?:Team};
 type Pairing={region:number;round:number;home:Team;away:Team};
-type Spotlight={region:number;home:Team;away:Team;item:EditorialItem;a?:{name:string;role:string;id?:string};b?:{name:string;role:string;id?:string};club?:string;teamid?:string;level?:string;gameNo?:number;round?:number};
+export type Spotlight={region:number;home:Team;away:Team;item:EditorialItem;a?:{name:string;role:string;id?:string};b?:{name:string;role:string;id?:string};club?:string;teamid?:string;level?:string;gameNo?:number;round?:number};
 type FirstGame={region:number;round:number;winner:Team;loser:Team;score:string};
 // School names are stored as "Campo Verde (Gilbert,AZ)": every school in a write-up is named
 // with its city, state and seed (Pete, Nov 29 2026: there are five Mount Carmels).
@@ -116,6 +116,30 @@ export function buildTournamentEditorial(games:Game[],lines:Line[],week:number,c
   }
   return {week,gameNo,clinched,nextRound,spotlights,firstGames,bracketRegion,seasonRuns,upcoming,cutoff,starsBy,undecided:series.filter(s=>!s.winner&&s.hw===1&&s.aw===1)};
 }
+const ORD=(n:number)=>n+(n%100>=11&&n%100<=13?'th':['th','st','nd','rd'][n%10]||'th');
+const MONTH_DAY=(iso:string)=>{const d=new Date(iso+'T12:00:00Z');return d.toLocaleDateString('en-US',{month:'long',timeZone:'UTC'})+' '+ORD(d.getUTCDate());};
+const plusDays=(iso:string,n:number)=>new Date(Date.parse(iso+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);
+const lastName=(n:string)=>n.trim().split(/\s+/).filter(w=>!/^(Jr\.?|Sr\.?|II|III|IV)$/i.test(w)).slice(-1)[0]||n;
+// "Yankee teammates", as baseball people say it, for a big-league club; other clubs keep their name.
+const clubAsAdjective=(club:string,level?:string)=>level==='MLB'&&/[^s]s$/.test(club)&&!/Sox$/.test(club)?club.slice(0,-1):club;
+/**
+ * Two teammates whose schools meet next week in a non-bracket (Most Runs) game, in Pete's words
+ * (Dec 1 2026). cutoff: the edition's cutoff, the Monday the coming week starts; a round is three
+ * weeks, so it started (game - 1) weeks before that Monday.
+ */
+export function teammatesText(x:Spotlight,cutoff?:string):string{
+  const club=x.club||'',game=x.gameNo||1,a=x.a?.name||'',b=x.b?.name||'';
+  const monday=cutoff?cutoff.slice(0,10):'',start=monday?plusDays(monday,-7*(game-1)):'',end=start?plusDays(start,20):'';
+  // "Delbarton Alumni": the school's name without "School" / "High School".
+  const side=(name:string,t:Team)=>lastName(name)+"'s "+tagSchool(t.id,t.name.replace(/\s+(High School|School|HS)$/i,'')+' Alumni')+(t.seed>0?' (#'+t.seed+')':'');
+  // The whole round, as Pete wrote it, whichever of its three games comes next.
+  const when=end?' starting '+MONTH_DAY(start)+' and running through '+MONTH_DAY(end):'';
+  return tagTeam(x.teamid,clubAsAdjective(club,x.level))+' teammates, '+tagPlayer(x.a?.id,x.home.id,a)+' and '+tagPlayer(x.b?.id,x.away.id,b)
+    +' will be fantasy opponents next week in their non-bracket '+(x.round?ORD(x.round)+' round ':'')+'matchup. '
+    +side(a,x.home)+' will take on '+side(b,x.away)+when+'. I wonder if they know this. '
+    +'Share the news about the YAT?STATS Alumni Fantasy Tournament on social media. Maybe it finds one of them and triggers some smack talk between the '
+    +(x.level==='MLB'?'big league duo':'two teammates')+'. Who do you think will come out on top?';
+}
 export function selectTournamentEditorial(snapshot:ReturnType<typeof buildTournamentEditorial>,hsid:number,region:number):TournamentEditorial{
   const {gameNo,clinched,nextRound,spotlights,undecided}=snapshot;
   const firstGames=snapshot.firstGames||[];
@@ -207,13 +231,14 @@ export function selectTournamentEditorial(snapshot:ReturnType<typeof buildTourna
     const big=[...ups].sort((a,b)=>fame(b)-fame(a)||runsOf(b.home.id)+runsOf(b.away.id)-runsOf(a.home.id)-runsOf(a.away.id))[0];
     if(big)items.push({region:r,title:'Circle this one: '+short(big.home)+' vs. '+short(big.away),
       text:label(big.home)+', with '+runsOf(big.home.id)+' season runs, meets '+label(big.away)+', with '+runsOf(big.away.id)+', next week'+(fame(big)?'.':' — the biggest combined run total of any Most Runs matchup in Region '+r+'.')+starPair(big.home,big.away)+' Every run counts toward the season-long race.'});
-    const roles=(x:Spotlight)=>{const [p,q]=[x.a?.role,x.b?.role];return p==='b'&&q==='b'?'share a lineup':p==='p'&&q==='p'?'share a pitching staff':'are teammates, one at the plate and one on the mound,';};
     const tm=spotlights.filter(x=>x.region===r).sort((a,b)=>Number(mine(b))-Number(mine(a))).slice(0,2);
     for(const x of tm){const pick=hash(x.club||'')%3;
       const title=['Same dugout, rival hometowns','Teammates turned rivals','Clubhouse bragging rights'][pick]+': '+(x.club||'');
-      // Pete, Dec 1 2026: a non-bracket matchup, with its round and game; never "open a Most Runs series".
-      const meet='Next week their schools meet in a non-bracket matchup ('+(x.round?'Round '+x.round+', ':'')+'Game '+(x.gameNo||1)+')';
-      items.push({region:r,title:title.replace(x.club||'\u0000',tagTeam(x.teamid,x.club||'')),text:tagPlayer(x.a?.id,x.home.id,x.a?.name||'')+' of '+label(x.home)+' and '+tagPlayer(x.b?.id,x.away.id,x.b?.name||'')+' of '+label(x.away)+' '+roles(x)+' for the '+tagTeam(x.teamid,x.club||'')+(x.level?' ('+x.level+')':'')+'. '+meet+', and only one of them gets the hometown bragging rights.'});}
+      // Pete, Dec 1 2026, his words: "New York Yankee teammates, Anthony Volpe and Ben Rice will be fantasy
+      // opponents next week in their non-bracket 4th round matchup. Volpe's Delbarton Alumni (#58) will
+      // take on Rice's Noble and Greenough Alumni (#124) starting May 25th and running through June 14th.
+      // I wonder if they know this. Share the news ... Who do you think will come out on top?"
+      items.push({region:r,title:title.replace(x.club||'\u0000',tagTeam(x.teamid,x.club||'')),text:teammatesText(x,snapshot.cutoff)});}
     const n=ups[0];
     return {region:r,heading:'Region '+r+' · Most Runs matchups to watch',items,...(n?{next:{round:n.round,gameNo:n.gameNo,week:(snapshot.week||0)+1}}:{})};
   });
