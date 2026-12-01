@@ -386,12 +386,15 @@ export async function digestNextGames(db: Pick<PoolClient, 'query'>, yatids: str
  * as the card back's season stats (buildActiveRosterSql + fmt), for each player's
  * card (picked as SQL_CARDS picks it). Digest only; the card snapshot shows the game line.
  */
+// Official levels, highest first (CLAUDE.md), for ordering a player's season lines.
+const LEVEL_ORDER = ['MLB', 'TRIPLE-A', 'DOUBLE-A', 'HIGH-A', 'SINGLE-A', 'ROOKIE', 'INDY', 'INTERNATIONAL', 'NCAA-D1', 'NCAA-D2', 'NCAA-D3', 'NAIA', 'NJCAA', 'CCCAA', 'NWAC', 'HIGH SCHOOL'];
+const levelRank = (level: string) => { const i = LEVEL_ORDER.indexOf(level.toUpperCase()); return i < 0 ? LEVEL_ORDER.length : i; };
 export async function digestSeasonLines(db: Pick<PoolClient, 'query'>, yatids: string[]): Promise<SeasonLines> {
   if (!yatids.length) return {};
   const { rows: cards } = await db.query<{ yatid: string; card_id: string }>(
     'SELECT DISTINCT ON (f.yatid) f.yatid, f.playerid::text AS card_id FROM public.flip_card_front_stage f WHERE f.yatid = ANY($1::text[]) ORDER BY f.yatid, f.stage_updated_at DESC NULLS LAST, f.hsid', [yatids]);
   if (!cards.length) return {};
-  const { rows } = await db.query<Record<string, unknown>>(buildActiveRosterSql('ph.playerid::text = ANY($1)', 'playerid::text = ANY($1)'), [cards.map(c => c.card_id)]);
+  const { rows } = await db.query<Record<string, unknown>>(buildActiveRosterSql('ph.playerid::text = ANY($1)', 'playerid::text = ANY($1)', true), [cards.map(c => c.card_id)]);
   const byCard = new Map(rows.map(r => [String(r.playerid), r]));
   const out: SeasonLines = {};
   for (const { yatid, card_id } of cards) {
@@ -400,7 +403,16 @@ export async function digestSeasonLines(db: Pick<PoolClient, 'query'>, yatids: s
     const show = (k: string, v: unknown) => (k === 'FIP' && v != null && v !== '' && Number.isFinite(Number(v)) ? Number(v).toFixed(2) : fmt(k, v));
     const join = (keys: string[], sep: string) => keys.every(k => r[k.toLowerCase()] == null) ? undefined : keys.map(k => show(k, r[k.toLowerCase()])).join(sep);
     // Hitter: the slash line AVG/OBP/SLG (Pete, Nov 24 2026). Pitcher: ERA/WHIP/FIP (Pete, Nov 25 2026).
-    const b = join(['AVG', 'OBP', 'SLG'], '/'), p = join(['ERA', 'WHIP', 'FIP'], '/');
+    // One line per level he played this season, each named by its level ("TRIPLE-A|.257/.355/.359"),
+    // never a composite (Pete, Dec 1 2026); highest level first.
+    const perLevel = (list: unknown, keys: string[], used: string) => {
+      const levels = (Array.isArray(list) ? list : []).filter((x: Record<string, unknown>) => Number(x?.[used]) > 0 && x?.level);
+      if (!levels.length) return undefined;
+      levels.sort((x: Record<string, unknown>, y: Record<string, unknown>) => levelRank(String(x.level)) - levelRank(String(y.level)));
+      return levels.map((x: Record<string, unknown>) => `${x.level}|${keys.map(k => show(k, x[k.toLowerCase()])).join('/')}`).join('\n');
+    };
+    const b = perLevel(r.batting_levels, ['AVG', 'OBP', 'SLG'], 'pa') ?? join(['AVG', 'OBP', 'SLG'], '/');
+    const p = perLevel(r.pitching_levels, ['ERA', 'WHIP', 'FIP'], 'outs') ?? join(['ERA', 'WHIP', 'FIP'], '/');
     if (b || p) out[yatid] = { ...(b ? { b } : {}), ...(p ? { p } : {}) };
   }
   return out;
