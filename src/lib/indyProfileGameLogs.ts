@@ -52,7 +52,15 @@ ORDER BY game_date,source_game_id,stat_type`;
 // iScore omits zero counting stats in its sparse individual overall block.
 // Never use season totals or synthesize a line for an absent player.
 type Counts = Record<string, unknown>;
-type IndyRow = Record<string, unknown> & { stat_type: string; overall: Counts; running?: Counts | null };
+type IndyRow = Record<string, unknown> & {
+  playerid: string;
+  source: string;
+  source_game_id: string;
+  stat_type: string;
+  game_date: string | Date;
+  overall: Counts;
+  running?: Counts | null;
+};
 const count = (block: Counts, key: string): number => {
   const value = block[key];
   return typeof value === 'number' && Number.isFinite(value) ? value : 0;
