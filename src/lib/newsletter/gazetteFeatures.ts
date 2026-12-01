@@ -9,6 +9,9 @@ export type FeatureStory = {
   /** Its address on the blog: blog.yatstats.com/<section>/<slug> (Pete, Nov 30 2026). */
   slug: string;
   kicker?: string; title: string; byline?: string;
+  /** Optional search-result copy; never changes the editorial headline or newsletter. */
+  seoTitle?: string;
+  seoDescription?: string;
   image?: { path: string; alt: string };
   /** Magazine style (Pete, Nov 30 2026): the picture sits smaller inside the story, beside the text,
    * after this many paragraphs, instead of across the top. */
@@ -36,6 +39,8 @@ const STEP = (n: number, caption: string) => ({ path: `${P}contribute-photo/step
 
 const CONTRIBUTE_PHOTO: FeatureStory = {
   slug: 'photo',
+  seoTitle: 'How to Contribute a High School Baseball Photo',
+  seoDescription: 'Learn how to upload a high school baseball photo, select a player, crop the image and submit it through the YAT?STATS Connect & Contribute Portal.' ,
   kicker: 'YAT?STATS NEWS / HOW TO CONTRIBUTE', title: 'How to Contribute a Photo',
   paragraphs: ['Every player has a story. Your photographs help preserve it. Here is how to contribute a high school photo using the Connect & Contribute Portal.'],
   steps: [
@@ -59,6 +64,8 @@ const CONTRIBUTE_PHOTO: FeatureStory = {
 // Connect, national (Pete, Nov 30 2026: this one happens to be Hamilton's Coach Woods).
 const CONNECT: FeatureStory = {
     slug: 'woods',
+    seoTitle: 'Coach Mike Woods and Hamilton High School Baseball',
+    seoDescription: 'Celebrate Coach Mike Woods and the Hamilton Huskies baseball community in Chandler, Arizona, ahead of the December 12, 2026 field dedication and alumni game.',
     kicker: 'YAT?STATS NEWS | Hamilton, Arizona', title: 'A Field That Will Forever Connect Generations',
     image: { path: `${P}hamilton-connect-coach-woods.jpg`, alt: 'Mike Woods, Head Coach, Hamilton Huskies' },
     inset: 1,
@@ -82,6 +89,8 @@ const CONNECT: FeatureStory = {
 const REMEMBER: Record<number, FeatureStory> = {
   5004: {
     slug: 'hamilton-2017-state-champions',
+    seoTitle: 'Hamilton Huskies Baseball: 2017 State Championship Team',
+    seoDescription: 'Remember the 2017 Hamilton Huskies state baseball champions and explore the 23 players who went on to college or professional baseball.' ,
     kicker: 'YAT?STATS NEWS | Hamilton, Arizona', title: 'The 2017 State Championship Team',
     image: { path: `${P}hamilton-remember-2017-state-champions.jpg`, alt: 'Hamilton Huskies, 2017 State Champions' },
     paragraphs: ['23 Players who played on that team went on to play at the next level.'],
@@ -124,6 +133,8 @@ export type FeatureSection = 'connect' | 'contribute' | 'remember' | 'tournament
 // the site's rules drawer (src/components/bracket/BracketRules.tsx).
 export const TOURNAMENT: FeatureStory = {
   slug: 'how-it-works',
+  seoTitle: 'How the YAT?STATS Alumni Fantasy Baseball Tournament Works',
+  seoDescription: 'Learn how 1,024 high school alumni fantasy baseball teams compete in a season-long tournament using real-world player statistics, OPS+ and FIP-.' ,
   kicker: 'YAT?STATS Alumni Fantasy Bracket Tournament',
   title: 'A Season-Long, 10-Round Tournament That Culminates With a Bang',
   paragraphs: [
