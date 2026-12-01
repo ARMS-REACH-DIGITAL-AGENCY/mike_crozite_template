@@ -12,6 +12,8 @@ export type FeatureStory = {
   /** Optional search-result copy; never changes the editorial headline or newsletter. */
   seoTitle?: string;
   seoDescription?: string;
+  /** Existing representative artwork used only for social sharing and search. */
+  socialImage?: string;
   image?: { path: string; alt: string };
   /** Magazine style (Pete, Nov 30 2026): the picture sits smaller inside the story, beside the text,
    * after this many paragraphs, instead of across the top. */
@@ -133,6 +135,7 @@ export type FeatureSection = 'connect' | 'contribute' | 'remember' | 'tournament
 // the site's rules drawer (src/components/bracket/BracketRules.tsx).
 export const TOURNAMENT: FeatureStory = {
   slug: 'how-it-works',
+  socialImage: 'img/world-series-trophy-cta.png',
   seoTitle: 'How the YAT?STATS Alumni Fantasy Baseball Tournament Works',
   seoDescription: 'Learn how 1,024 high school alumni fantasy baseball teams compete in a season-long tournament using real-world player statistics, OPS+ and FIP-.' ,
   kicker: 'YAT?STATS Alumni Fantasy Bracket Tournament',
