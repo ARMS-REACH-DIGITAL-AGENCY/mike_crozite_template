@@ -308,7 +308,7 @@ export function renderDailyDigestLayout(input: DailyDigestLayoutInput): { html: 
   const book = presentation.linkBook;
   // Each name links where it first appears (Pete, Dec 1 2026: not every "Hamilton" underlined).
   const seenNames = new Set<string>();
-  const linked = (text: string) => linkTags(escapeHtml(text), book, 'color:#19583f;text-decoration:underline', seenNames);
+  const linked = (text: string) => linkTags(escapeHtml(text), book, 'color:#19583f;font-weight:bold;text-decoration:underline', seenNames);
   const storyHtml = input.story ? (setupText ? `<p class="story-body story-small" style="${small('font-size:14px;line-height:1.45;margin:0 0 16px')}">${readMore(linked(setupText), presentation.tournamentUrl)}</p>` : '')
     + `<h3 class="story-title story-small-title" style="${small("font:bold 19px/1.15 'Arial Narrow','Helvetica Neue',Arial,sans-serif;letter-spacing:.3px;text-transform:uppercase;margin:4px 0 6px;color:#173b21")}">${escapeHtml(untag(input.story.title))}</h3>`
     + `<p class="story-body story-small" style="${small('white-space:pre-line;font-size:14px;line-height:1.45')}">${linked(bodyText)}</p>`
