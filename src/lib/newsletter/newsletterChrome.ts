@@ -67,7 +67,8 @@ const ROLES = [
 export function sharedFooter(f: FooterInput): { html: string; text: string } {
   // Pete's Dec 1 2026 footer, top to bottom, all centered on black: the logo; CONNECT.
   // CONTRIBUTE. REMEMBER.; the tagline; the role tours; the share icons; a rule; who we are,
-  // why this email, the company and how to reach us; Unsubscribe.
+  // why this email, the company and how to reach us; Unsubscribe. Lines fit one line on a
+  // 360px phone and wrap between whole words on anything narrower, never off the screen.
   const hub = safeUrl(f.hub), logo = safeUrl(f.assets?.logo), icons = f.assets?.icons || {};
   const unsub = f.unsubscribeUrl && (/^mailto:/.test(f.unsubscribeUrl) || safeUrl(f.unsubscribeUrl)) ? f.unsubscribeUrl : `mailto:${EMAIL}?subject=Unsubscribe`;
   const subject = `${f.schoolName} baseball alumni on YAT?STATS`;
@@ -87,10 +88,10 @@ export function sharedFooter(f: FooterInput): { html: string; text: string } {
   const html = `<table role="presentation" class="footer" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${BLACK}" style="width:100%;border-collapse:collapse;background:${BLACK}">`
     + `<tr><td align="center" style="padding:30px 12px 6px;text-align:center">`
     + (logo ? `<img src="${esc(logo)}" alt="YAT?STATS" width="170" style="display:block;width:170px;height:auto;margin:0 auto 18px;border:0">` : '')
-    + `<div style="font:bold 16px/1.3 Arial,Helvetica,sans-serif;color:${GOLDEN};white-space:nowrap">CONNECT. CONTRIBUTE. REMEMBER.</div>`
+    + `<div style="font:bold 16px/1.3 Arial,Helvetica,sans-serif;color:${GOLDEN}">CONNECT. CONTRIBUTE. REMEMBER.</div>`
     + `<div style="margin:24px 0 0;font:bold 18px/1.35 Arial,Helvetica,sans-serif;color:${WHITE};text-transform:uppercase">${esc(TAGLINE)}</div>`
-    + `<div style="margin:26px 0 2px;font:13px/1.4 Arial,Helvetica,sans-serif;color:${WHITE};white-space:nowrap">Take A Tour to Learn More about each of these Roles</div>`
-    + `<div style="font:bold 14px/1.4 Arial,Helvetica,sans-serif;text-transform:uppercase;white-space:nowrap">${ROLES.map((r) => `<a href="${esc(r.url)}" style="color:${GOLDEN};text-decoration:none">${esc(r.label)}</a>`).join('&nbsp; &nbsp; ')}</div>`
+    + `<div style="margin:26px 0 2px;font:13px/1.4 Arial,Helvetica,sans-serif;color:${WHITE}">Take A Tour to Learn More about each of these Roles</div>`
+    + `<div style="font:bold 14px/1.4 Arial,Helvetica,sans-serif;text-transform:uppercase">${ROLES.map((r) => `<a href="${esc(r.url)}" style="color:${GOLDEN};text-decoration:none;white-space:nowrap">${esc(r.label)}</a>`).join(' &nbsp; &nbsp;')}</div>`
     + (share.length ? `<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="margin:26px auto 0;border-collapse:collapse"><tr>`
       + share.map((x) => { const icon = safeUrl(icons[x.key]); return icon && linkOk(x.url) ? `<td style="padding:0 8px"><a href="${esc(x.url)}" title="${esc(x.label)}"><img src="${esc(icon)}" alt="${esc(x.label)}" width="38" height="38" style="display:block;width:38px;height:38px;border:0"></a></td>` : ''; }).join('')
       + `</tr></table>` : '')
