@@ -61,7 +61,7 @@ export const keptCareerPitching = keptForProfile('career-pitching-v1', getPlayer
 export const keptResolvedCurrentTeam = keptForProfile('current-team-v1', getResolvedCurrentTeam);
 export const keptTransactionStatus = keptForProfile('transaction-status-v1', getFlipCardTransactionStatus);
 export const keptSocialHandles = keptForProfile('social-handles-v1', getPlayerSocialHandles);
-export const keptGameLogs = keptForProfile('game-logs-v1', getPlayerGameLogs);
+export const keptGameLogs = keptForProfile('game-logs-v2', getPlayerGameLogs);
 export const keptTeamStints = keptForProfile('team-stints-v1', getPlayerTeamStints);
 export const keptIdentityMeta = keptForProfile('identity-meta-v1', getPlayerIdentityMeta);
 const keptScheduleRange = keptForProfile('team-schedule-v1', (teamId: string, from: string, to: string) =>

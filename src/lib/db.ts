@@ -21,6 +21,7 @@
 import { cache } from 'react';
 import { unstable_cache } from 'next/cache';
 import { queryFailureWatch } from '@/lib/queryFailureWatch';
+import { INDY_PROFILE_GAME_LOGS_SQL, normalizeIndyProfileGameLog } from '@/lib/indyProfileGameLogs';
 import { activeAlumniSummaryCtes } from '@/lib/activeAlumni';
 import { buildActiveRosterSql } from '@/lib/activeRosterSql';
 import { ACTIVE_GALLERY_STATUSES } from '@/lib/galleryStatuses';
@@ -1805,7 +1806,20 @@ export async function getPlayerGameLogs(playerId: string): Promise<any[]> {
        ORDER BY game_date ASC`,
       [playerId]
     );
-    return rows;
+    // Preserve the existing MLB reader if an independent-source read fails.
+    // Both profile and flip-card consumers match by provider + game ID.
+    try {
+      const indy = await query<Parameters<typeof normalizeIndyProfileGameLog>[0]>(
+        INDY_PROFILE_GAME_LOGS_SQL, [playerId]
+      );
+      const seen = new Set(rows.map((row) => JSON.stringify([row.source, row.source_game_id, row.stat_type])));
+      return [...rows, ...indy.rows.map(normalizeIndyProfileGameLog).filter((row) =>
+        !seen.has(JSON.stringify([row.source, row.source_game_id, row.stat_type]))
+      )].sort((a, b) => new Date(a.game_date as string).getTime() - new Date(b.game_date as string).getTime());
+    } catch (error) {
+      console.warn('[player-game-logs] iScore read failed', error instanceof Error ? error.message : 'Unknown error');
+      return rows;
+    }
   } catch {
     return [];
   }
