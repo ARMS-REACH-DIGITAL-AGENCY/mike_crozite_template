@@ -327,12 +327,12 @@ test('each favorite (Pete, Dec 1 2026): name with the day\'s line under it; team
   const html = renderFinishedEdition(facts).html;
   // The name never wraps, and the day's line sits right under it, not bold.
   assert.match(html, /class="fav-name" style="[^"]*white-space:nowrap[^"]*"><span class="fav-text" style="font-weight:bold;[^"]*">Carson Tucker<\/span><br><span class="fav-text fav-stat" style="padding-left:6px">2-5 \| 2 2B, RBI, 2 R, K<\/span>/);
-  // Right: team, then the level tiny, then SEASON tiny with the season line.
-  assert.match(html, />San Antonio Missions<\/span><br><span class="fav-text" style="font-size:9px;[^"]*">\(DOUBLE-A\)<\/span><br><span class="fav-text fav-slash"[^>]*><span style="font-size:9px;[^"]*">SEASON<\/span> <span style="white-space:nowrap">\.270\/\.329\/\.363<\/span>/);
+  // Right: team, then "DOUBLE-A SEASON" tiny and light, then the season line (Pete, Dec 1 2026).
+  assert.match(html, />San Antonio Missions<\/span><div style="font-size:9px;[^"]*"><span class="fav-text" style="color:#9aa39d">DOUBLE-A SEASON<\/span><\/div><span class="fav-text fav-slash"[^>]*>\.270\/\.329\/\.363<\/span>/);
   // The school line only for another school's player; never the fan's own school.
-  assert.match(html, /class="fav-school"[^>]*>Mount Lebanon \(Pittsburgh, PA\)<\/td>/);
+  assert.match(html, /class="fav-school" style="[^"]*text-align:right[^"]*">Mount Lebanon \(Pittsburgh, PA\)<\/td>/);
   assert.doesNotMatch(html, /Home School \(Town, AZ\)/);
-  assert.match(html, /Season lines: batters AVG\/OBP\/SLG · pitchers ERA\/WHIP\/FIP/);
+  assert.match(html, />SEASON - Batters: AVG\/OBP\/SLG;&nbsp; Pitchers: ERA\/WHIP\/FIP</);
   // The plain-text part carries the school too.
   assert.match(renderFinishedEdition(facts).text, /1-4 \| 2B, K\n\.280\/\.372\/\.570\nMount Lebanon \(Pittsburgh, PA\)/);
   // A player who also belongs to the home school (one person, many schools) gets no school line.

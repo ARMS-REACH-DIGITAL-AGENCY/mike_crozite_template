@@ -269,22 +269,25 @@ export function renderDailyDigestLayout(input: DailyDigestLayoutInput): { html: 
     const nameSize = fitEmailText(String(row.player_name ?? '').toUpperCase(), 180, 13, true);
     const profile = row.yatid && row.hsid != null ? playerUrl(presentation.linkBook, String(row.yatid), row.hsid, String(row.player_name || '')) : undefined;
     const nameHtml = profile ? `<a href="${escapeHtml(profile)}" style="color:#202820;text-decoration:none">${escapeHtml(row.player_name)}</a>` : escapeHtml(row.player_name);
-    const school = row.school ? `<tr><td colspan="2" class="fav-school" style="${T}${TINY}color:#7a847d;padding:2px 7px 7px">${escapeHtml(row.school)}</td></tr>` : '';
+    // The school, tiny and light, right under the season line's column (Pete, Dec 1 2026).
+    const school = row.school ? `<tr><td colspan="2" align="right" class="fav-school" style="${T}${TINY}color:#9aa39d;text-align:right;padding:2px 7px 7px">${escapeHtml(row.school)}</td></tr>` : '';
     const pad = row.school ? 2 : 7;
     const left = `<td align="left" valign="top" width="55%" class="fav-name" style="${T}width:55%;text-align:left;white-space:nowrap;${rule}padding:7px 4px ${pad}px 7px">`
       + `<span class="fav-text" style="font-weight:bold;text-transform:uppercase;font-size:${nameSize}px">${nameHtml}</span><br>`
       + `<span class="fav-text fav-stat" style="padding-left:6px">${escapeHtml(stat)}</span></td>`;
     const right = `<td align="right" valign="top" width="45%" class="fav-team" style="${T}width:45%;text-align:right;${rule}padding:7px 7px ${pad}px 4px">`
       + `<span class="fav-text">${escapeHtml(team)}</span>`
-      + (level ? `<br><span class="fav-text" style="${TINY}">${escapeHtml(level)}</span>` : '')
-      + (season ? `<br><span class="fav-text fav-slash" style="color:#5e6a62"><span style="${TINY}">SEASON</span> <span style="white-space:nowrap">${escapeHtml(season)}</span></span>` : '')
+      // "MLB SEASON" tiny and light, then the season line under it (Pete, Dec 1 2026).
+      + (season ? `<div style="${TINY}color:#9aa39d;text-transform:uppercase;margin-top:6px;line-height:1.2"><span class="fav-text" style="color:#9aa39d">${escapeHtml([row.level, 'SEASON'].filter(Boolean).join(' '))}</span></div>`
+        + `<span class="fav-text fav-slash" style="color:#5e6a62;white-space:nowrap">${escapeHtml(season)}</span>`
+        : level ? `<br><span class="fav-text" style="${TINY}color:#9aa39d">${escapeHtml(String(row.level))}</span>` : '')
       + `</td>`;
     return `<tr>${left}${right}</tr>${school}`;
   }).join('');
   const favHead = (left: string, right: string) => `<tr><td align="left" class="fav-head" width="52%" bgcolor="#173b21" style="width:52%;background:#173b21;padding:7px 7px;font:bold 12px/1.25 Arial,Helvetica,sans-serif;letter-spacing:0;color:#f5d76e;text-align:left;white-space:nowrap">${left}</td><td align="right" class="fav-head" width="48%" bgcolor="#173b21" style="width:48%;background:#173b21;padding:7px 7px;font:bold ${fitEmailText(right,136,12,true)}px/1.25 Arial,Helvetica,sans-serif;letter-spacing:0;color:#f5d76e;text-align:right;white-space:nowrap">${right}</td></tr>`;
   const favTable = (rows: string) => `<table role="presentation" class="fav" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;table-layout:fixed;border-collapse:collapse;background:#ffffff">${rows}</table>`;
   // A small key under the list for the season lines (Pete, Nov 25 2026).
-  const seasonKey = `<tr><td colspan="2" class="fav-key" style="font:10px/1.3 Arial,Helvetica,sans-serif;color:#646b60;border-top:1px solid #d7dacd;padding:5px 8px;text-align:center" align="center">Season lines: batters AVG/OBP/SLG · pitchers ERA/WHIP/FIP</td></tr>`;
+  const seasonKey = `<tr><td colspan="2" class="fav-key" style="font:11px/1.3 Arial,Helvetica,sans-serif;color:#19583f;border-top:1px solid #d7dacd;padding:7px 8px;text-align:center" align="center">SEASON - Batters: AVG/OBP/SLG;&nbsp; Pitchers: ERA/WHIP/FIP</td></tr>`;
   const favoriteHtml = favTable(favHead('MY FAVORITES', escapeHtml(`${played.weekday}, ${played.date}`))
     + (input.favoriteRows.length ? favoriteRowsHtml + seasonKey : `<tr><td colspan="2" class="favorite-empty" style="${T}padding:16px 8px 18px">${emptyFavorites}</td></tr>`));
   // Pete, Nov 24 2026: any favorite in a transaction, under My Favorites.
