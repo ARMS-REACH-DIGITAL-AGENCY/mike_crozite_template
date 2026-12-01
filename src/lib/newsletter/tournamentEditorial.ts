@@ -35,7 +35,17 @@ const alumniPlain=(t:Team)=>t.name.replace(/\s+(High School|School|HS)$/i,'')+' 
 const alumni=(t:Team)=>tagSchool(t.id,alumniPlain(t));
 const teamHead=(t:Team)=>tagSchool(t.id,alumniPlain(t)+(t.seed>0?' (#'+t.seed+')':''));
 const teamFirst=(t:Team)=>teamHead(t)+(t.place?' of '+t.place:'');
-const DAY=(iso:string)=>new Date(iso.slice(0,10)+'T12:00:00Z').toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',timeZone:'UTC'});
+// "Monday, June 1st" (Pete, Dec 1 2026).
+const DAY=(iso:string)=>{const d=new Date(iso.slice(0,10)+'T12:00:00Z');const n=d.getUTCDate();
+  return d.toLocaleDateString('en-US',{weekday:'long',month:'long',timeZone:'UTC'}).replace(/^(\w+) (\w+)$/,'$2, $1')+' '+n+(n%100>=11&&n%100<=13?'th':['th','st','nd','rd'][n%10]||'th');};
+// The round as fans name it, by how many schools are in it in the region.
+const ROUND_NAME=(n:number)=>n===16?'Sweet 16':n===8?'Elite Eight':n===4?'Final Four':n===2?'Region Final':'Round of '+n;
+const WORDS=['no','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve','thirteen','fourteen','fifteen','sixteen'];
+const word=(n:number)=>WORDS[n]||String(n);
+const Word=(n:number)=>{const w=word(n);return w[0].toUpperCase()+w.slice(1);};
+const STATES:Record<string,string>={AL:'Alabama',AK:'Alaska',AZ:'Arizona',AR:'Arkansas',CA:'California',CO:'Colorado',CT:'Connecticut',DE:'Delaware',DC:'D.C.',FL:'Florida',GA:'Georgia',HI:'Hawaii',ID:'Idaho',IL:'Illinois',IN:'Indiana',IA:'Iowa',KS:'Kansas',KY:'Kentucky',LA:'Louisiana',ME:'Maine',MD:'Maryland',MA:'Massachusetts',MI:'Michigan',MN:'Minnesota',MS:'Mississippi',MO:'Missouri',MT:'Montana',NE:'Nebraska',NV:'Nevada',NH:'New Hampshire',NJ:'New Jersey',NM:'New Mexico',NY:'New York',NC:'North Carolina',ND:'North Dakota',OH:'Ohio',OK:'Oklahoma',OR:'Oregon',PA:'Pennsylvania',RI:'Rhode Island',SC:'South Carolina',SD:'South Dakota',TN:'Tennessee',TX:'Texas',UT:'Utah',VT:'Vermont',VA:'Virginia',WA:'Washington',WV:'West Virginia',WI:'Wisconsin',WY:'Wyoming'};
+const stateOf=(t:Team)=>STATES[(t.place||'').trim().slice(-2)];
+const plainName=(t:Team)=>t.name.replace(/\s+(High School|School|HS)$/i,'');
 const hash=(t:string)=>[...t].reduce((h,c)=>(h*31+c.charCodeAt(0))>>>0,7);
 const key=(g:Game)=>[g.region,g.round,g.series_no].join('/');
 const contains=(p:Pairing,h:number)=>p.home.id===h||p.away.id===h;
@@ -199,7 +209,6 @@ export function selectTournamentEditorial(snapshot:ReturnType<typeof buildTourna
   const isMine=(t:Team)=>t.id===hsid;
   // Pete, Dec 1 2026: bracket write-ups are about surviving and moving on; how many schools are
   // still alive in the region adds to it.
-  const aliveLine=(r:number)=>{const a=snapshot.alive?.get(r);return a&&a.field?' '+a.alive+' of the '+a.field+' Region '+r+' schools are still alive in the bracket.':'';};
   const regions:RegionWriteUps[]=[1,2,3,4,5,6,7,8].map(r=>{
     if(gameNo===1){
       const games1=firstGames.filter(f=>f.region===r);
@@ -208,9 +217,17 @@ export function selectTournamentEditorial(snapshot:ReturnType<typeof buildTourna
       const verb=(gapN:number)=>gapN>=60?'stun':gapN>=25?'upset':'steal Game 1 from';
       const items=ups.slice(0,4).map(f=>({region:r,title:'The '+teamHead(f.winner)+' '+verb(f.winner.seed-f.loser.seed)+' the '+teamHead(f.loser),
         text:'The '+teamFirst(f.winner)+' beat the '+teamFirst(f.loser)+(f.score?', '+f.score+',':'')+' in Game 1 of their best-of-three bracket series. One more win and they\'re into Round '+(f.round+1)+'.'+starPair(f.winner,f.loser)+' Can the '+alumni(f.loser)+' bounce back and force a Game 3?'}));
-      const intro={region:r,title:ups.length?'Underdogs bite in Region '+r:'Chalk holds in Region '+r,
-        text:(ups.length?ups.length+' of the '+games1.length+' Game 1s in Region '+r+' went to the lower seed. Game 2 starts '+nextDay+', and a favorite that drops another one goes home.'
-          :'Every higher seed took Game 1 in Region '+r+'. Game 2 starts '+nextDay+'. Can anybody pull off an upset?')+aliveLine(r)};
+      // News style (Pete, Dec 1 2026): "Not many surprises in the first week of Sweet 16, Region 1
+      // bracket play. Only one upset to speak of as the Great Oak Alumni shock the region's #4 seed,
+      // Damien. Both California schools start Game 2 on Monday, June 1st."
+      const stage=ROUND_NAME(games1.length*2),u=ups.length,big=ups[0];
+      const both=big&&stateOf(big.winner)&&stateOf(big.winner)===stateOf(big.loser)?'Both '+stateOf(big.winner)+' schools':'The two schools';
+      const g2=nextDay?' Game 2 starts '+nextDay+'.':'';
+      const intro={region:r,title:u===0?'Chalk holds in Region '+r:u===1?'One upset in Region '+r:u<=3?'A few surprises in Region '+r:'Upset city in Region '+r,
+        text:u===0?'Chalk ruled the first week of '+stage+', Region '+r+' bracket play: every higher seed took Game 1.'+g2+' Can anybody pull off an upset?'
+          :u===1?'Not many surprises in the first week of '+stage+', Region '+r+' bracket play. Only one upset to speak of as the '+teamHead(big.winner)+' shock the region\'s #'+big.loser.seed+' seed, '+tagSchool(big.loser.id,plainName(big.loser))+'. '+both+(nextDay?' start Game 2 on '+nextDay+'.':' play Game 2 next week.')
+          :u<=3?'A few surprises in the first week of '+stage+', Region '+r+' bracket play, as '+word(u)+' lower seeds took Game 1. The biggest: the '+teamHead(big.winner)+' over the region\'s #'+big.loser.seed+' seed, '+tagSchool(big.loser.id,plainName(big.loser))+'.'+g2
+          :'Upset city in the first week of '+stage+', Region '+r+' bracket play: '+word(u)+' of the '+word(games1.length)+' Game 1s went to the lower seed, led by the '+teamHead(big.winner)+' over the region\'s #'+big.loser.seed+' seed, '+tagSchool(big.loser.id,plainName(big.loser))+'.'+g2};
       return {region:r,kind:'upsets' as const,heading:'Region '+r+' · Game 1 upsets',items:[intro,...items]};
     }
     if(gameNo===2){
@@ -221,9 +238,14 @@ export function selectTournamentEditorial(snapshot:ReturnType<typeof buildTourna
       const items=ordered.slice(0,4).map(c=>{const {sc,f,a2}=total(c);
         return {region:r,title:'The '+teamHead(c.winner)+' sweep the '+teamHead(c.loser)+(gap(c)>0?', upset complete':''),
           text:'The '+teamFirst(c.winner)+' took both games from the '+teamFirst(c.loser)+' ('+sc.join(', ')+'), outscoring them '+f+'–'+a2+'. '+(c.round<10?'They\'re into Round '+(c.round+1)+'.':'They win the region.')+starLine(c.winner)+' Game 3 still counts toward season runs, so nobody gets the week off.'};});
+      // News style (Pete, Dec 1 2026). The round's field: the schools still alive plus the ones swept out this week.
+      const left=(snapshot.alive?.get(r)?.alive||0)+swept.length,series=Math.max(swept.length,Math.round(left/2)),stage2=ROUND_NAME(series*2),next2=ROUND_NAME(series);
+      const lead=ordered[0];
       const intro={region:r,title:swept.length?'Brooms out in Region '+r:'No sweeps in Region '+r,
-        text:(swept.length?swept.length+(swept.length===1?' series':' series')+' in Region '+r+' ended in two games. Everybody else plays a winner-take-all Game 3 starting '+nextDay+'.'
-          :'Every series in Region '+r+' is going the distance. Winner-take-all Game 3s start '+nextDay+'.')+aliveLine(r)};
+        text:!swept.length?'Every '+stage2+' series in Region '+r+' is going the distance. Winner-take-all Game 3s start '+nextDay+', with a spot in the '+next2+' on the line.'
+          :swept.length>=series?'Every '+stage2+' series in Region '+r+' was over in two games, and the '+next2+' is set. Game 3 still counts toward season runs.'
+          :Word(swept.length)+' of the '+word(series)+' '+stage2+' series in Region '+r+(swept.length===1?' is':' are')+' already over, '+(swept.length===1?'with':'led by')+' the '+teamHead(lead.winner)+' sweeping '+tagSchool(lead.loser.id,plainName(lead.loser))+'. '
+            +(series-swept.length===1?'The other one goes':'The other '+word(series-swept.length)+' go')+' to a deciding Game 3 starting '+nextDay+', with a spot in the '+next2+' on the line.'};
       return {region:r,kind:'sweeps' as const,heading:'Region '+r+' · Swept and moving on',items:[intro,...items]};
     }
     const pairsR=nextRound.filter(p=>p.region===r).sort((a,b)=>Math.min(a.home.seed,a.away.seed)-Math.min(b.home.seed,b.away.seed));
@@ -243,7 +265,9 @@ export function selectTournamentEditorial(snapshot:ReturnType<typeof buildTourna
     if(top)items.push(top.winner.seed===1?{region:r,title:'The No. 1 '+alumni(top.winner)+' roll on',text:'The '+teamFirst(top.winner)+' handled the '+teamHead(top.loser)+' and open Round '+(top.round+1)+' at home.'+starLine(top.winner)}
       :{region:r,title:'The top seed is gone',text:'The '+teamFirst(top.winner)+' sent the No. 1 '+alumni(top.loser)+' home. Region '+r+' is wide open.'});
     const al=snapshot.alive?.get(r);
-    if(al&&al.field)items.unshift({region:r,title:al.alive+' left standing in Region '+r,text:al.alive+' of the '+al.field+' Region '+r+' schools are still alive. Round '+(pairsR[0]?.round||'')+' starts '+(nextDay||'next week')+', and half of them go home. Who survives?'});
+    // News style (Pete, Dec 1 2026): "Region 1's Elite Eight is set."
+    if(al&&al.alive>1)items.unshift({region:r,title:'Region '+r+'\'s '+ROUND_NAME(al.alive)+' is set',
+      text:Word(al.alive)+' of the '+al.field+' Region '+r+' schools are still standing. '+ROUND_NAME(al.alive)+' play starts '+(nextDay||'next week')+', and only '+word(al.alive/2)+' will survive it. Who\'s your pick to make it out?'});
     return {region:r,kind:'next' as const,heading:'Region '+r+' · Round '+(pairsR[0]?.round||'')+' matchups'+(nextDay?' — starting '+nextDay:''),
       pairs:pairsR.map(p=>({home:label(p.home),away:label(p.away)})),items};
   });

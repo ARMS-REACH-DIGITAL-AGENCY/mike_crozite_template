@@ -33,17 +33,17 @@ test('region write-ups by week of the round: upsets, sweeps, next round (Pete, N
  const week1=[game(1,1,1,2,1,128,1),game(1,2,3,4,64,65,4)];
  const up=selectTournamentEditorial(buildTournamentEditorial(week1,[],1,'2026-04-06T11:00:00Z'),1,3).regions!.find(r=>r.region===3)!;
  assert.equal(up.kind,'upsets');assert.equal(up.heading,'Region 3 · Game 1 upsets');
- assert.equal(up.items[0].title,'Underdogs bite in Region 3');assert.match(up.items[0].text,/^1 of the 2 Game 1s in Region 3 went to the lower seed\. Game 2 starts Monday, April 6/);
+ assert.equal(up.items[0].title,'One upset in Region 3');assert.equal(up.items[0].text,"Not many surprises in the first week of Final Four, Region 3 bracket play. Only one upset to speak of as the School 4 Alumni (#65) shock the region's #64 seed, School 3. The two schools start Game 2 on Monday, April 6th.");
  assert.equal(up.items[1].title,'The School 4 Alumni (#65) steal Game 1 from the School 3 Alumni (#64)');assert.match(up.items[1].text,/in Game 1 of their best-of-three bracket series\. One more win and they're into Round 2\. Can the School 3 Alumni bounce back and force a Game 3\?$/);
  // Game 2 week: series 1 swept 2-0; series 2 tied 1-1 (no sweep).
  const week2=[...week1,game(2,1,1,2,1,128,1),game(2,2,3,4,64,65,3)];
  const sw=selectTournamentEditorial(buildTournamentEditorial(week2,[],2,'2026-04-06T11:00:00Z'),1,3).regions!.find(r=>r.region===3)!;
- assert.equal(sw.kind,'sweeps');assert.equal(sw.heading,'Region 3 · Swept and moving on');assert.equal(sw.items[0].title,'Brooms out in Region 3');assert.match(sw.items[0].text,/^1 series in Region 3 ended in two games\./);
+ assert.equal(sw.kind,'sweeps');assert.equal(sw.heading,'Region 3 · Swept and moving on');assert.equal(sw.items[0].title,'Brooms out in Region 3');assert.equal(sw.items[0].text,'One of the two Final Four series in Region 3 is already over, with the School 1 Alumni (#1) sweeping School 2. The other one goes to a deciding Game 3 starting Monday, April 6th, with a spot in the Region Final on the line.');
  assert.equal(sw.items[1].title,'The School 1 Alumni (#1) sweep the School 2 Alumni (#128)');assert.match(sw.items[1].text,/took both games from the School 2 Alumni \(#128\)/);
  // Game 3 week: next round's confirmed bracket matchup in the region, home over visitor, under a header.
  const week3=[...week2,game(3,1,1,2,1,128,2),game(3,2,3,4,64,65,3),game(4,1,1,3,1,64,null,{round:2,game_no:1})];
  const nx=selectTournamentEditorial(buildTournamentEditorial(week3,[],3,'2026-04-13T11:00:00Z'),1,3).regions!.find(r=>r.region===3)!;
- assert.equal(nx.kind,'next');assert.equal(nx.heading,'Region 3 · Round 2 matchups — starting Monday, April 13');
+ assert.equal(nx.kind,'next');assert.equal(nx.heading,'Region 3 · Round 2 matchups — starting Monday, April 13th');
  assert.deepEqual(nx.pairs,[{home:'No. 1 School 1',away:'No. 64 School 3'}]);
 });
 test('every school in a write-up carries its seed, city and state (Pete, Nov 29 2026)',()=>{
