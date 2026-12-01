@@ -109,7 +109,8 @@ export function buildTournamentEditorial(games:Game[],lines:Line[],week:number,c
   for(const x of [...candidates.values()].sort((a,b)=>Number(b.level==='MLB')-Number(a.level==='MLB')||b.days.size-a.days.size||a.p.home.id-b.p.home.id||a.home.localeCompare(b.home))){
     const k=x.p.home.id+'/'+x.p.away.id;if(seen.has(k))continue;seen.add(k);
     // Game 1 and Game 2 weeks: the same Most Runs series continues next week; Game 3 week: next round's opponent.
-    const meet=gameNo===3?'Their schools meet next week in the Most Runs Season Contest, where every run matters.':'Their schools meet again next week in the Most Runs Season Contest, where every run matters.';
+    // Pete, Dec 1 2026: a Most Runs game is a non-bracket matchup; name its round and game.
+    const meet='Their schools meet next week in a non-bracket matchup (Round '+x.p.round+', Game '+x.p.gameNo+'), where every run matters.';
     const region=bracketRegion.get(x.p.home.id)??x.p.region;
     spotlights.push({region,home:x.p.home,away:x.p.away,a:{name:x.home,role:x.roles[0],id:x.homeId},b:{name:x.away,role:x.roles[1],id:x.awayId},club:x.club,teamid:x.teamid,level:x.level,gameNo:x.p.gameNo,round:x.p.round,item:{region,title:x.club+' teammates, hometown rivals',text:x.home+' ('+x.p.home.name+') and '+x.away+' ('+x.p.away.name+') played together for '+x.club+' in Week '+week+'. '+meet}});
   }
@@ -210,8 +211,8 @@ export function selectTournamentEditorial(snapshot:ReturnType<typeof buildTourna
     const tm=spotlights.filter(x=>x.region===r).sort((a,b)=>Number(mine(b))-Number(mine(a))).slice(0,2);
     for(const x of tm){const pick=hash(x.club||'')%3;
       const title=['Same dugout, rival hometowns','Teammates turned rivals','Clubhouse bragging rights'][pick]+': '+(x.club||'');
-      // Pete, Dec 1 2026: say which round and game, never "open a Most Runs series".
-      const meet='Next week their schools meet in '+(x.round?'Round '+x.round+', ':'')+'Game '+(x.gameNo||1)+' of the Most Runs Season Contest';
+      // Pete, Dec 1 2026: a non-bracket matchup, with its round and game; never "open a Most Runs series".
+      const meet='Next week their schools meet in a non-bracket matchup ('+(x.round?'Round '+x.round+', ':'')+'Game '+(x.gameNo||1)+')';
       items.push({region:r,title:title.replace(x.club||'\u0000',tagTeam(x.teamid,x.club||'')),text:tagPlayer(x.a?.id,x.home.id,x.a?.name||'')+' of '+label(x.home)+' and '+tagPlayer(x.b?.id,x.away.id,x.b?.name||'')+' of '+label(x.away)+' '+roles(x)+' for the '+tagTeam(x.teamid,x.club||'')+(x.level?' ('+x.level+')':'')+'. '+meet+', and only one of them gets the hometown bragging rights.'});}
     const n=ups[0];
     return {region:r,heading:'Region '+r+' · Most Runs matchups to watch',items,...(n?{next:{round:n.round,gameNo:n.gameNo,week:(snapshot.week||0)+1}}:{})};
