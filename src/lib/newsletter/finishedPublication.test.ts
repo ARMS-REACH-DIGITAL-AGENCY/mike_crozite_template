@@ -141,7 +141,7 @@ test('the supplied Daily Digest newspaper template retains its sections and chan
   // Pete, Dec 1 2026: the green bars carry the logo and two-line titles; MORE TO READ is the
   // CLUBHOUSE BULLETIN BOARD; the shared footer closes.
   const sections = ['YOUR HOMETOWN. THEIR NEXT CHAPTER.', 'MY FAVORITES', 'Active Alumni<br>Fantasy Baseball<br>Bracket Tournament', 'data-slot="',
-    'alt="The Daily Double: Did you know...?"', 'Clubhouse<br>Bulletin Board', '>Connect<', '>Contribute<', '>Remember<', 'CONNECT. CONTRIBUTE. REMEMBER.</div>', '(928) 928-2228', 'info@yatstats.com', '>Unsubscribe<'];
+    'alt="The Daily Double: Did you know...?"', 'Clubhouse<br>Bulletin Board', '>Connect<', '>Contribute<', '>Remember<', 'CONNECT. CONTRIBUTE. REMEMBER.</div>', '(928)928-2228', 'info@yatstats.com', '>Unsubscribe<'];
   const sited = renderFinishedEdition(facts, { baseUrl: 'https://hamilton.az.yatstats.com/' });
   const documentBody = sited.html.slice(sited.html.indexOf('<body')).toLowerCase();
   let previous = -1;

@@ -12,6 +12,8 @@ function safeUrl(value: string | undefined): string | undefined {
 /** The pictures the bars and the footer use, served by the site (public/img/newsletter). */
 export const CHROME_ASSETS = {
   logo: 'img/newsletter/yatstats-bar-logo.png',
+  /** The footer's share icons (Pete's Dec 1 2026 footer). */
+  icons: { facebook: 'img/newsletter/icons/facebook.png', instagram: 'img/newsletter/icons/instagram.png', x: 'img/newsletter/icons/x.png', messages: 'img/newsletter/icons/messages.png', email: 'img/newsletter/icons/email.png' },
   tours: [
     { path: 'img/newsletter/tours/fan.jpg', label: 'Fans & Friends', url: 'https://yatstats.com/fans/' },
     { path: 'img/newsletter/tours/coach.jpg', label: 'High School Baseball Coach', url: 'https://yatstats.com/programs/' },
@@ -19,10 +21,10 @@ export const CHROME_ASSETS = {
     { path: 'img/newsletter/tours/partner.jpg', label: 'Contributing Partner', url: 'https://yatstats.com/partners/' },
   ],
 } as const;
-export type ChromeAssets = { logo?: string; tours?: { image: string; label: string; url: string }[] };
+export type ChromeAssets = { logo?: string; icons?: Partial<Record<'facebook' | 'instagram' | 'x' | 'messages' | 'email', string>>; tours?: { image: string; label: string; url: string }[] };
 /** The bars' and footer's pictures as absolute addresses on a site. */
 export function chromeAssets(abs: (path: string) => string): ChromeAssets {
-  return { logo: abs(CHROME_ASSETS.logo), tours: CHROME_ASSETS.tours.map((t) => ({ image: abs(t.path), label: t.label, url: t.url })) };
+  return { logo: abs(CHROME_ASSETS.logo), icons: Object.fromEntries(Object.entries(CHROME_ASSETS.icons).map(([k, v]) => [k, abs(v)])), tours: CHROME_ASSETS.tours.map((t) => ({ image: abs(t.path), label: t.label, url: t.url })) };
 }
 
 export const GREEN = '#173b21', GOLD = '#f5d76e';
@@ -44,7 +46,6 @@ export function brandBar(lines: string[], logo?: string, id?: string): string {
 export type FooterInput = { schoolName: string; hub?: string; assets?: ChromeAssets; unsubscribeUrl?: string };
 const PHONE = '(928) 928-2228', PHONE_TEL = '+19289282228', EMAIL = 'info@yatstats.com';
 const TAGLINE = "Tracking yesterday's high school stars competing as college and professionals today!";
-const MASCOT = 'https://yatstats-assets.s3.us-west-2.amazonaws.com/yatstats/YaTi.png';
 const LEGAL = [
   { label: 'Privacy Policy', url: 'https://yatstats.com/privacy-policy/' },
   { label: 'Terms & Conditions', url: 'https://yatstats.com/terms-and-conditions/' },
@@ -64,47 +65,53 @@ const ROLES = [
  * legal links, then the role bar with YaTi: FANS, PLAYERS, PROGRAMS, PARTNERS.
  */
 export function sharedFooter(f: FooterInput): { html: string; text: string } {
-  const hub = safeUrl(f.hub), logo = safeUrl(f.assets?.logo);
+  // Pete's Dec 1 2026 footer, top to bottom, all centered on black: the logo; CONNECT.
+  // CONTRIBUTE. REMEMBER.; the tagline; the role tours; the share icons; a rule; who we are,
+  // why this email, the company and how to reach us; Unsubscribe.
+  const hub = safeUrl(f.hub), logo = safeUrl(f.assets?.logo), icons = f.assets?.icons || {};
   const unsub = f.unsubscribeUrl && (/^mailto:/.test(f.unsubscribeUrl) || safeUrl(f.unsubscribeUrl)) ? f.unsubscribeUrl : `mailto:${EMAIL}?subject=Unsubscribe`;
+  const subject = `${f.schoolName} baseball alumni on YAT?STATS`;
+  const pitch = hub ? `Where are they now? Check out ${f.schoolName}'s baseball alumni on YAT?STATS: ${hub}` : '';
   const share = hub ? [
-    { label: 'Facebook', url: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(hub)}` },
-    { label: 'X', url: `https://twitter.com/intent/tweet?url=${encodeURIComponent(hub)}&text=${encodeURIComponent(`${f.schoolName} baseball alumni on YAT?STATS`)}` },
-    { label: 'Email a friend', url: `mailto:?subject=${encodeURIComponent(`${f.schoolName} baseball alumni on YAT?STATS`)}&body=${encodeURIComponent(`Where are they now? Check out ${f.schoolName}'s baseball alumni on YAT?STATS: ${hub}`)}` },
-  ] : [];
-  const BLACK = '#0b0b0b', TEXT = '#b8bdc2', LINK = '#e0c793';
-  const A = `color:${LINK};text-decoration:underline`;
-  const P = `margin:0 0 10px;font:12px/1.6 Arial,sans-serif;color:${TEXT};text-align:left`;
+    { key: 'facebook', label: 'Share on Facebook', url: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(hub)}` },
+    // Instagram has no share link: the icon opens the school's page (its Social tab) until Pete names the account.
+    { key: 'instagram', label: 'Instagram', url: hub },
+    { key: 'x', label: 'Share on X', url: `https://twitter.com/intent/tweet?url=${encodeURIComponent(hub)}&text=${encodeURIComponent(subject)}` },
+    { key: 'messages', label: 'Share by text message', url: `sms:?&body=${encodeURIComponent(pitch)}` },
+    { key: 'email', label: 'Share by email', url: `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(pitch)}` },
+  ] as const : [];
+  const BLACK = '#0b0b0b', WHITE = '#ffffff', GOLDEN = '#f5c842';
+  const L = `color:${WHITE};text-decoration:none`;
+  const P = `margin:0 0 16px;font:13px/1.5 Arial,Helvetica,sans-serif;color:${WHITE};text-align:center`;
+  const linkOk = (u: string) => /^(mailto:|sms:)/.test(u) || !!safeUrl(u);
   const html = `<table role="presentation" class="footer" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${BLACK}" style="width:100%;border-collapse:collapse;background:${BLACK}">`
-    // The brand, the taglines and the share nudge (Pete, Nov 30 2026).
-    + `<tr><td align="center" style="padding:22px 18px 4px;text-align:center">`
-    + (logo ? `<img src="${esc(logo)}" alt="YAT?STATS" width="110" style="display:block;width:110px;height:auto;margin:0 auto 10px;border:0">` : '')
-    + `<div style="font:bold 13px/1.3 Arial,sans-serif;letter-spacing:2px;color:#ffc46b">CONNECT. CONTRIBUTE. REMEMBER.</div>`
-    + `<div style="margin:6px 0 0;font:bold 14px/1.4 Arial,sans-serif;color:#fff;text-transform:uppercase">${esc(TAGLINE)}</div>`
-    + `<div style="margin:4px 0 0;font:12px/1.4 Arial,sans-serif;color:${TEXT}">Where They YAT? Stories and Stats!</div>`
-    + (share.length ? `<div style="margin:10px 0 0;font:12px/1.5 Arial,sans-serif;color:${TEXT}">Know a fan who'd love this? Forward this email or share ${esc(f.schoolName)}'s alumni page: ${share.map((x) => `<a href="${esc(x.url)}" style="${A}">${esc(x.label)}</a>`).join(' &nbsp;·&nbsp; ')}</div>` : '')
+    + `<tr><td align="center" style="padding:30px 12px 6px;text-align:center">`
+    + (logo ? `<img src="${esc(logo)}" alt="YAT?STATS" width="170" style="display:block;width:170px;height:auto;margin:0 auto 18px;border:0">` : '')
+    + `<div style="font:bold 16px/1.3 Arial,Helvetica,sans-serif;color:${GOLDEN};white-space:nowrap">CONNECT. CONTRIBUTE. REMEMBER.</div>`
+    + `<div style="margin:24px 0 0;font:bold 18px/1.35 Arial,Helvetica,sans-serif;color:${WHITE};text-transform:uppercase">${esc(TAGLINE)}</div>`
+    + `<div style="margin:26px 0 2px;font:13px/1.4 Arial,Helvetica,sans-serif;color:${WHITE};white-space:nowrap">Take A Tour to Learn More about each of these Roles</div>`
+    + `<div style="font:bold 14px/1.4 Arial,Helvetica,sans-serif;text-transform:uppercase;white-space:nowrap">${ROLES.map((r) => `<a href="${esc(r.url)}" style="color:${GOLDEN};text-decoration:none">${esc(r.label)}</a>`).join('&nbsp; &nbsp; ')}</div>`
+    + (share.length ? `<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="margin:26px auto 0;border-collapse:collapse"><tr>`
+      + share.map((x) => { const icon = safeUrl(icons[x.key]); return icon && linkOk(x.url) ? `<td style="padding:0 8px"><a href="${esc(x.url)}" title="${esc(x.label)}"><img src="${esc(icon)}" alt="${esc(x.label)}" width="38" height="38" style="display:block;width:38px;height:38px;border:0"></a></td>` : ''; }).join('')
+      + `</tr></table>` : '')
     + `</td></tr>`
-    // Who we are, why this email, and the opt-out.
-    + `<tr><td style="padding:16px 18px 0"><div style="border-top:1px solid #292b2d;padding-top:14px">`
-    + `<p style="${P}"><strong style="color:#fff">YAT?STATS</strong> connects high school baseball programs, alumni players, and hometown fans. You're receiving the Daily Digest and the Weekly Gazette because you're a registered ${esc(f.schoolName)} fan on YAT?STATS${hub ? ` (<a href="${esc(hub)}" style="${A}">${esc(f.schoolName)}'s hub</a>)` : ''}.</p>`
-    + `<p style="${P}">Don't want these emails? <a href="${esc(unsub)}" style="${A}">Unsubscribe</a> from the Daily Digest and the Weekly Gazette. Your account and your favorites stay as they are.</p>`
-    // The company, as on yatstats.com, with our newsletter contact.
-    + `<p style="${P};border-top:1px solid #292b2d;padding-top:12px;margin-top:14px"><strong style="color:#fff">YAT?STATS</strong> is operated by Primary Source LLC dba YATSTATS.<br>Mailing address: PO Box 11861, Chandler, AZ 85248, United States<br>Phone: <a href="tel:${PHONE_TEL}" style="${A}">${PHONE}</a> &nbsp; Email: <a href="mailto:${EMAIL}" style="${A}">${EMAIL}</a></p>`
-    + `<p style="${P};margin-bottom:18px">${[...LEGAL, { label: 'Unsubscribe', url: unsub }].map((x) => `<a href="${esc(x.url)}" style="${A}">${esc(x.label)}</a>`).join(' &nbsp; &nbsp; ')}</p>`
-    + `</div></td></tr>`
-    // The role bar, as on yatstats.com: YaTi, the question, and the four roles on white.
-    + `<tr><td style="padding:0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse"><tr>`
-    + `<td rowspan="2" width="64" valign="bottom" bgcolor="#0c0c0c" style="width:64px;padding:4px 0 0 6px;background:#0c0c0c"><img src="${MASCOT}" alt="YaTi" width="58" style="display:block;width:58px;height:auto;border:0"></td>`
-    + `<td bgcolor="#0c0c0c" style="padding:10px 12px 8px 8px;background:#0c0c0c;font:bold 13px/1.3 Arial,sans-serif;color:#f2f2f2;text-transform:uppercase;text-align:left">See what YAT?STATS is all about. Click on your role in the world of baseball.</td></tr>`
-    + `<tr><td bgcolor="#ffffff" style="padding:10px 8px;background:#ffffff;border-radius:10px 0 0 10px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;table-layout:fixed"><tr>`
-    + ROLES.map((r) => `<td align="center" style="text-align:center"><a href="${esc(r.url)}" style="font:bold 17px/1.1 'Arial Narrow',Arial,sans-serif;color:#111;text-decoration:none;text-transform:uppercase;letter-spacing:.5px">${esc(r.label)}</a></td>`).join('')
-    + `</tr></table></td></tr></table></td></tr></table>`;
-  const text = ['CONNECT. CONTRIBUTE. REMEMBER.', TAGLINE, 'Where They YAT? Stories and Stats!',
-    hub ? `Know a fan who'd love this? Forward this email or share ${f.schoolName}'s alumni page: ${hub}` : '',
-    `YAT?STATS connects high school baseball programs, alumni players, and hometown fans. You're receiving the Daily Digest and the Weekly Gazette because you're a registered ${f.schoolName} fan on YAT?STATS.`,
-    `Don't want these emails? Unsubscribe: ${unsub}`,
-    'YAT?STATS is operated by Primary Source LLC dba YATSTATS. Mailing address: PO Box 11861, Chandler, AZ 85248, United States',
-    `Phone: ${PHONE}  Email: ${EMAIL}`,
+    + `<tr><td style="padding:22px 20px 0"><div style="border-top:1px solid #3a3d40;padding-top:26px">`
+    + `<p style="${P}">YAT?STATS connects high school baseball programs, alumni players, and hometown fans</p>`
+    + `<p style="${P}">You're receiving the Daily Digest/Weekly Gazette because you registered as a Fan on the ${hub ? `<a href="${esc(hub)}" style="${L}">YAT?STATS ${esc(f.schoolName)} Hub</a>` : `YAT?STATS ${esc(f.schoolName)} Hub`}.</p>`
+    + `<p style="${P}">YAT?STATS is operated by Primary Source LLC dba YATSTATS</p>`
+    + `<p style="${P}">Mailing address:<br>PO Box 11861, Chandler, AZ 85248, United States<br>Phone: <a href="tel:${PHONE_TEL}" style="${L}">${PHONE.replace(') ', ')')}</a> | Email: <a href="mailto:${EMAIL}" style="${L}">${EMAIL}</a><br>`
+    + LEGAL.map((x) => `<a href="${esc(x.url)}" style="${L};white-space:nowrap">${esc(x.label)}</a>`).join(' | ') + `</p>`
+    + `<p style="${P};margin:8px 0 30px"><a href="${esc(unsub)}" style="${L}">Unsubscribe</a></p>`
+    + `</div></td></tr></table>`;
+  const text = ['CONNECT. CONTRIBUTE. REMEMBER.', TAGLINE,
+    'Take A Tour to Learn More about each of these Roles', ...ROLES.map((r) => `${r.label}: ${r.url}`),
+    hub ? `Share ${f.schoolName}'s alumni page: ${hub}` : '',
+    'YAT?STATS connects high school baseball programs, alumni players, and hometown fans',
+    `You're receiving the Daily Digest/Weekly Gazette because you registered as a Fan on the YAT?STATS ${f.schoolName} Hub.`,
+    'YAT?STATS is operated by Primary Source LLC dba YATSTATS',
+    'Mailing address: PO Box 11861, Chandler, AZ 85248, United States',
+    `Phone: ${PHONE} | Email: ${EMAIL}`,
     ...LEGAL.filter((x) => !x.url.startsWith('mailto:')).map((x) => `${x.label}: ${x.url}`),
-    'See what YAT?STATS is all about. Click on your role in the world of baseball:', ...ROLES.map((r) => `${r.label}: ${r.url}`)].filter(Boolean).join('\n');
+    `Unsubscribe: ${unsub}`].filter(Boolean).join('\n');
   return { html, text };
 }

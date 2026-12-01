@@ -38,14 +38,22 @@ test('feature buttons: Contribute page, Coach Woods, the All-Time list', () => {
   assert.match(r.paragraphs[0], /Every Corona del Sol player/);
 });
 
-test('the shared footer: the yatstats.com footer, the opt-out, phone and info@ only', () => {
+test('the shared footer: Pete\'s Dec 1 layout, the opt-out, phone and info@ only', () => {
   const assets = chromeAssets(p => 'https://hamilton.az.yatstats.com/' + p);
   const f = sharedFooter({ schoolName: 'Hamilton', hub: 'https://hamilton.az.yatstats.com/', assets });
   assert.ok(f.text.includes("Tracking yesterday's high school stars competing as college and professionals today!"));
-  for (const want of ['Tracking yesterday&#39;s high school stars', 'Where They YAT? Stories and Stats!',
-    'https://yatstats.com/fans/', 'https://yatstats.com/programs/', 'https://yatstats.com/players/', 'https://yatstats.com/partners/',
-    'tel:+19289282228', '(928) 928-2228', 'mailto:info@yatstats.com', 'facebook.com/sharer', 'PO Box 11861, Chandler, AZ 85248', 'https://yatstats.com/privacy-policy/', 'YaTi.png', '>Unsubscribe<']) assert.ok(f.html.includes(want), want);
-  assert.doesNotMatch(f.html + f.text, /pete@/i);
+  // In Pete's order, top to bottom.
+  const order = ['yatstats-bar-logo.png', 'CONNECT. CONTRIBUTE. REMEMBER.', 'Tracking yesterday&#39;s high school stars', 'Take A Tour to Learn More about each of these Roles',
+    'https://yatstats.com/fans/', 'https://yatstats.com/players/', 'https://yatstats.com/programs/', 'https://yatstats.com/partners/',
+    'icons/facebook.png', 'icons/instagram.png', 'icons/x.png', 'icons/messages.png', 'icons/email.png',
+    'connects high school baseball programs, alumni players, and hometown fans', 'registered as a Fan on the', 'YAT?STATS Hamilton Hub',
+    'operated by Primary Source LLC dba YATSTATS', 'Mailing address:', 'PO Box 11861, Chandler, AZ 85248, United States', '(928)928-2228', 'mailto:info@yatstats.com',
+    'https://yatstats.com/privacy-policy/', 'https://yatstats.com/terms-and-conditions/', 'Contact YAT?STATS', '>Unsubscribe<'];
+  let at = -1;
+  for (const want of order) { const i = f.html.indexOf(want, at + 1); assert.ok(i > at, want); at = i; }
+  assert.match(f.html, /facebook\.com\/sharer/);
+  assert.match(f.html, /href="sms:\?&amp;body=/);
+  assert.doesNotMatch(f.html + f.text, /pete@|YaTi\.png/i);
   assert.match(f.text, /Fans: https:\/\/yatstats\.com\/fans\//);
   assert.match(f.text, /Unsubscribe: mailto:info@yatstats\.com/);
   // The green bar: logo left, gold title right, on two lines.
