@@ -29,3 +29,17 @@ test('Round 3 (not yet drawn) stays TBD', () => {
   const cards = schoolSeason(index, lb, 1, day(3 * 7 + 1)).filter((c) => c.week >= 7 && c.week <= 9);
   assert.ok(cards.every((c) => c.state === 'tbd' && !c.game));
 });
+
+// Regression (Pete, Dec 1, 2026): Hamilton-Corona del Sol showed LIVE with
+// innings 1-7 while its R already counted innings 8 and 9. A game that is
+// decided (8 and 9 posted, 4 a.m. Monday) is FINAL with all 9 innings, even
+// while the date is still in its week; an undecided one stays LIVE.
+test('a decided game is final on its board, whatever the date', () => {
+  const sunday = day(3 * 7 + 6);
+  const innings = [1, 0, 0, 1, 1, 0, 0, 0, 0, 1, 1, 1, 0, 1, 0, 1, 1, 0];
+  const decided: LbGame[] = lb.map((g) => (g[1] === 4 ? [g[0], 4, 3, 1, 'runs', innings, 3, g[7]] : g)) as LbGame[];
+  const [now] = schoolSeason(index, decided, 1, sunday).filter((c) => c.week === 4);
+  assert.deepEqual([now.state, now.days], ['final', 7]);
+  const [still] = schoolSeason(index, lb, 1, sunday).filter((c) => c.week === 4);
+  assert.equal(still.state, 'live');
+});

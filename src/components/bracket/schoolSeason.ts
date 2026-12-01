@@ -42,6 +42,13 @@ export function schoolSeason(index: Index, lb: LbGame[], h: number, asof: string
   const { week, final, days } = calendar(index, asof);
   const state = (w: number): WeekState => (w <= final ? 'final' : w === week ? 'live' : 'next');
   const daysIn = (w: number) => (w <= final ? 7 : w === week ? days : 0);
+  // The game itself is the authority: this week's game once it is decided
+  // (innings 8 and 9 posted, 4 a.m. Monday) is final, even while the date
+  // still falls in its week. The board then shows all 9 innings and FINAL,
+  // and its R adds up the innings it shows (Pete, Dec 1).
+  const decided = (w: number, g: GameRow | undefined) => w === week && !!g && !!g[4];
+  const stateOf = (w: number, g: GameRow | undefined): WeekState => (decided(w, g) ? 'final' : state(w));
+  const daysOf = (w: number, g: GameRow | undefined) => (decided(w, g) ? 7 : daysIn(w));
   const out: WeekCard[] = [];
 
   const elim = eliminations(index).get(h);
@@ -56,7 +63,7 @@ export function schoolSeason(index: Index, lb: LbGame[], h: number, asof: string
       const w = (r - 1) * 3 + i + 1;
       if (s && known) {
         const g = s[7][i];
-        out.push({ week: w, stage: `Round ${r} · Game ${i + 1}`, state: state(w), game: g, file: `d-${r}-${s[0]}`, days: daysIn(w) });
+        out.push({ week: w, stage: `Round ${r} · Game ${i + 1}`, state: stateOf(w, g), game: g, file: `d-${r}-${s[0]}`, days: daysOf(w, g) });
       } else if (!s && outKnown) {
         // Out of the bracket: the same regional opponent for all three
         // weeks in this round. A new opponent may be drawn next round.
@@ -66,7 +73,7 @@ export function schoolSeason(index: Index, lb: LbGame[], h: number, asof: string
         // so once the round's draw is in (its previous round final, or the
         // round under way) all three games show the opponent, not just the
         // week in progress. Only the NEXT round's opponent is unknown.
-        if (g && (known || w <= Math.max(week, final))) out.push({ week: w, stage, state: state(w), game: g.slice(0, 7) as GameRow, file: `d-lb-${w}-${g[7]}`, days: daysIn(w) });
+        if (g && (known || w <= Math.max(week, final))) out.push({ week: w, stage, state: stateOf(w, g.slice(0, 7) as GameRow), game: g.slice(0, 7) as GameRow, file: `d-lb-${w}-${g[7]}`, days: daysOf(w, g.slice(0, 7) as GameRow) });
         else if (!g && w <= final) out.push({ week: w, stage, state: 'bye', days: 0, note: 'No game this week' });
         else out.push({ week: w, stage, state: 'tbd', days: 0, note: `Round opponent drawn from Region ${region} · ${REGIONS[region]} and fixed for all three games` });
       } else {
@@ -83,11 +90,11 @@ export function schoolSeason(index: Index, lb: LbGame[], h: number, asof: string
     if (g[2] !== h && g[3] !== h) continue;
     if (final < g[1] - 1) continue;
     const stage = g[1] === LAST_WEEK + 3 ? 'Season Championship Game' : `Season Championship ${LBT_ROUNDS[g[1]]}`;
-    out.push({ week: g[1], stage, state: state(g[1]), game: g, file: 'd-lbt', days: daysIn(g[1]) });
+    out.push({ week: g[1], stage, state: stateOf(g[1], g), game: g, file: 'd-lbt', days: daysOf(g[1], g) });
   }
   for (const g of index.gf) {
     if (g[2] !== h && g[3] !== h) continue;
-    if (final >= g[1] - 1) out.push({ week: g[1], stage: WORLD_SERIES, state: state(g[1]), game: g, file: 'd-gf', days: daysIn(g[1]) });
+    if (final >= g[1] - 1) out.push({ week: g[1], stage: WORLD_SERIES, state: stateOf(g[1], g), game: g, file: 'd-gf', days: daysOf(g[1], g) });
     else if (h === index.champion && final >= LAST_WEEK) out.push({ week: g[1], stage: WORLD_SERIES, state: 'tbd', days: 0, note: 'Plays the Season Champ' });
   }
   return out.sort((a, b) => a.week - b.week);
