@@ -203,7 +203,7 @@ export function digestMastheadPicture(hsid: number, logo: string | null, school:
 }
 /**
  * A school's default Daily Double card (Pete, Nov 30 2026: "We need a default program
- * announcement for EVERY SCHOOL"; Dec 1: it links to the school's 2027 team page). A school
+ * announcement for EVERY SCHOOL"; Dec 1: it links to the school's Active Alumni News page). A school
  * without an announcement of its own gets this card where Hamilton has its flyer: the school's
  * crest, 2027 team news coming soon, and the red PROGRAM ANNOUNCEMENT badge.
  *
@@ -237,7 +237,7 @@ export function dailyDoubleDefaultPictures(hsid: number, logo: string | null, sc
       + `<div style="width:${Math.round(g.CW * 0.5)}px;height:${Math.max(2, Math.round(f * 0.06))}px;background:#f5d76e;margin:${Math.round(f * 0.45)}px auto"></div>`
       + `<div style="font:400 ${Math.round(f * 0.95)}px/1.1 Lilita,sans-serif;color:#f5d76e;letter-spacing:.02em">TEAM NEWS</div>`
       + `<div style="font:400 ${Math.round(f * 0.95)}px/1.1 Lilita,sans-serif;color:#fff;letter-spacing:.02em">COMING SOON</div>`
-      + `<div style="margin-top:${Math.round(f * 0.4)}px;font:300 ${Math.round(f * 0.42)}px/1.2 Oswald,sans-serif;letter-spacing:.08em;color:#d6e2d8;text-transform:uppercase">See the 2027 team page &rarr;</div></div>`;
+      + `<div style="margin-top:${Math.round(f * 0.4)}px;font:300 ${Math.round(f * 0.42)}px/1.2 Oswald,sans-serif;letter-spacing:.08em;color:#d6e2d8;text-transform:uppercase">See Active Alumni News &rarr;</div></div>`;
     const card = `<div style="position:absolute;left:${g.x0}px;top:0;width:${g.CW}px;height:${g.CH}px;overflow:hidden;background:#111;border-radius:${g.r(8)}px;box-shadow:0 1px 2px rgba(0,0,0,.12),0 6px 14px rgba(0,0,0,.18)">${face}</div>`;
     const badge = `<div style="position:absolute;left:${g.x0}px;top:${g.CH + g.BADGE_GAP}px;box-sizing:border-box;width:${g.CW}px;height:${g.BADGE_H}px;display:flex;align-items:center;justify-content:center;white-space:nowrap;border:${g.line}px solid #173b21;border-radius:${g.r(12)}px;background:#d0021b;font-family:Lilita,sans-serif;font-size:${b}px;letter-spacing:1px">`
       + `<span style="position:relative;display:inline-block;line-height:1;margin-top:-${Math.round(b * 0.1)}px">`
