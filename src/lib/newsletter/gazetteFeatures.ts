@@ -17,14 +17,18 @@ export type FeatureStory = {
   /** Illustrated steps, two pictures to a row. */
   steps?: { title: string; text: string; images: { path: string; caption: string }[]; formula?: string }[];
   closing?: string[];
-  /** 'school': the fan's own school site; 'hamilton': hamilton.az.yatstats.com (a national story's home). */
-  link?: { label: string; href: 'school' | 'hamilton'; hash?: string };
-  button?: { label: string; href: 'school' };
+  /** Where the story's link and button go (Pete, Dec 1 2026), resolved by featureHref():
+   * 'school': the fan's own school site; 'hamilton': hamilton.az.yatstats.com (a national story's home);
+   * 'alltime': the fan's school's All-Time Next-Level List; 'contribute': its Connect & Contribute page;
+   * 'woods': Coach Mike Woods' profile. */
+  link?: { label: string; href: FeatureHref; hash?: string };
+  button?: { label: string; href: FeatureHref };
   /** More links under the story (the tournament page: the full rules, the sweepstakes rules). */
   links?: { label: string; url: string }[];
   /** The Daily Digest's picture when the story has none of its own. */
   digestImage?: { path: string; caption: string };
 };
+export type FeatureHref = 'school' | 'hamilton' | 'alltime' | 'contribute' | 'woods';
 export type FeatureSet = { connect?: FeatureStory; contribute?: FeatureStory; remember?: FeatureStory };
 
 const P = 'img/newsletter/features/';
@@ -47,7 +51,8 @@ const CONTRIBUTE_PHOTO: FeatureStory = {
       images: [STEP(7, 'Review the finished player card before approving.'), STEP(8, 'Check the approval box, then tap SUBMIT.')] },
   ],
   closing: ['Help complete their baseball journey, one photograph at a time.', 'CONNECT. CONTRIBUTE. REMEMBER.'],
-  button: { label: 'Start contributing', href: 'school' },
+  // Pete, Dec 1 2026: to the school's Connect & Contribute page.
+  button: { label: 'Start contributing', href: 'contribute' },
   digestImage: { path: `${P}contribute-photo-thumb.jpg`, caption: 'The finished player card, ready to approve.' },
 };
 
@@ -69,6 +74,8 @@ const CONNECT: FeatureStory = {
     ],
     closing: ['CONNECT. CONTRIBUTE. REMEMBER.', 'YAT?STATS NEWS — Beyond the Game. Behind the Stats.'],
     link: { label: 'hamilton.az.yatstats.com →', href: 'hamilton' },
+    // Pete, Dec 1 2026: the story's button goes to Coach Woods' profile.
+    button: { label: "See Coach Woods' profile", href: 'woods' },
 };
 
 // Remember, per school.
@@ -78,9 +85,28 @@ const REMEMBER: Record<number, FeatureStory> = {
     kicker: 'YAT?STATS NEWS | Hamilton, Arizona', title: 'The 2017 State Championship Team',
     image: { path: `${P}hamilton-remember-2017-state-champions.jpg`, alt: 'Hamilton Huskies, 2017 State Champions' },
     paragraphs: ['23 Players who played on that team went on to play at the next level.'],
-    link: { label: "See them on Hamilton's All-Time Next-Level List →", href: 'school' },
+    link: { label: "See them on Hamilton's All-Time Next-Level List →", href: 'alltime' },
   },
 };
+
+/** Coach Mike Woods' profile (Pete, Dec 1 2026). */
+export const WOODS_PROFILE = 'https://hamilton.az.yatstats.com/5004/player/YAT000072/mike-woods';
+/** A feature link's address; school: the fan's school's saved address, ending in '/'. */
+export function featureHref(href: FeatureHref, school: string, hash?: string): string {
+  const u = href === 'hamilton' ? 'https://hamilton.az.yatstats.com/' : href === 'woods' ? WOODS_PROFILE
+    : href === 'alltime' ? `${school}?view=alltime#sec-alltime` : href === 'contribute' ? `${school}connect-contribute` : school;
+  return hash && !u.includes('#') ? `${u}#${hash}` : u;
+}
+/**
+ * Every school's Remember story until it has its own (Pete, Nov 30 2026: "a default remember...
+ * link right to the all-time list... generic"). The words are a draft for Pete.
+ */
+export function defaultRemember(schoolName: string): FeatureStory {
+  return { slug: 'next-level', kicker: 'YAT?STATS NEWS | REMEMBER', title: 'Every Player Who Went On to the Next Level',
+    paragraphs: [`Every ${schoolName} player who went on to play college or professional baseball is on YAT?STATS, and every one of them started on your field.`,
+      `Look back at them all, class by class, on ${schoolName}'s All-Time Next-Level List. Know one of them? Share a photo or a story.`],
+    link: { label: `See ${schoolName}'s All-Time Next-Level List →`, href: 'alltime' } };
+}
 
 export function gazetteFeatures(hsid: number): FeatureSet {
   return { connect: CONNECT, contribute: CONTRIBUTE_PHOTO, remember: REMEMBER[hsid] };

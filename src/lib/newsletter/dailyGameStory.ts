@@ -8,11 +8,13 @@
  * The 8th (the week's totals), the 9th (the clubs' W-L) and extra innings keep the bracket's
  * own story (src/components/bracket/dayStory.ts), which this file never changes.
  */
-export type StoryTeam = { name: string; seed?: number | null; place?: string | null; nickname?: string | null };
+import { tagPlayer, tagSchool, tagTeam } from './newsletterLinks';
+// hsid / yatid / teamid: who each name is, so the newsletters can link it (src/lib/newsletter/newsletterLinks.ts).
+export type StoryTeam = { name: string; seed?: number | null; place?: string | null; nickname?: string | null; hsid?: number | null };
 export type StoryStar = {
   name: string; kind: 'bat' | 'pit'; value: number; club: string; level: string;
   /** The day's line in the stat line's words: "2-for-4, HR, 2 RBI" / "6.0 IP, 3 H, 1 ER, 8 K, W". */
-  line: string; homers?: number; featured?: boolean;
+  line: string; homers?: number; featured?: boolean; yatid?: string | null; hsid?: number | null; teamid?: string | null;
 };
 export type DailyStoryFacts = {
   key: string;
@@ -30,7 +32,13 @@ export type DailyStoryFacts = {
    * terms only (Pete, Nov 30 2026: no "the 9th is the alumni's real clubs"); the scoring is
    * explained in its own box under the scoreboard. */
   final?: { round: number; late: { inning: number; mine: number; theirs: number }[]; won: boolean | null };
+  /**
+   * The school's spot in its region's runs race entering the week (regionBoard.standingOf), for a
+   * non-bracket game (Pete, Dec 1 2026: those stories are about the runs race, not the series).
+   */
+  board?: RunsBoard;
 };
+export type RunsBoard = { region: number; place: number; runs: number; ahead?: { name: string; hsid: number; runs: number; place: number } };
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const ORD = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
@@ -40,8 +48,9 @@ const RUNS = (n: number) => (n === 1 ? 'ONE' : (NUM[n] || String(n)).toUpperCase
 const last = (name: string) => name.trim().replace(/\s+(Jr\.?|Sr\.?|II|III|IV)$/i, '').split(/\s+/).pop() || name;
 const hash = (t: string) => [...t].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 const pick = <T,>(xs: T[], seed: string) => xs[hash(seed) % xs.length];
-const named = (t: StoryTeam) => (t.seed ? `No. ${t.seed} ` : '') + t.name + (t.place ? ` (${t.place})` : '');
-const club = (s: StoryStar) => `the ${s.club}${s.level ? ` (${s.level})` : ''}`;
+const named = (t: StoryTeam) => tagSchool(t.hsid, (t.seed ? `No. ${t.seed} ` : '') + t.name + (t.place ? ` (${t.place})` : ''));
+const who = (s: StoryStar) => tagPlayer(s.yatid, s.hsid, s.name);
+const club = (s: StoryStar) => `the ${tagTeam(s.teamid, s.club)}${s.level ? ` (${s.level})` : ''}`;
 
 // Only a day worth bragging about leads a story: OPS+ 120 and up, FIP- 80 and down.
 const good = (s: StoryStar) => (s.kind === 'bat' ? s.value >= 120 : s.value <= 80);
@@ -50,19 +59,19 @@ const best = (xs: StoryStar[]) => xs.filter(good).sort((a, b) => size(b) - size(
 
 function deed(s: StoryStar, seed: string): string {
   if (s.kind === 'pit') return pick([
-    `${s.name} carved up hitters for ${club(s)}: ${s.line}.`,
-    `${s.name} took the ball for ${club(s)} and dealt: ${s.line}.`,
-    `On the mound for ${club(s)}, ${s.name} was nails: ${s.line}.`,
+    `${who(s)} carved up hitters for ${club(s)}: ${s.line}.`,
+    `${who(s)} took the ball for ${club(s)} and dealt: ${s.line}.`,
+    `On the mound for ${club(s)}, ${who(s)} was nails: ${s.line}.`,
   ], seed);
   if (s.homers) return pick([
-    `${s.name} went deep for ${club(s)}: ${s.line}.`,
-    `${s.name} left the yard for ${club(s)}: ${s.line}.`,
-    `${s.name} launched one for ${club(s)}: ${s.line}.`,
+    `${who(s)} went deep for ${club(s)}: ${s.line}.`,
+    `${who(s)} left the yard for ${club(s)}: ${s.line}.`,
+    `${who(s)} launched one for ${club(s)}: ${s.line}.`,
   ], seed);
   return pick([
-    `${s.name} swung a hot bat for ${club(s)}: ${s.line}.`,
-    `${s.name} was a tough out for ${club(s)}: ${s.line}.`,
-    `${s.name} did damage for ${club(s)}: ${s.line}.`,
+    `${who(s)} swung a hot bat for ${club(s)}: ${s.line}.`,
+    `${who(s)} was a tough out for ${club(s)}: ${s.line}.`,
+    `${who(s)} did damage for ${club(s)}: ${s.line}.`,
   ], seed);
 }
 
@@ -75,17 +84,28 @@ function effect(before: number, oppBefore: number, after: number, opp: number) {
 
 /** Where the newsletters put the READ MORE link (Pete, Nov 30 2026): right after these words. */
 export const SETUP_BANG = 'culminates with a bang!';
-/** The Digest story's first line, on every day (the 8th, the 9th and extras too). */
-export function dailySetupLine(school: StoryTeam, opponent: StoryTeam, stage: string, over = false): string {
-  const ours = school.nickname ? `${school.name} ${school.nickname}` : `${school.name} alumni`;
+/** The Digest story's first line, on every day (the 8th, the 9th and extras too). A school out of
+ * the bracket plays a non-bracket game, and its story is the regional runs race (Pete, Dec 1 2026). */
+export function dailySetupLine(school: StoryTeam, opponent: StoryTeam, stage: string, over = false, bracket = true, region?: number): string {
+  const ours = tagSchool(school.hsid, school.nickname ? `${school.name} ${school.nickname}` : school.name) + (school.nickname ? '' : ' alumni');
+  // The runs race first, so the line still ends on the words READ MORE follows.
+  if (!bracket) return `In our alumni fantasy baseball tournament, your ${ours} are out of the bracket but still chasing ${region ? `the Region ${region} Total Runs title` : 'the regional Total Runs title'}, where every run counts. `
+    + `This week they ${over ? 'played' : 'are playing'} ${named(opponent)} in a non-bracket ${stage} matchup of a season-long, 10-round tournament that ${SETUP_BANG}`;
   return `In our alumni fantasy baseball tournament, your ${ours} ${over ? 'played' : 'are playing'} ${named(opponent)} this week in ${stage} of a season-long, 10-round tournament that ${SETUP_BANG}`;
+}
+/** Where a school stood on its region's runs leaderboard entering the week. */
+export function boardLine(S: string, b: RunsBoard): string {
+  const gap = b.ahead ? b.ahead.runs - b.runs : 0;
+  return `${S} entered the week ${ORD(b.place)} in Region ${b.region} with ${b.runs} runs` + (b.ahead ? `, ${gap === 1 ? 'one run' : `${gap} runs`} behind the ${tagSchool(b.ahead.hsid, b.ahead.name + ' Alumni')} in ${ORD(b.ahead.place)}.` : ', the most in the region.');
 }
 
 export function dailyGameStory(f: DailyStoryFacts): { title: string; story: string } {
   if (f.final) return finalStory(f, f.final);
   const seed = `${f.key}/${f.k}/${f.school.name}`;
   const day = DAYS[f.k] || '', inning = ORD(f.k + 1);
-  const S = f.school.name, O = f.opponent.name;
+  // The story names the schools as links; the headline and the wording's seed use the plain names.
+  const S = tagSchool(f.school.hsid, f.school.name), O = tagSchool(f.opponent.hsid, f.opponent.name);
+  const SP = f.school.name, OP = f.opponent.name;
   const m = f.mineBefore + f.mine, t = f.theirsBefore + f.theirs;
   const myHalf = f.schoolHome ? 'bottom' : 'top', theirHalf = f.schoolHome ? 'top' : 'bottom';
   const myStar = best(f.myStars), theirStar = best(f.theirStars);
@@ -93,7 +113,7 @@ export function dailyGameStory(f: DailyStoryFacts): { title: string; story: stri
 
   // The setup, for a reader who has never seen the email (Pete, Nov 30 2026: "in our alumni
   // fantasy baseball tournament, your Hamilton Huskies are playing Campo Verde this week").
-  sentences.push(dailySetupLine(f.school, f.opponent, f.stage));
+  sentences.push(dailySetupLine(f.school, f.opponent, f.stage, false, f.bracket, f.board?.region));
 
   // The runs, in batting order (visitors first), each with the real-life day behind it.
   const halves = [
@@ -106,11 +126,11 @@ export function dailyGameStory(f: DailyStoryFacts): { title: string; story: stri
     const [before, oppBefore] = h.mineSide ? [a, b] : [b, a];
     if (h.mineSide) a += h.n; else b += h.n;
     const [after, oppAfter] = h.mineSide ? [a, b] : [b, a];
-    const who = h.mineSide ? S : O, star = h.mineSide ? myStar : theirStar, half = h.mineSide ? myHalf : theirHalf;
+    const side = h.mineSide ? S : O, sideP = h.mineSide ? SP : OP, star = h.mineSide ? myStar : theirStar, half = h.mineSide ? myHalf : theirHalf;
     const what = `${runs(h.n)} in the ${half} of the ${inning} ${effect(before, oppBefore, after, oppAfter)}`;
     sentences.push(star
-      ? `${deed(star, seed + who)} ${pick([`That was good for ${what}.`, `${who} cashed it in: ${what}.`, `On the ${who} board: ${what}.`], seed + who + 'r')}`
-      : pick([`${who} pushed across ${what}.`, `${who} scratched out ${what}.`], seed + who + 'r'));
+      ? `${deed(star, seed + sideP)} ${pick([`That was good for ${what}.`, `${side} cashed it in: ${what}.`, `On the ${side} board: ${what}.`], seed + sideP + 'r')}`
+      : pick([`${side} pushed across ${what}.`, `${side} scratched out ${what}.`], seed + sideP + 'r'));
   }
   if (!f.mine && !f.theirs) {
     sentences.push(pick([`Zeros on both sides of the board in the ${inning}.`, `Nobody blinked in the ${inning}: no runs for either side.`, `A ${day} standoff: zeros in the ${inning}.`], seed + 'zero'));
@@ -122,6 +142,8 @@ export function dailyGameStory(f: DailyStoryFacts): { title: string; story: stri
 
   // The score (Pete, Nov 30 2026: no "days of real games to play").
   sentences.push(m === t ? (m ? `It's ${m}-${t} after ${f.k + 1}.` : `Still 0-0 after ${f.k + 1}.`) : `${m > t ? S : O} leads ${Math.max(m, t)}-${Math.min(m, t)} after ${f.k + 1}.`);
+  // A non-bracket game: the runs race, never the series (Pete, Dec 1 2026).
+  if (!f.bracket && f.board) sentences.push(`${pick(['Every run counts.', 'The Total Runs race is what matters here.', 'Keep an eye on the leaderboard.'], seed + 'b')} ${boardLine(S, f.board)}`);
   if (f.bracket && f.series) {
     const { mine, theirs } = f.series;
     sentences.push(f.gameNo === 3 ? `Series tied 1-1: this one decides who moves on.`
@@ -132,7 +154,7 @@ export function dailyGameStory(f: DailyStoryFacts): { title: string; story: stri
 
   // The headline.
   const star = f.mine ? myStar : f.theirs && !f.mine ? theirStar : myStar || theirStar;
-  const SS = S.toUpperCase(), OO = O.toUpperCase();
+  const SS = SP.toUpperCase(), OO = OP.toUpperCase();
   let title: string;
   if (f.mine && !f.theirs) {
     const what = m > t && f.mineBefore <= f.theirsBefore ? 'TAKES THE LEAD' : m === t ? `TIES IT IN THE ${inning.toUpperCase()}` : m > t ? `ADDS ${RUNS(f.mine)}` : `CHIPS AWAY`;
@@ -153,10 +175,11 @@ export function dailyGameStory(f: DailyStoryFacts): { title: string; story: stri
 
 // The game's last chapter: the late innings, the final and where the series stands.
 function finalStory(f: DailyStoryFacts, fin: NonNullable<DailyStoryFacts['final']>): { title: string; story: string } {
-  const S = f.school.name, O = f.opponent.name, SS = S.toUpperCase(), OO = O.toUpperCase();
-  const seed = `${f.key}/final/${S}`;
+  const S = tagSchool(f.school.hsid, f.school.name), O = tagSchool(f.opponent.hsid, f.opponent.name);
+  const SS = f.school.name.toUpperCase(), OO = f.opponent.name.toUpperCase();
+  const seed = `${f.key}/final/${f.school.name}`;
   const myHalf = f.schoolHome ? 'bottom' : 'top', theirHalf = f.schoolHome ? 'top' : 'bottom';
-  const sentences = [dailySetupLine(f.school, f.opponent, f.stage, true)];
+  const sentences = [dailySetupLine(f.school, f.opponent, f.stage, true, f.bracket, f.board?.region)];
   let a = f.mineBefore, b = f.theirsBefore;
   sentences.push(a === b ? `It was ${a}-${b} after seven.` : `${a > b ? S : O} led ${Math.max(a, b)}-${Math.min(a, b)} after seven.`);
   const scoring: string[] = [];
@@ -177,6 +200,12 @@ function finalStory(f: DailyStoryFacts, fin: NonNullable<DailyStoryFacts['final'
   const extra = fin.late.some(i => i.inning >= 10);
   const won = fin.won ?? (a > b);
   sentences.push(`Final${extra ? ` in ${fin.late.length + 7} innings` : ''}: ${won ? `${S} ${a}, ${O} ${b}` : `${O} ${b}, ${S} ${a}`}.`);
+  // A non-bracket game: what the week's runs did for the school in the runs race (Pete, Dec 1 2026).
+  if (!f.bracket) {
+    if (f.board) sentences.push(`${boardLine(S, f.board)} This week's ${runs(a)} make it ${f.board.runs + a}.`);
+    else sentences.push(`That's ${runs(a)} toward the regional Total Runs race.`);
+    return { title: `${SS} ${a === 1 ? 'ADDS A RUN' : `ADDS ${a} RUNS`}${f.board ? ` IN THE REGION ${f.board.region} TOTAL RUNS RACE` : ''}`, story: sentences.join(' ') };
+  }
   // The series after this game.
   const w = (f.series?.mine || 0) + (won ? 1 : 0), l = (f.series?.theirs || 0) + (won ? 0 : 1);
   const clinchedNow = (won && w === 2 && (f.series?.mine || 0) < 2) || (!won && l === 2 && (f.series?.theirs || 0) < 2);

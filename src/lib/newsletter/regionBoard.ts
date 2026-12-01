@@ -3,7 +3,7 @@
  * design that needs to be used in the Digest. It's also used in the
  * Gazette"). The design is the Nov 13 2026 Gazette board, kept as
  * nl/gz3/55.png on branch ccr-0ad18095-umgndf: ASB medallion, REGION n |
- * YAT?STATS, BEST OF 3 SERIES, each school's series record, "(#seed) NAME",
+ * YAT?STATS, ROUND N - GAME N (Pete, Dec 1 2026; the proof had BEST OF 3 SERIES), each school's series record, "(#seed) NAME",
  * innings 1-10 and R, a green rule between games, and the footer.
  *
  * This file only builds the page; src/lib/newsletter/newsletterImages.ts (the 4 a.m. job; scripts/newsletter-draw-pictures.ts locally) draws it
@@ -29,7 +29,7 @@ export type BoardGame = { away: BoardSide; home: BoardSide; framed?: boolean; br
 export type RegionBoardInput = {
   /** "REGION 3" */
   label: string;
-  /** The header over the series column: the school's round and game, "ROUND 3 - GAME 3" (Pete, Nov 30 2026); BEST OF 3 SERIES when unknown. */
+  /** The header over the series column: the round and game, "ROUND 3 - GAME 3" (Pete, Nov 30 2026); blank when unknown, never "BEST OF 3 SERIES" (Pete, Dec 1 2026). */
   heading?: string;
   games: BoardGame[];
   /** Medallion picture (a data: URL or file URL); none leaves the ring empty. */
@@ -131,7 +131,7 @@ export function regionBoardHtml(input: RegionBoardInput): string {
   parts.push(text(esc(input.label.toUpperCase()), { size: 41, baseline: 234, left: 141, color: WHITE, weight: 650, spacing: 3.3 }));
   parts.push(text('YAT?STATS', { size: 41, baseline: 234, right: 1059, color: WHITE, weight: 650, spacing: 3.3 }));
   // Header row.
-  parts.push(text(esc((input.heading || 'BEST OF 3 SERIES').toUpperCase()), { size: 21, baseline: 308, left: 28, color: MUTED, weight: 650, spacing: 1.9 }));
+  if (input.heading) parts.push(text(esc(input.heading.toUpperCase()), { size: 21, baseline: 308, left: 28, color: MUTED, weight: 650, spacing: 1.9 }));
   parts.push(text('INNING', { size: 32, baseline: 309, right: 511, color: YELLOW, weight: 600, spacing: 1.5 }));
   ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'R'].forEach((label, i) =>
     parts.push(text(label, { size: 32, baseline: 309, center: cellLeft(i) + CELL_W / 2 + 0.75, width: 80, color: YELLOW, weight: 600, spacing: 1.5 })));
@@ -178,7 +178,7 @@ export function regionBoardHtml(input: RegionBoardInput): string {
  * one region's games down the left and the other's down the right. Same colours,
  * face and rules as the single-region board above.
  */
-export type DoubleBoardSide = { label: string; games: BoardGame[] };
+export type DoubleBoardSide = { label: string; games: BoardGame[]; heading?: string };
 export type DoubleBoardInput = { left: DoubleBoardSide; right: DoubleBoardSide; medallion?: string; fontCss: string };
 
 const D_TOP = 322;         // first game block (after the header rule at 318)
@@ -210,8 +210,8 @@ export function doubleRegionBoardHtml(input: DoubleBoardInput): string {
       if (game.framed) shapes.push(`<rect x="${x0}" y="${y - 4}" width="576" height="4" fill="${RED}"/>`);
       for (const dy of [10, 10 + D_ROW + 4]) for (let i = 0; i < 11; i++) shapes.push(`<rect x="${cell(x0, i)}" y="${y + dy}" width="${D_CELL}" height="${D_ROW}" fill="${CELL}"/>`);
     });
-    // Header: BEST OF 3 and the inning numbers over the cells.
-    parts.push(text('BEST OF 3', { size: 15, baseline: 306, left: x0 + 8, color: MUTED, weight: 650, spacing: 1.4 }));
+    // Header: the round and game (never "BEST OF 3", Pete, Dec 1 2026) and the inning numbers over the cells.
+    if (side.heading) parts.push(text(esc(side.heading.toUpperCase()), { size: 15, baseline: 306, left: x0 + 8, color: MUTED, weight: 650, spacing: 1.4 }));
     ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'R'].forEach((label, i) =>
       parts.push(text(label, { size: 19, baseline: 307, center: cell(x0, i) + D_CELL / 2, width: 40, color: YELLOW, weight: 600 })));
     side.games.forEach((game, g) => {
@@ -330,4 +330,36 @@ export function regionLeaders(stands: RunStand[], region: number, home: number |
   }
   if (rest.length > k) groups.push(`${rest.length - k} more teams`);
   return { rows: [...top, ...(homeRow ? [homeRow] : [])].map(({ i, ...s }) => s), summary: groups.join('; ') };
+}
+
+/**
+ * Season runs for the regional runs race (the Total Runs Leaderboards): every school in the
+ * bracket field (its Round 1 bracket row gives its region and seed), with the runs of every
+ * final game through `throughWeek`. The leaderboard pictures and the write-ups count the same way.
+ */
+export function seasonStands(games: Record<string, any>[], throughWeek: number, counted: (g: Record<string, any>) => boolean = g => g.status === 'final'): RunStand[] {
+  const stands = new Map<number, RunStand>();
+  for (const g of games.filter(g => g.stage === 'bracket' && Number(g.round) === 1)) for (const s of ['home', 'away'] as const) {
+    const hsid = Number(g[s + '_hsid']);
+    if (hsid && !stands.has(hsid)) stands.set(hsid, { hsid, region: Number(g.region), seed: Number(g[s + '_seed']), rf: 0, ra: 0, w: 0 });
+  }
+  for (const g of games.filter(g => counted(g) && Number(g.week) <= throughWeek)) {
+    const h = stands.get(Number(g.home_hsid)), a = stands.get(Number(g.away_hsid));
+    if (h) { h.rf += Number(g.home_runs) || 0; h.ra += Number(g.away_runs) || 0; if (Number(g.winner_hsid) === h.hsid) h.w++; }
+    if (a) { a.rf += Number(g.away_runs) || 0; a.ra += Number(g.home_runs) || 0; if (Number(g.winner_hsid) === a.hsid) a.w++; }
+  }
+  return [...stands.values()];
+}
+/** A school's spot in its region's runs race: its place, runs, the team just ahead of it and the region's size. */
+export type Standing = { hsid: number; region: number; place: number; runs: number; teams: number;
+  ahead?: { hsid: number; place: number; runs: number }; low: number };
+export function standingOf(stands: RunStand[], hsid: number): Standing | undefined {
+  const me = stands.find(s => s.hsid === hsid);
+  if (!me) return undefined;
+  const rows = regionLeaders(stands, me.region, null, Number.MAX_SAFE_INTEGER).rows;
+  const i = rows.findIndex(s => s.hsid === hsid);
+  const ahead = [...rows.slice(0, i)].reverse().find(s => s.rf > me.rf);
+  // The region's low end: the runs of the team a quarter of the way up from the bottom.
+  const low = rows.length ? rows[Math.floor(rows.length * 0.75)].rf : 0;
+  return { hsid, region: me.region, place: rows[i].place, runs: me.rf, teams: rows.length, low, ...(ahead ? { ahead: { hsid: ahead.hsid, place: ahead.place, runs: ahead.rf } } : {}) };
 }

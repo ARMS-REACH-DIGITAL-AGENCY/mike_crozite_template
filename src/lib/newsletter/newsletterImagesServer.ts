@@ -10,8 +10,9 @@ import path from 'path';
 import { readFile } from 'node:fs/promises';
 import { HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { S3_BUCKET, S3_REGION } from '../storyAssets';
+import { dailyDouble } from './dailyDouble';
 import {
-  ASSET_PATHS, NEWSLETTER_IMAGE_DIRS, bracketMadnessPictures, dailyBoardPictures, gazetteBannerPicture, digestMastheadPicture, schoolRow2, currentDigestMasthead, DIGEST_MASTHEAD_VERSION, gazetteTeamIds, imageDataUrl,
+  ASSET_PATHS, NEWSLETTER_IMAGE_DIRS, bracketMadnessPictures, dailyBoardPictures, gazetteBannerPicture, digestMastheadPicture, dailyDoubleDefaultPictures, dailyDoubleDefaultFile, schoolRow2, currentDigestMasthead, DIGEST_MASTHEAD_VERSION, gazetteTeamIds, imageDataUrl,
   currentGazetteBanner, GAZETTE_BANNER_ART_VERSION, loadAssets, runsLeaderboardPictures, schoolLogoUrl, teamArt, teamLogoPicture, type ImageDatabase, type Picture,
 } from './newsletterImages';
 
@@ -41,8 +42,12 @@ async function store(key: string, png: Buffer, banner: boolean | 'masthead' = fa
 async function mastheadPictures(db: ImageDatabase, hsids: number[], assets: Awaited<ReturnType<typeof siteAssets>>, redraw = false) {
   const out: Picture[] = [];
   for (const hsid of hsids) {
-    if (!redraw && await stored(keyOf({ kind: 'masthead', file: `${hsid}.png` }), 'masthead')) continue;
-    out.push(digestMastheadPicture(hsid, await imageDataUrl(schoolLogoUrl(hsid)), await schoolRow2(db, hsid), assets));
+    if (!redraw && await stored(keyOf({ kind: 'masthead', file: `${hsid}.png` }), 'masthead')
+      && (dailyDouble(hsid).news || await stored(keyOf({ kind: 'masthead', file: dailyDoubleDefaultFile(hsid, true) }), 'masthead'))) continue;
+    const logo = await imageDataUrl(schoolLogoUrl(hsid)), row2 = await schoolRow2(db, hsid);
+    out.push(digestMastheadPicture(hsid, logo, row2, assets));
+    // The school's default Daily Double card, drawn with it (Pete, Nov 30 2026), unless it has news of its own.
+    if (!dailyDouble(hsid).news) out.push(...dailyDoubleDefaultPictures(hsid, logo, row2, assets));
   }
   return out;
 }
