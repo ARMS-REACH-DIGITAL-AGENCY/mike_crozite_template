@@ -198,7 +198,9 @@ const WIDE = (url: string, alt: string, href?: string) => (safeUrl(href) ? `<a h
 const STYLE = '.p{padding:22px 22px}.h{text-align:center;font:bold 30px/1.1 Georgia,serif;margin:0 0 12px}.k{text-align:center;font:bold 10px Arial;letter-spacing:.17em;color:#19583f;margin:0 0 6px}.sec{border-bottom:3px solid #202820}@media only screen and (max-width:600px){.lz td.lzc{display:block!important;width:100%!important;padding:0!important}.lz td.lzg{display:none!important}.dr td{padding-left:0!important;padding-right:0!important}.dr td:first-child{padding-left:2px!important}}';
 const FEATURES = [{ key: 'connect', heading: 'Connect' }, { key: 'contribute', heading: 'Contribute' }, { key: 'remember', heading: 'Remember' }] as const;
 export type GazetteFeature = { kicker?: string; title: string; image?: { url: string; alt: string }; inset?: number; paragraphs: string[];
-  steps?: { title: string; text: string; images: { url: string; caption: string }[] }[]; closing?: string[]; link?: { label: string; url: string }; button?: { label: string; url: string } };
+  steps?: { title: string; text: string; images: { url: string; caption: string }[] }[]; closing?: string[]; link?: { label: string; url: string }; button?: { label: string; url: string };
+  /** A list of players, each linked to his profile (Pete, Dec 1 2026). */
+  roster?: { heading: string; players: { name: string; level: string; url: string }[] } };
 // One feature story, in the edition's text margins; its picture runs the full width.
 function featureHtml(heading: string, f: GazetteFeature): string {
   const pic = (u: string, alt: string) => safeUrl(u) ? `<img src="${esc(safeUrl(u)!)}" alt="${esc(alt)}" width="600" style="display:block;width:100%;max-width:600px;height:auto;border:0">` : '';
@@ -215,11 +217,16 @@ function featureHtml(heading: string, f: GazetteFeature): string {
     + `<div style="clear:both"></div>`
     + (f.steps || []).map((st) => `<h3 style="margin:18px 0 6px;font:bold 18px/1.25 Arial,Helvetica,sans-serif;text-transform:uppercase">${esc(st.title)}</h3>${P(st.text)}${stepPics(st.images)}`).join('')
     + (f.closing || []).map((t) => `<p style="margin:14px 0 0;font:bold 17px/1.4 Georgia,serif;text-align:center">${esc(t)}</p>`).join('')
+    + (f.roster?.players.length ? `<p style="margin:16px 0 6px;font:bold 13px Arial,Helvetica,sans-serif;letter-spacing:.12em;color:#19583f;text-transform:uppercase">${esc(f.roster.heading)}</p>`
+      + `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">` + f.roster.players.map((pl) => `<tr><td style="padding:4px 0;border-bottom:1px solid #e3e5dc;font:15px/1.35 Arial,Helvetica,sans-serif">`
+        + (safeUrl(pl.url) ? `<a href="${esc(safeUrl(pl.url)!)}" style="color:#202820;text-decoration:none;font-weight:bold">${esc(pl.name)}</a>` : `<b>${esc(pl.name)}</b>`)
+        + `</td><td align="right" style="padding:4px 0;border-bottom:1px solid #e3e5dc;font:12px/1.35 Arial,Helvetica,sans-serif;color:#646b60;text-align:right">${esc(pl.level)}</td></tr>`).join('') + `</table>` : '')
     + (f.link && safeUrl(f.link.url) ? `<p style="margin:14px 0 0;font:bold 14px Arial,Helvetica,sans-serif"><a href="${esc(safeUrl(f.link.url)!)}" style="color:#19583f">${esc(f.link.label)}</a></p>` : '')
     + (f.button && safeUrl(f.button.url) ? `<p style="margin:18px 0 0;text-align:center"><a href="${esc(safeUrl(f.button.url)!)}" style="display:inline-block;padding:14px 26px;background:#111;color:#fff;font:bold 15px Arial,Helvetica,sans-serif;letter-spacing:.06em;text-decoration:none;text-transform:uppercase;border-radius:4px">${esc(f.button.label)}</a></p>` : '')
     + `</div></div>`;
 }
 const featureText = (heading: string, f: GazetteFeature) => [heading.toUpperCase(), f.kicker || '', f.title.toUpperCase(), ...f.paragraphs,
+  ...(f.roster ? [f.roster.heading.toUpperCase(), ...f.roster.players.map((pl) => `${pl.name} (${pl.level}) ${pl.url}`)] : []),
   ...(f.steps || []).flatMap((st) => [st.title.toUpperCase(), st.text]), ...(f.closing || []), f.link ? `${f.link.label} ${f.link.url}` : '', f.button ? `${f.button.label}: ${f.button.url}` : ''];
 // Names in the text link to their pages (Pete, Dec 1 2026); without addresses, just the words.
 const P = (text: string, extra = '', book?: LinkBook, font = '17px/1.7', seen?: Set<string>) => `<p style="margin:0 0 14px;font:${font} Georgia,serif${extra}">${linkTags(esc(text), book, 'color:#202820', seen)}</p>`;
