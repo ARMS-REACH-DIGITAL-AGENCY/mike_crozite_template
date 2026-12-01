@@ -349,12 +349,11 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
       if (dd.news) built.dailyDouble = { imageUrl: abs(dd.news.path), url: dd.news.url, alt: dd.news.alt };
       built.sponsor = { name: dd.partner.name, imageUrl: abs(dd.partner.path), url: dd.partner.url };
       // A school without news of its own: its default card, drawn with its masthead, linked to its
-      // 2027 team in Global Search (Pete, Nov 30 2026; the /t/2027 page lists next-level alumni,
-      // which a 2027 team has none of yet). The 2027 team's Team ID is C + hsid (CLAUDE.md).
+      // ACTIVE ALUMNI NEWS page, the school's saved address + #sec-news (Pete, Dec 1 2026).
       const mastBase = newsletterImageBase('masthead', options.imageEnv);
-      const teamPage = hub ? (() => { const u = new URL(hub); u.searchParams.set('teamSearch', 'C' + Number(recipient.home_hsid)); return u.toString(); })() : undefined;
-      const newsUrl = dd.news?.url || teamPage;
-      const newsAlt = dd.news?.alt || `${publicText(school.split(' — ')[0], 'school')}: 2027 team news coming soon. See the 2027 team.`;
+      const alumniNews = hub ? (() => { const u = new URL(hub); u.hash = 'sec-news'; return u.toString(); })() : undefined;
+      const newsUrl = dd.news?.url || alumniNews;
+      const newsAlt = dd.news?.alt || `${publicText(school.split(' — ')[0], 'school')}: 2027 team news coming soon. See Active Alumni News.`;
       const slices = (x: DailyDoubleSlices) => ({ top: abs(x.top), cells: x.cells.map(c => ({
         url: c.default ? (mastBase ? `${mastBase}/${dailyDoubleDefaultFile(Number(recipient.home_hsid), c.default === 'stack')}` : '') : abs(c.path), width: c.width,
         href: c.link === 'news' ? newsUrl : c.link === 'partner' ? dd.partner.url : undefined,

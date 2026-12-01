@@ -495,3 +495,15 @@ test('Connect and Contribute go to every fan; Remember only to its own school (P
   assert.equal(other.remember, undefined);
   assert.equal(ham.remember?.title, 'The 2017 State Championship Team');
 });
+
+// Pete, Dec 1 2026: a school without its own announcement gets the default program card,
+// linked to its ACTIVE ALUMNI NEWS page (the school's address + #sec-news).
+test('the default program card links to the school\'s Active Alumni News page', () => {
+  const facts = fixture();
+  facts.recipient = { ...facts.recipient, home_hsid: 2623, home_school_name: 'Dobson — Mesa, AZ' };
+  facts.rows.daily_game_stories = []; facts.rows.daily_game_scores = [];
+  const html = renderFinishedEdition(facts, { baseUrl: 'https://dobson.az.yatstats.com/' }).html;
+  assert.match(html, /<a href="https:\/\/dobson\.az\.yatstats\.com\/[^"#]*#sec-news"[^>]*><img src="[^"]*2623-dd-left\.png"/);
+  assert.match(html, /See Active Alumni News\./);
+  assert.doesNotMatch(html, /teamSearch=C2623/);
+});
