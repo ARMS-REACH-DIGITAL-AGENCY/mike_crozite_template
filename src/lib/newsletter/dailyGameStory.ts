@@ -89,7 +89,7 @@ export const SETUP_BANG = 'culminates with a bang!';
 export function dailySetupLine(school: StoryTeam, opponent: StoryTeam, stage: string, over = false, bracket = true, region?: number): string {
   const ours = tagSchool(school.hsid, school.nickname ? `${school.name} ${school.nickname}` : school.name) + (school.nickname ? '' : ' alumni');
   // The runs race first, so the line still ends on the words READ MORE follows.
-  if (!bracket) return `In our alumni fantasy baseball tournament, your ${ours} are out of the bracket but still chasing ${region ? `the Region ${region} runs title` : 'the regional runs title'}, where every run counts. `
+  if (!bracket) return `In our alumni fantasy baseball tournament, your ${ours} are out of the bracket but still chasing ${region ? `the Region ${region} Total Runs title` : 'the regional Total Runs title'}, where every run counts. `
     + `This week they ${over ? 'played' : 'are playing'} ${named(opponent)} in a non-bracket ${stage} matchup of a season-long, 10-round tournament that ${SETUP_BANG}`;
   return `In our alumni fantasy baseball tournament, your ${ours} ${over ? 'played' : 'are playing'} ${named(opponent)} this week in ${stage} of a season-long, 10-round tournament that ${SETUP_BANG}`;
 }
@@ -143,7 +143,7 @@ export function dailyGameStory(f: DailyStoryFacts): { title: string; story: stri
   // The score (Pete, Nov 30 2026: no "days of real games to play").
   sentences.push(m === t ? (m ? `It's ${m}-${t} after ${f.k + 1}.` : `Still 0-0 after ${f.k + 1}.`) : `${m > t ? S : O} leads ${Math.max(m, t)}-${Math.min(m, t)} after ${f.k + 1}.`);
   // A non-bracket game: the runs race, never the series (Pete, Dec 1 2026).
-  if (!f.bracket && f.board) sentences.push(`${pick(['Every run counts.', 'The runs race is what matters here.', 'Keep an eye on the leaderboard.'], seed + 'b')} ${boardLine(S, f.board)}`);
+  if (!f.bracket && f.board) sentences.push(`${pick(['Every run counts.', 'The Total Runs race is what matters here.', 'Keep an eye on the leaderboard.'], seed + 'b')} ${boardLine(S, f.board)}`);
   if (f.bracket && f.series) {
     const { mine, theirs } = f.series;
     sentences.push(f.gameNo === 3 ? `Series tied 1-1: this one decides who moves on.`
@@ -203,8 +203,8 @@ function finalStory(f: DailyStoryFacts, fin: NonNullable<DailyStoryFacts['final'
   // A non-bracket game: what the week's runs did for the school in the runs race (Pete, Dec 1 2026).
   if (!f.bracket) {
     if (f.board) sentences.push(`${boardLine(S, f.board)} This week's ${runs(a)} make it ${f.board.runs + a}.`);
-    else sentences.push(`That's ${runs(a)} toward the regional runs race.`);
-    return { title: `${SS} ${a === 1 ? 'ADDS A RUN' : `ADDS ${a} RUNS`}${f.board ? ` IN THE REGION ${f.board.region} RACE` : ''}`, story: sentences.join(' ') };
+    else sentences.push(`That's ${runs(a)} toward the regional Total Runs race.`);
+    return { title: `${SS} ${a === 1 ? 'ADDS A RUN' : `ADDS ${a} RUNS`}${f.board ? ` IN THE REGION ${f.board.region} TOTAL RUNS RACE` : ''}`, story: sentences.join(' ') };
   }
   // The series after this game.
   const w = (f.series?.mine || 0) + (won ? 1 : 0), l = (f.series?.theirs || 0) + (won ? 0 : 1);

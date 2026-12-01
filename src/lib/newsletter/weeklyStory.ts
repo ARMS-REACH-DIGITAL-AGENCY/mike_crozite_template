@@ -186,7 +186,7 @@ export function weeklySetup(game: StoryGame, hsid: number, info: (h: number) => 
   const ours = school(hsid, me.nickname ? `${me.name} ${me.nickname}` : me.name) + (me.nickname ? '' : ' alumni');
   const vs = school(opp, named(seedOf(game, opp), them.name) + (them.city ? ` (${them.city})` : ''));
   // Out of the bracket: a non-bracket game, and the story is the regional runs race (Pete, Dec 1 2026).
-  if (game.stage !== 'bracket') return `In our alumni fantasy baseball tournament, your ${ours} are out of the bracket but still chasing ${region ? `the Region ${region} runs title` : 'the regional runs title'}, where every run counts. `
+  if (game.stage !== 'bracket') return `In our alumni fantasy baseball tournament, your ${ours} are out of the bracket but still chasing ${region ? `the Region ${region} Total Runs title` : 'the regional Total Runs title'}, where every run counts. `
     + `This week they played ${vs} in a non-bracket Round ${game.round} matchup of a season-long, 10-round tournament that culminates with a bang!`;
   return `In our alumni fantasy baseball tournament, your ${ours} played ${vs} this week in Round ${game.round} of a season-long, 10-round tournament that culminates with a bang!`;
 }
@@ -226,7 +226,7 @@ function weeklyStoryBody(game: StoryGame, hsid: number, games: StoryGame[], info
     const aheadOf = (x: RunsBoard) => x.ahead ? `, ${x.ahead.runs - x.runs === 1 ? 'one run' : `${x.ahead.runs - x.runs} runs`} behind the ${school(x.ahead.hsid, info(x.ahead.hsid).name + ' Alumni')} in ${ORD(x.ahead.place)}` : ', the most in the region';
     const standing = b ? `${me.name} put up ${mine} ${mine === 1 ? 'run' : 'runs'} this week and ${was && was.place > b.place ? `moves up to ${ORD(b.place)}` : was && was.place < b.place ? `slips to ${ORD(b.place)}` : `sits ${ORD(b.place)}`} in Region ${b.region} with ${b.runs}${aheadOf(b)}.` : '';
     const next = n != null ? ` Next up: ${school(n, info(n).name + (info(n).city ? ` (${info(n).city})` : ''))}, starting today, ${MONTH(nextMonday)}.` : '';
-    const close = `${standing}${next} Every run counts in the regional runs race. Be sure to check out the regional leaderboards below.`.trim();
+    const close = `${standing}${next} Every run counts in the ${b ? `Region ${b.region} ` : 'regional '}Total Runs race. Be sure to check out the regional leaderboards below.`.trim();
     const runsTitle = b ? `${me.name} ${was && was.place > b.place ? `moves up to ${ORD(b.place)}` : was && was.place < b.place ? `slips to ${ORD(b.place)}` : `holds ${ORD(b.place)}`} in Region ${b.region}.` : title;
     if (opening.length) return { title: runsTitle, paragraphs: [...opening, close] };
     const who = carried(weekPlayers, levelOf, hsid);

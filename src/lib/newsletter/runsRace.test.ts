@@ -22,11 +22,11 @@ test('a non-bracket Digest story is the runs race, never the series', () => {
     stage: 'Round 4', bracket: false, gameNo: 2, series: { mine: 0, theirs: 1 }, mineBefore: 0, theirsBefore: 0, mine: 1, theirs: 0, myStars: [], theirStars: [],
     board: { region: 3, place: 6, runs: 66, ahead: { name: 'Glendora', hsid: 9, runs: 70, place: 5 } } };
   const day = untag(dailyGameStory(f).story);
-  assert.match(day, /^In our alumni fantasy baseball tournament, your Corona del Sol alumni are out of the bracket but still chasing the Region 3 runs title, where every run counts\. This week they are playing No\. 1 Hamilton in a non-bracket Round 4 matchup of a season-long, 10-round tournament that culminates with a bang!/);
+  assert.match(day, /^In our alumni fantasy baseball tournament, your Corona del Sol alumni are out of the bracket but still chasing the Region 3 Total Runs title, where every run counts\. This week they are playing No\. 1 Hamilton in a non-bracket Round 4 matchup of a season-long, 10-round tournament that culminates with a bang!/);
   assert.match(day, /Corona del Sol entered the week 6th in Region 3 with 66 runs, 4 runs behind the Glendora Alumni in 5th\./);
   assert.doesNotMatch(day, /series|sweep|winner-take-all/i);
   const fin = dailyGameStory({ ...f, final: { round: 4, late: [], won: false }, mineBefore: 4, theirsBefore: 5, mine: 0, theirs: 0 });
-  assert.equal(fin.title, 'CORONA DEL SOL ADDS 4 RUNS IN THE REGION 3 RACE');
+  assert.equal(fin.title, 'CORONA DEL SOL ADDS 4 RUNS IN THE REGION 3 TOTAL RUNS RACE');
   assert.match(untag(fin.story), /This week's four runs make it 70\.$/);
   assert.doesNotMatch(untag(fin.story), /series/i);
 });

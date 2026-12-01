@@ -273,7 +273,7 @@ export function selectTournamentEditorial(snapshot:ReturnType<typeof buildTourna
       if(big){used.add(big.home.id);used.add(big.away.id);const h=st(big.home.id),a=st(big.away.id);
         const where=(x?:ReturnType<typeof st>)=>x?(x.place<=10?ORD(x.place)+' in Region '+x.region+' with ':'')+x.runs+' season runs':runsOf(big.home.id)+' season runs';
         items.push({region:r,title:'Circle this one: '+teamHead(big.home)+' vs. '+teamHead(big.away),
-          text:'Next week the '+teamFirst(big.home)+' ('+where(h)+') take on the '+teamFirst(big.away)+' ('+where(a)+') in their non-bracket '+ORD(big.round)+' round matchup. Every run counts in the regional runs race. Who puts up the bigger number?'+starPair(big.home,big.away)});}}
+          text:'Next week the '+teamFirst(big.home)+' ('+where(h)+') take on the '+teamFirst(big.away)+' ('+where(a)+') in their non-bracket '+ORD(big.round)+' round matchup. Every run counts in the Region '+r+' Total Runs race. Who puts up the bigger number?'+starPair(big.home,big.away)});}}
     // Pete's featured stars (the "popular player table"): drop the big-league names, wherever
     // their school sits on the board.
     const famous=FEATURED_STARS.map(f=>f.hsid).filter((h,i,all)=>all.indexOf(h)===i&&regionOf(h)===r&&!used.has(h));
