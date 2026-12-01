@@ -13,7 +13,7 @@
 import { normalizeTeamLogoId, teamLogoAssetUrls, TEAM_LOGO_S3_BASE } from '../teamLogo';
 import { formatSchoolName } from '../playerUtils';
 import {
-  bracketMadnessGames, doubleRegionBoardHtml, nearbyGames, regionBoardHeight, regionBoardHtml, regionLeaders, regionTopGames, runsLeaderboardHtml,
+  bracketMadnessGames, seasonStands, doubleRegionBoardHtml, nearbyGames, regionBoardHeight, regionBoardHtml, regionLeaders, regionTopGames, runsLeaderboardHtml,
   type BoardGame, type BoardSide, type RunStand,
 } from './regionBoard';
 
@@ -55,22 +55,24 @@ export function currentGazetteBanner(metadata: Record<string, string> | undefine
 }
 
 // The Digest's masthead (Row 2, Pete Nov 30 2026): bump to redraw every school's.
-export const DIGEST_MASTHEAD_VERSION = 'row2-v1';
+// row2-dd1 (Dec 1 2026): each school's default Daily Double card is drawn with its masthead.
+export const DIGEST_MASTHEAD_VERSION = 'row2-dd1';
 export function currentDigestMasthead(metadata: Record<string, string> | undefined): boolean {
   return metadata?.['digest-masthead-version'] === DIGEST_MASTHEAD_VERSION;
 }
 
 export const ASSET_PATHS = { font: 'fonts/oswald-latin.woff2', bebas: 'fonts/bebas-neue-latin.woff2', medallion: 'img/splash-sponsors/brands/asb-medallion.png', bannerArt: 'img/newsletter/gazette-banner-blank.jpg',
-  bracketIcon: 'img/newsletter/bracket-icon.png' } as const;
+  bracketIcon: 'img/newsletter/bracket-icon.png', lilita: 'fonts/lilita-one-latin.woff2' } as const;
 export async function loadAssets(read: (publicPath: string) => Promise<Buffer>): Promise<Assets> {
-  const [font, medallion, art, bracketIcon, bebas] = await Promise.all([read(ASSET_PATHS.font), read(ASSET_PATHS.medallion), read(ASSET_PATHS.bannerArt), read(ASSET_PATHS.bracketIcon), read(ASSET_PATHS.bebas)]);
+  const [font, medallion, art, bracketIcon, bebas, lilita] = await Promise.all([read(ASSET_PATHS.font), read(ASSET_PATHS.medallion), read(ASSET_PATHS.bannerArt), read(ASSET_PATHS.bracketIcon), read(ASSET_PATHS.bebas), read(ASSET_PATHS.lilita)]);
   // Never embed a successful HTML response (or an empty/truncated file) as JPEG.
   if (art.length < 4 || art[0] !== 0xff || art[1] !== 0xd8 || art[2] !== 0xff) {
     throw new Error('Invalid Gazette masthead JPEG: ' + ASSET_PATHS.bannerArt);
   }
   return {
     fontCss: `@font-face{font-family:Oswald;font-weight:200 700;src:url(data:font/woff2;base64,${font.toString('base64')}) format('woff2')}`
-      + `@font-face{font-family:'Bebas Neue';font-weight:400 700;src:url(data:font/woff2;base64,${bebas.toString('base64')}) format('woff2')}`,
+      + `@font-face{font-family:'Bebas Neue';font-weight:400 700;src:url(data:font/woff2;base64,${bebas.toString('base64')}) format('woff2')}`
+      + `@font-face{font-family:Lilita;font-weight:400;src:url(data:font/woff2;base64,${lilita.toString('base64')}) format('woff2')}`,
     medallion: 'data:image/png;base64,' + medallion.toString('base64'),
     bannerArt: 'data:image/jpeg;base64,' + art.toString('base64'),
     bracketIcon: 'data:image/png;base64,' + bracketIcon.toString('base64'),
@@ -82,7 +84,7 @@ export async function loadAssets(read: (publicPath: string) => Promise<Buffer>):
 // The board's face is loaded explicitly first: fonts.ready alone can resolve before Oswald is
 // requested, and names would then be fitted in the fallback font (Nov 29 2026). The script runs
 // in its own scope: the drawing page is reused, and a second top-level const would stop it.
-const READY = `<script>(()=>{const failedRequiredArt=[];return Promise.all([(document.fonts.load?Promise.all([document.fonts.load('500 20px Oswald'),document.fonts.load('400 20px "Bebas Neue"')]).catch(()=>{}):Promise.resolve()).then(()=>document.fonts.ready),...Array.from(document.images).map(async i=>{try{await i.decode();if(!i.naturalWidth||!i.naturalHeight)throw new Error('empty image');}catch{if(i.hasAttribute('data-required-art'))failedRequiredArt.push(i.getAttribute('data-required-art'));}})]).then(()=>{`
+const READY = `<script>(()=>{const failedRequiredArt=[];return Promise.all([(document.fonts.load?Promise.all([document.fonts.load('500 20px Oswald'),document.fonts.load('400 20px "Bebas Neue"'),document.fonts.load('400 20px Lilita')]).catch(()=>{}):Promise.resolve()).then(()=>document.fonts.ready),...Array.from(document.images).map(async i=>{try{await i.decode();if(!i.naturalWidth||!i.naturalHeight)throw new Error('empty image');}catch{if(i.hasAttribute('data-required-art'))failedRequiredArt.push(i.getAttribute('data-required-art'));}})]).then(()=>{`
   + `for(const e of document.querySelectorAll('.nm')){const m=parseFloat(e.style.maxWidth);let s=parseFloat(getComputedStyle(e).fontSize);while(m&&e.scrollWidth>m&&s>13){s-=1;e.style.fontSize=s+'px';}}`
   + `window.__newsletterImageError=failedRequiredArt.join(', ');window.__ready=true;});})()</script>`;
 const ready = (html: string) => html.replace('</body>', READY + '</body>');
@@ -198,6 +200,53 @@ export function digestMastheadPicture(hsid: number, logo: string | null, school:
       + `<body><div id="mast">${crest}<div class="t"><div class="small">${esc(school.location)}</div>`
       + `<div class="big nm" style="max-width:${logo ? 940 : 1150}px">${esc(school.name)}</div><div class="big">The Daily Digest Report</div></div></div></body></html>`) };
 }
+/**
+ * A school's default Daily Double card (Pete, Nov 30 2026: "We need a default program
+ * announcement for EVERY SCHOOL"; Dec 1: it links to the school's 2027 team page). A school
+ * without an announcement of its own gets this card where Hamilton has its flyer: the school's
+ * crest, 2027 team news coming soon, and the red PROGRAM ANNOUNCEMENT badge.
+ *
+ * The Daily Double is one picture cut into slices (scripts/newsletter-daily-double-art.cjs); the
+ * burst and the sponsor card are the same for everyone, so only this card's slice is drawn per
+ * school, once, with its masthead. Two slices: the computer layout's left card (600 x 910) and the
+ * phone layout's first card (700 x 1063). The sizes below are that script's, for the same burst
+ * width of 1080 units: keep them in step with it.
+ */
+export function dailyDoubleDefaultGeometry(stack: boolean) {
+  const W = stack ? 700 : 1200, u = W / 1080, r = (v: number) => Math.round(v * u);
+  const CW = r(stack ? 1044 : 519), CH = Math.round(CW * 7 / 5), GAP = stack ? 0 : r(6);
+  const BADGE_H = Math.round(CW * 0.12), BADGE_GAP = r(stack ? 4 : 15), STACK_GAP = r(48);
+  const x0 = Math.round((W - (stack ? CW : 2 * CW + GAP)) / 2);
+  const TOP = r(280) + 20, H = TOP + CH + BADGE_GAP + BADGE_H + r(14), ROW = CH + BADGE_GAP + BADGE_H + STACK_GAP;
+  // The slice: the computer layout's left half below the burst, or the phone layout's first card.
+  const slice = stack ? { width: W, height: ROW } : { width: W / 2, height: H - TOP };
+  return { W, r, CW, CH, BADGE_H, BADGE_GAP, x0, slice, badgeFont: Math.round(CW * 0.85 / 12.6), line: Math.max(2, Math.round(r(58) * 0.08)) };
+}
+export const dailyDoubleDefaultFile = (hsid: number, stack: boolean) => `${hsid}-dd-${stack ? 'stack' : 'left'}.png`;
+export function dailyDoubleDefaultPictures(hsid: number, logo: string | null, school: { name: string }, assets: Assets): Picture[] {
+  const esc = (v: string) => v.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+  return [false, true].map((stack) => {
+    const g = dailyDoubleDefaultGeometry(stack), f = g.CW / 10, b = g.badgeFont;
+    const crest = logo ? `<img src="${logo}" style="display:block;max-width:${Math.round(g.CW * 0.62)}px;max-height:${Math.round(g.CW * 0.5)}px;width:auto;height:auto;margin:0 auto;filter:drop-shadow(0 ${Math.round(f * 0.08)}px ${Math.round(f * 0.2)}px rgba(0,0,0,.45))">` : '';
+    const face = `<div style="position:absolute;inset:0;background:radial-gradient(circle at 50% 30%,#245a33 0%,#173b21 55%,#0e2a16 100%)"></div>`
+      + `<div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 ${Math.round(f * 0.6)}px">`
+      + `<div style="height:${Math.round(g.CW * 0.52)}px;display:flex;align-items:center;justify-content:center">${crest}</div>`
+      + `<div style="margin-top:${Math.round(f * 0.45)}px;font:400 ${Math.round(f * 1.9)}px/1 'Bebas Neue',sans-serif;letter-spacing:.04em;color:#f5d76e">2027</div>`
+      + `<div class="nm" style="max-width:${Math.round(g.CW * 0.9)}px;white-space:nowrap;font:400 ${Math.round(f * 1.15)}px/1.05 'Bebas Neue',sans-serif;letter-spacing:.03em;color:#fff;text-transform:uppercase">${esc(school.name)} Baseball</div>`
+      + `<div style="width:${Math.round(g.CW * 0.5)}px;height:${Math.max(2, Math.round(f * 0.06))}px;background:#f5d76e;margin:${Math.round(f * 0.45)}px auto"></div>`
+      + `<div style="font:400 ${Math.round(f * 0.95)}px/1.1 Lilita,sans-serif;color:#f5d76e;letter-spacing:.02em">TEAM NEWS</div>`
+      + `<div style="font:400 ${Math.round(f * 0.95)}px/1.1 Lilita,sans-serif;color:#fff;letter-spacing:.02em">COMING SOON</div>`
+      + `<div style="margin-top:${Math.round(f * 0.4)}px;font:300 ${Math.round(f * 0.42)}px/1.2 Oswald,sans-serif;letter-spacing:.08em;color:#d6e2d8;text-transform:uppercase">See the 2027 team page &rarr;</div></div>`;
+    const card = `<div style="position:absolute;left:${g.x0}px;top:0;width:${g.CW}px;height:${g.CH}px;overflow:hidden;background:#111;border-radius:${g.r(8)}px;box-shadow:0 1px 2px rgba(0,0,0,.12),0 6px 14px rgba(0,0,0,.18)">${face}</div>`;
+    const badge = `<div style="position:absolute;left:${g.x0}px;top:${g.CH + g.BADGE_GAP}px;box-sizing:border-box;width:${g.CW}px;height:${g.BADGE_H}px;display:flex;align-items:center;justify-content:center;white-space:nowrap;border:${g.line}px solid #173b21;border-radius:${g.r(12)}px;background:#d0021b;font-family:Lilita,sans-serif;font-size:${b}px;letter-spacing:1px">`
+      + `<span style="position:relative;display:inline-block;line-height:1;margin-top:-${Math.round(b * 0.1)}px">`
+      + `<span style="position:absolute;left:${(b * 0.03).toFixed(1)}px;top:${(b * 0.12).toFixed(1)}px;display:block;color:#132a16;-webkit-text-stroke:${(b * 0.16).toFixed(1)}px #132a16;paint-order:stroke fill">PROGRAM ANNOUNCEMENT</span>`
+      + `<span style="position:relative;display:block;color:#f6d76d;-webkit-text-stroke:${(b * 0.16).toFixed(1)}px #132a16;paint-order:stroke fill">PROGRAM ANNOUNCEMENT</span></span></div>`;
+    return { kind: 'masthead' as const, file: dailyDoubleDefaultFile(hsid, stack), selector: '#dd', width: g.slice.width, height: g.slice.height, transparent: false,
+      html: ready(`<!doctype html><html><head><meta charset="utf-8"><style>${assets.fontCss}html,body{margin:0;padding:0;background:#fff}</style></head>`
+        + `<body><div id="dd" style="position:relative;width:${g.slice.width}px;height:${g.slice.height}px;overflow:hidden;background:#fff">${card}${badge}</div></body></html>`) };
+  });
+}
 /** The school's name and city as Row 2 shows them (src/app/[hsid]/layout.tsx: school_success, else tbc_schools_raw). */
 export async function schoolRow2(db: ImageDatabase, hsid: number): Promise<{ name: string; location: string }> {
   const pick = async (sql: string) => (await db.query(sql, [hsid])).rows[0];
@@ -245,8 +294,11 @@ export async function bracketMadnessPictures(db: ImageDatabase, o: { date: strin
       framed: home != null && (Number(g.home_hsid) === home || Number(g.away_hsid) === home), bracket: true,
       status: seriesStatus(bracket, g, o.date, String(scores.get(`${g.region}/${g.game_id}`)!.home_label ?? ''), String(scores.get(`${g.region}/${g.game_id}`)!.away_label ?? '')) }));
     if (!list.length) return null;
+    // Over the series column: the region's round and game this week (Pete, Dec 1 2026: "ROUND N - GAME N", never "BEST OF 3 SERIES").
+    const g0 = games.find(r => Number(r.region) === n && Number(r.round) > 0 && Number(r.game_no) > 0);
+    const heading = g0 ? `ROUND ${Number(g0.round)} - GAME ${Number(g0.game_no)}` : undefined;
     return { kind: 'bracket', file, selector: '#board', width: 1200, height: regionBoardHeight(list.length) + 20, transparent: true,
-      html: ready(regionBoardHtml({ label: 'Region ' + n, games: list, medallion: o.assets.medallion, bracketIcon: o.assets.bracketIcon, fontCss: o.assets.fontCss })) };
+      html: ready(regionBoardHtml({ label: 'Region ' + n, heading, games: list, medallion: o.assets.medallion, bracketIcon: o.assets.bracketIcon, fontCss: o.assets.fontCss })) };
   };
   const out = REGIONS.map(n => picture(`${o.date}/region-${n}.png`, n, null));
   for (const hsid of o.hsids) {
@@ -274,17 +326,11 @@ export async function runsLeaderboardPictures(db: ImageDatabase, o: { date: stri
   for (const r of (await db.query('SELECT home_hsid, away_hsid, home_label, away_label FROM public.daily_game_scores WHERE stats_date=$1 AND season_key=$2', [o.date, o.season])).rows) {
     labels.set(Number(r.home_hsid), String(r.home_label)); labels.set(Number(r.away_hsid), String(r.away_label));
   }
-  const stands = new Map<number, RunStand & { name: string }>();
-  for (const g of games.filter(g => g.stage === 'bracket' && Number(g.round) === 1)) for (const s of ['home', 'away'] as const) {
-    const hsid = Number(g[s + '_hsid']);
-    if (!stands.has(hsid)) stands.set(hsid, { hsid, region: Number(g.region), seed: Number(g[s + '_seed']), rf: 0, ra: 0, w: 0,
-      name: labels.get(hsid) || String(g[s + '_school_name'] || '').replace(/\s*\(.*\)\s*$/, '') });
-  }
-  for (const g of games.filter(g => g.status === 'final' && Number(g.week) <= week)) {
-    const h = stands.get(Number(g.home_hsid)), a = stands.get(Number(g.away_hsid));
-    if (h) { h.rf += Number(g.home_runs) || 0; h.ra += Number(g.away_runs) || 0; if (Number(g.winner_hsid) === h.hsid) h.w++; }
-    if (a) { a.rf += Number(g.away_runs) || 0; a.ra += Number(g.home_runs) || 0; if (Number(g.winner_hsid) === a.hsid) a.w++; }
-  }
+  // The same count the write-ups use (regionBoard.seasonStands).
+  const nameOf = new Map<number, string>();
+  for (const g of games.filter(g => g.stage === 'bracket' && Number(g.round) === 1)) for (const s of ['home', 'away'] as const)
+    if (!nameOf.has(Number(g[s + '_hsid']))) nameOf.set(Number(g[s + '_hsid']), labels.get(Number(g[s + '_hsid'])) || String(g[s + '_school_name'] || '').replace(/\s*\(.*\)\s*$/, ''));
+  const stands = new Map<number, RunStand & { name: string }>(seasonStands(games, week).map(x => [x.hsid, { ...x, name: nameOf.get(x.hsid) || '' }]));
   const all = [...stands.values()];
   const side = (region: number, home: number | null) => {
     const r = regionLeaders(all, region, home);

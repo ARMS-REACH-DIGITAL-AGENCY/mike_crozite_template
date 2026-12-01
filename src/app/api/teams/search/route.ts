@@ -30,7 +30,18 @@ export async function GET(req: NextRequest) {
 
   try {
     const { searchParams } = new URL(req.url);
-    const qRaw = (searchParams.get("q") || "").trim();
+    // ?teamid= (Pete, Dec 1 2026): one team by its Team ID from teamid_universe_mapping, so a link
+    // in the newsletters (a pro or college team, or a school's 2027 high school team, C + hsid)
+    // opens exactly that team's players, never another team with a similar name.
+    const teamid = (searchParams.get("teamid") || "").trim();
+    let teamName: string | null = null;
+    if (teamid) {
+      if (!/^[A-Za-z0-9_-]{1,40}$/.test(teamid)) return NextResponse.json({ teams: [], hasMore: false, nextOffset: null }, { status: 200, headers: { ...cors, "Cache-Control": "no-store" } });
+      const { rows: named } = await query("select current_team_name from public.teamid_universe_mapping where teamid = $1 limit 1", [teamid]);
+      teamName = String(named[0]?.current_team_name || "").trim() || null;
+      if (!teamName) return NextResponse.json({ teams: [], teamName: null, hasMore: false, nextOffset: null }, { status: 200, headers: { ...cors, "Cache-Control": "no-store" } });
+    }
+    const qRaw = teamName || (searchParams.get("q") || "").trim();
     // Page size is bounded for predictable query latency, but the search has no
     // total-results cap: clients page until hasMore is false.
     const parsedLimit = Number.parseInt(searchParams.get("limit") || "40", 10);
@@ -42,7 +53,8 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ teams: [], hasMore: false, nextOffset: null }, { status: 200, headers: { ...cors, "Cache-Control": "no-store" } });
     }
 
-    const pattern = `%${qRaw}%`;
+    // A Team ID matches its own name exactly (case aside), then only rows with that Team ID.
+    const pattern = teamid ? qRaw.replace(/[%_\\]/g, "\\$&") : `%${qRaw}%`;
     const sql = `
       with ${PLAYER_STAGE_IDENTITY_CTES},
       -- Use the original college registry only where the name uniquely
@@ -113,6 +125,7 @@ export async function GET(req: NextRequest) {
       )
       select *
       from matches
+      where $5::text is null or current_teamid = $5
       order by
         -- Exact MLB club first, then MLB records for the matching organization.
         -- An affiliate name sorting alphabetically must never hide the majors.
@@ -140,7 +153,7 @@ export async function GET(req: NextRequest) {
       limit $2 offset $4
     `;
 
-    const { rows: pageWithLookahead } = await query(sql, [pattern, limit + 1, qRaw, offset]);
+    const { rows: pageWithLookahead } = await query(sql, [pattern, limit + 1, qRaw, offset, teamid || null]);
     const hasMore = pageWithLookahead.length > limit;
     const rows = pageWithLookahead.slice(0, limit);
     const headshots = await getBatchPlayerHeadshots(rows.map((row: any) => String(row.playerid)));
@@ -183,7 +196,7 @@ export async function GET(req: NextRequest) {
       };
     });
 
-    return NextResponse.json({ teams, hasMore, nextOffset: hasMore ? offset + teams.length : null }, { status: 200, headers: { ...cors, "Cache-Control": "no-store" } });
+    return NextResponse.json({ teams, teamName, hasMore, nextOffset: hasMore ? offset + teams.length : null }, { status: 200, headers: { ...cors, "Cache-Control": "no-store" } });
   } catch (err: any) {
     return NextResponse.json({ error: "Server error", message: err?.message }, { status: 500, headers: buildCorsHeaders(req) });
   }

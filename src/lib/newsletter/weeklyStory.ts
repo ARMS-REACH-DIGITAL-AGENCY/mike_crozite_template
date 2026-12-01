@@ -1,4 +1,8 @@
+import { tagPlayer, tagSchool } from './newsletterLinks';
 import type { TournamentEditorial } from './tournamentEditorial';
+import type { RunsBoard } from './dailyGameStory';
+/** A school's spot on its region's runs leaderboard before and after the week (regionBoard.standingOf). */
+export type WeekBoard = { before?: RunsBoard; after?: RunsBoard };
 // The Gazette's "Hamilton's Week" letter (Pete, Nov 24 2026), worded as the
 // approved TEST 2 / TEST 3 proofs (docs/newsletter-reference/). Written once
 // per school per week by the publisher from stored results; every fan's email
@@ -108,13 +112,13 @@ function recap(game: StoryGame, hsid: number, me: SchoolInfo, them: SchoolInfo, 
 }
 
 /** The week's best contributors with their numbers: up to two bats with OPS+ 100 or better, up to two arms with FIP- 100 or better. */
-function contributors(players: StoryPlayer[], levelOf: (id: string) => string | undefined): string[] {
+function contributors(players: StoryPlayer[], levelOf: (id: string) => string | undefined, hsid?: number): string[] {
   const level = (p: StoryPlayer) => levelOf(p[0]) || p[2];
   const bats = players.filter((p) => batted(p) && p[6] != null && Number(p[6]) >= 100).sort((a, b) => Number(b[6]) - Number(a[6])).slice(0, 2);
   const arms = players.filter((p) => pitched(p) && p[7] != null && Number(p[7]) <= 100).sort((a, b) => Number(a[7]) - Number(b[7])).slice(0, 2);
   return [
-    ...bats.map((p) => { const b = p[4] as number[]; return `${p[1]} (${level(p)}) went ${b[2]}-for-${b[1]} (${Math.round(Number(p[6]))} OPS+)`; }),
-    ...arms.map((p) => { const q = p[5] as number[]; return `${p[1]} (${level(p)}) worked ${ip(q[0])} innings with ${plural(q[4], 'strikeout')} (${Math.round(Number(p[7]))} FIP-)`; }),
+    ...bats.map((p) => { const b = p[4] as number[]; return `${pl(p, hsid)} (${level(p)}) went ${b[2]}-for-${b[1]} (${Math.round(Number(p[6]))} OPS+)`; }),
+    ...arms.map((p) => { const q = p[5] as number[]; return `${pl(p, hsid)} (${level(p)}) worked ${ip(q[0])} innings with ${plural(q[4], 'strikeout')} (${Math.round(Number(p[7]))} FIP-)`; }),
   ];
 }
 
@@ -125,9 +129,13 @@ const seedOf = (g: StoryGame, h: number) => (g.home_hsid === h ? g.home_seed : g
 const runsOf = (g: StoryGame, h: number) => Number(g.home_hsid === h ? g.home_runs : g.away_runs) || 0;
 const sideOf = (g: StoryGame, h: number): 'h' | 'a' => (g.home_hsid === h ? 'h' : 'a');
 const named = (seed: number | null | undefined, name: string) => (seed ? `No. ${seed} ${name}` : name);
+// A school's name (seed and city included) as a link to its hub, a player's as a link to his profile
+// (src/lib/newsletter/newsletterLinks.ts; Pete, Dec 1 2026).
+const school = (h: number, text: string) => tagSchool(h, text);
+const pl = (p: StoryPlayer, hsid?: number) => (hsid ? tagPlayer(String(p[0]), hsid, String(p[1])) : String(p[1]));
 
 /** The alumni who carried the week (or the series): best two hitters by OPS+, best pitcher by FIP-. */
-function carried(players: StoryPlayer[], levelOf: (id: string) => string | undefined = () => undefined): string[] {
+function carried(players: StoryPlayer[], levelOf: (id: string) => string | undefined = () => undefined, hsid?: number): string[] {
   const bats = players.filter((p) => Array.isArray(p[4]) && (p[4][1] > 0 || p[4][0] > 0) && p[6] != null)
     .sort((a, b) => Number(b[6]) - Number(a[6]) || (b[4] as number[])[2] - (a[4] as number[])[2]).slice(0, 2);
   const arms = players.filter((p) => Array.isArray(p[5]) && (p[5][0] > 0) && p[7] != null)
@@ -136,11 +144,11 @@ function carried(players: StoryPlayer[], levelOf: (id: string) => string | undef
     ...bats.map((p) => {
       const s = p[4] as number[];
       const extras = [s[5] && plural(s[5], 'homer'), s[3] && plural(s[3], 'double'), s[4] && plural(s[4], 'triple'), s[6] && plural(s[6], 'walk')].filter(Boolean);
-      return `${p[1]} (${levelOf(p[0]) || p[2]}) went ${s[2]}-for-${s[1]}${extras.length ? ' with ' + extras.join(', ') : ''}`;
+      return `${pl(p, hsid)} (${levelOf(p[0]) || p[2]}) went ${s[2]}-for-${s[1]}${extras.length ? ' with ' + extras.join(', ') : ''}`;
     }),
     ...arms.map((p) => {
       const s = p[5] as number[];
-      return `${p[1]} (${levelOf(p[0]) || p[2]}) worked ${ip(s[0])} innings with ${plural(s[4], 'strikeout')} and ${plural(s[7], 'earned run')}`;
+      return `${pl(p, hsid)} (${levelOf(p[0]) || p[2]}) worked ${ip(s[0])} innings with ${plural(s[4], 'strikeout')} and ${plural(s[7], 'earned run')}`;
     }),
   ];
 }
@@ -161,36 +169,42 @@ function sumPlayers(lists: StoryPlayer[][]): StoryPlayer[] {
 export function weeklyStory(game: StoryGame, hsid: number, games: StoryGame[], info: (h: number) => SchoolInfo,
   monday: string, sunday: string, nextMonday: string,
   /** The level each player played at this week (from his game lines); his roster level otherwise. */
-  levelOf: (id: string) => string | undefined = () => undefined): WeeklyStory {
+  levelOf: (id: string) => string | undefined = () => undefined,
+  /** The runs race, for a non-bracket game (Pete, Dec 1 2026). */
+  board: (h: number) => WeekBoard | undefined = () => undefined): WeeklyStory {
   // Every Gazette story opens with a line that sets it up for a reader who has never seen the
   // email (Pete, Nov 30 2026: "in our alumni fantasy baseball tournament, your Hamilton Huskies
   // are playing Campo Verde this week").
-  const story = weeklyStoryBody(game, hsid, games, info, monday, sunday, nextMonday, levelOf);
-  return { ...story, paragraphs: [weeklySetup(game, hsid, info), ...story.paragraphs] };
+  const story = weeklyStoryBody(game, hsid, games, info, monday, sunday, nextMonday, levelOf, board(hsid));
+  return { ...story, paragraphs: [weeklySetup(game, hsid, info, board(hsid)?.after?.region), ...story.paragraphs] };
 }
 
 /** "In our alumni fantasy baseball tournament, your Hamilton Huskies played No. 113 Campo Verde (Gilbert, AZ) this week in Round 3." */
-export function weeklySetup(game: StoryGame, hsid: number, info: (h: number) => SchoolInfo): string {
+export function weeklySetup(game: StoryGame, hsid: number, info: (h: number) => SchoolInfo, region?: number): string {
   const opp = game.home_hsid === hsid ? Number(game.away_hsid) : Number(game.home_hsid);
   const me = info(hsid), them = info(opp);
-  const ours = me.nickname ? `${me.name} ${me.nickname}` : `${me.name} alumni`;
-  return `In our alumni fantasy baseball tournament, your ${ours} played ${named(seedOf(game, opp), them.name)}${them.city ? ` (${them.city})` : ''} this week in Round ${game.round} of a season-long, 10-round tournament that culminates with a bang!`;
+  const ours = school(hsid, me.nickname ? `${me.name} ${me.nickname}` : me.name) + (me.nickname ? '' : ' alumni');
+  const vs = school(opp, named(seedOf(game, opp), them.name) + (them.city ? ` (${them.city})` : ''));
+  // Out of the bracket: a non-bracket game, and the story is the regional runs race (Pete, Dec 1 2026).
+  if (game.stage !== 'bracket') return `In our alumni fantasy baseball tournament, your ${ours} are out of the bracket but still chasing ${region ? `the Region ${region} Total Runs title` : 'the regional Total Runs title'}, where every run counts. `
+    + `This week they played ${vs} in a non-bracket Round ${game.round} matchup of a season-long, 10-round tournament that culminates with a bang!`;
+  return `In our alumni fantasy baseball tournament, your ${ours} played ${vs} this week in Round ${game.round} of a season-long, 10-round tournament that culminates with a bang!`;
 }
 
 function weeklyStoryBody(game: StoryGame, hsid: number, games: StoryGame[], info: (h: number) => SchoolInfo,
   monday: string, sunday: string, nextMonday: string,
-  levelOf: (id: string) => string | undefined = () => undefined): WeeklyStory {
+  levelOf: (id: string) => string | undefined = () => undefined, board?: WeekBoard): WeeklyStory {
   const opp = game.home_hsid === hsid ? Number(game.away_hsid) : Number(game.home_hsid);
   const me = info(hsid), them = info(opp);
   const mine = runsOf(game, hsid), theirs = runsOf(game, opp);
   const won = game.winner_hsid === hsid;
   const round = game.round_name || `Round ${game.round}`;
   const dates = `(${MONTH(monday)}–${MONTH(sunday)})`;
-  const result = `${named(seedOf(game, hsid), me.name)} ${won ? 'beat' : 'lost to'} ${named(seedOf(game, opp), them.name)} ${Math.max(mine, theirs)}-${Math.min(mine, theirs)}`;
+  const result = `${named(seedOf(game, hsid), me.name)} ${won ? 'beat' : 'lost to'} ${school(opp, named(seedOf(game, opp), them.name))} ${Math.max(mine, theirs)}-${Math.min(mine, theirs)}`;
   const weekPlayers = game.box ? game.box[sideOf(game, hsid)].p : [];
   // The recap's opening and the rest (Pete, Nov 25 2026), for every kind of week.
   const story = recap(game, hsid, me, them, levelOf);
-  const best = contributors(weekPlayers, levelOf);
+  const best = contributors(weekPlayers, levelOf, hsid);
   const forUs = me.nickname ? `the ${me.nickname}` : me.name;
   const opening = story.length ? [story[0] + (best.length ? ` ${won ? 'Leading the way' : 'Doing their part'} for ${forUs}: ${listOf(best)}.` : ''),
     ...(story.length > 1 ? [story.slice(1).join(' ')] : [])] : [];
@@ -200,25 +214,23 @@ function weeklyStoryBody(game: StoryGame, hsid: number, games: StoryGame[], info
     const n = g.home_hsid === hsid ? Number(g.away_hsid) : Number(g.home_hsid);
     const ni = info(n);
     return g.stage === 'bracket'
-      ? ` Next up: ${named(seedOf(g, n), ni.name)}${ni.city ? ` (${ni.city})` : ''} in ${g.round_name || `Round ${g.round}`}, starting today, ${MONTH(nextMonday)}.`
-      : ` Next up: ${ni.name}${ni.city ? ` (${ni.city})` : ''}, starting today, ${MONTH(nextMonday)}.`;
+      ? ` Next up: ${school(n, named(seedOf(g, n), ni.name) + (ni.city ? ` (${ni.city})` : ''))} in ${g.round_name || `Round ${g.round}`}, starting today, ${MONTH(nextMonday)}.`
+      : ` Next up: ${school(n, ni.name + (ni.city ? ` (${ni.city})` : ''))}, starting today, ${MONTH(nextMonday)}.`;
   };
   if (game.stage !== 'bracket') {
-    // A Total Runs game is a best-of-3 series too (Pete, Nov 29 2026): give the series score,
-    // then what's next, once. It doesn't advance anyone; every run counts toward season runs.
-    const tr = games.filter((g) => g.stage === game.stage && g.round === game.round && g.region === game.region && g.series_no === game.series_no && g.week <= game.week);
-    const w = tr.filter((g) => g.winner_hsid === hsid).length, l = tr.filter((g) => g.winner_hsid === opp).length;
-    const lead = w === l ? `The series is tied ${w}-${l}.` : `${w > l ? me.name : them.name} leads the series ${Math.max(w, l)}-${Math.min(w, l)}.`;
+    // A non-bracket game (Pete, Dec 1 2026): not who wins the series, but where the week's runs
+    // leave the school on its region's runs leaderboard, then what's next.
     const nextWeek = games.find((g) => g.week === game.week + 1 && (g.home_hsid === hsid || g.away_hsid === hsid));
     const n = nextWeek ? (nextWeek.home_hsid === hsid ? Number(nextWeek.away_hsid) : Number(nextWeek.home_hsid)) : null;
-    const status = game.game_no >= 3
-      ? `${w > l ? me.name : them.name} took the series ${Math.max(w, l)}-${Math.min(w, l)}.`
-        + (n != null ? ` Next up: ${info(n).name}${info(n).city ? ` (${info(n).city})` : ''}, starting today, ${MONTH(nextMonday)}.` : '')
-      : `${lead} Game ${game.game_no + 1} starts today and ends on Sunday.`;
-    const close = `${status} Every run counts toward the season-long Most Runs Tournament. Be sure to check out the regional leaderboards below.`;
-    if (opening.length) return { title, paragraphs: [...opening, close] };
-    const who = carried(weekPlayers, levelOf);
-    return { title,
+    const b = board?.after, was = board?.before;
+    const aheadOf = (x: RunsBoard) => x.ahead ? `, ${x.ahead.runs - x.runs === 1 ? 'one run' : `${x.ahead.runs - x.runs} runs`} behind the ${school(x.ahead.hsid, info(x.ahead.hsid).name + ' Alumni')} in ${ORD(x.ahead.place)}` : ', the most in the region';
+    const standing = b ? `${me.name} put up ${mine} ${mine === 1 ? 'run' : 'runs'} this week and ${was && was.place > b.place ? `moves up to ${ORD(b.place)}` : was && was.place < b.place ? `slips to ${ORD(b.place)}` : `sits ${ORD(b.place)}`} in Region ${b.region} with ${b.runs}${aheadOf(b)}.` : '';
+    const next = n != null ? ` Next up: ${school(n, info(n).name + (info(n).city ? ` (${info(n).city})` : ''))}, starting today, ${MONTH(nextMonday)}.` : '';
+    const close = `${standing}${next} Every run counts in the ${b ? `Region ${b.region} ` : 'regional '}Total Runs race. Be sure to check out the regional leaderboards below.`.trim();
+    const runsTitle = b ? `${me.name} ${was && was.place > b.place ? `moves up to ${ORD(b.place)}` : was && was.place < b.place ? `slips to ${ORD(b.place)}` : `holds ${ORD(b.place)}`} in Region ${b.region}.` : title;
+    if (opening.length) return { title: runsTitle, paragraphs: [...opening, close] };
+    const who = carried(weekPlayers, levelOf, hsid);
+    return { title: runsTitle,
       paragraphs: [`${result} in Week ${game.week} ${dates}.`,
         who.length ? `The alumni who carried the week: ${who.join('; ')}.` : `No ${me.name} alumni played this week.`, close] };
   }
@@ -241,7 +253,7 @@ function weeklyStoryBody(game: StoryGame, hsid: number, games: StoryGame[], info
       // No play-by-play this week: the result, who led the way, then what's next
       // (Pete, Nov 29 2026: the closing paragraph was missing here). The status is
       // already in the first paragraph, so the close doesn't repeat it.
-      const who = carried(weekPlayers, levelOf);
+      const who = carried(weekPlayers, levelOf, hsid);
       const close = whatsNext.startsWith(status + ' ') ? whatsNext.slice(status.length + 1) : whatsNext;
       return { title: won ? `${me.name} beats ${them.name}, ${mine}-${theirs}.` : `${me.name} falls to ${them.name}, ${theirs}-${mine}.`,
         paragraphs: [`${result} in Week ${game.week} of ${round} ${dates}. ${status}`,
@@ -259,7 +271,7 @@ function weeklyStoryBody(game: StoryGame, hsid: number, games: StoryGame[], info
     `${named(seedOf(game, hsid), me.name)} ${seriesWon ? 'beat' : 'lost to'} ${named(seedOf(game, opp), them.name)} ${wins}-${losses} in the best-of-three (${scores}), ` +
     `${forRuns >= against ? 'outscoring them' : 'outscored'} ${Math.max(forRuns, against)}-${Math.min(forRuns, against)} over the three weeks.`;
   const nextLine = nextOf(games.find((g) => g.week === game.week + 1 && (g.home_hsid === hsid || g.away_hsid === hsid)));
-  const who = carried(sumPlayers(series.map((g) => (g.box ? g.box[sideOf(g, hsid)].p : []))), levelOf);
+  const who = carried(sumPlayers(series.map((g) => (g.box ? g.box[sideOf(g, hsid)].p : []))), levelOf, hsid);
   const seriesParas = [first + nextLine, who.length ? `The alumni who carried the series: ${who.join('; ')}.` : `No ${me.name} alumni played in the series.`];
   if (!opening.length) return { title: seriesTitle, paragraphs: seriesParas };
   // The week's game first (the rubber game's recap), then the series and what's next.

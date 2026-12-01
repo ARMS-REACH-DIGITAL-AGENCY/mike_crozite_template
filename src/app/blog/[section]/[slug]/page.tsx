@@ -7,7 +7,7 @@
 // middleware.ts (blog.yatstats.com/connect/woods -> /blog/connect/woods).
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { blogStories, blogStory, BLOG_BASE } from '@/lib/newsletter/gazetteFeatures';
+import { blogStories, blogStory, BLOG_BASE, featureHref, type FeatureHref } from '@/lib/newsletter/gazetteFeatures';
 import { getSchoolCanonicalUrl } from '@/lib/schoolCanonical';
 
 type Params = { section: string; slug: string };
@@ -52,7 +52,8 @@ export default async function BlogStoryPage({ params, searchParams }: { params: 
   const school = schoolSite((await searchParams).school)
     || (hsid ? schoolSite(await getSchoolCanonicalUrl(null, String(hsid)).catch(() => '')) : undefined)
     || 'https://yatstats.com/';
-  const href = (to: 'school' | 'hamilton') => (to === 'hamilton' ? 'https://hamilton.az.yatstats.com/' : school);
+  // The story's button goes where the newsletters send it (gazetteFeatures.featureHref).
+  const href = (to: FeatureHref) => featureHref(to, school.replace(/\/?$/, '/'));
   const img = (path: string) => `/${path}`;
 
   return (
@@ -101,7 +102,7 @@ export default async function BlogStoryPage({ params, searchParams }: { params: 
         ))}
         {(story.button || story.link) && (
           <p style={{ textAlign: 'center', margin: '24px 0 0' }}>
-            <a href={href((story.button || story.link)!.href) + (story.link?.hash && !story.button ? `#${story.link.hash}` : '')} style={{ display: 'inline-block', padding: '13px 24px', background: GREEN, color: '#fff', font: '700 14px/1.35 Arial, Helvetica, sans-serif', letterSpacing: '.6px', textDecoration: 'none', textTransform: 'uppercase' }}>
+            <a href={story.button ? href(story.button.href) : featureHref(story.link!.href, school.replace(/\/?$/, '/'), story.link!.hash)} style={{ display: 'inline-block', padding: '13px 24px', background: GREEN, color: '#fff', font: '700 14px/1.35 Arial, Helvetica, sans-serif', letterSpacing: '.6px', textDecoration: 'none', textTransform: 'uppercase' }}>
               {(story.button || story.link)!.label.replace(/\s*→\s*$/, '')} →
             </a>
           </p>

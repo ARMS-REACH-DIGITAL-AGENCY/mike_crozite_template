@@ -589,6 +589,7 @@ export default function SearchDrawerTabs() {
     let controller: AbortController | null = null;
     let disposed = false;
     let intendedKey: string | null = null;
+    let lockedTeam: { id: string; name: string } | null = null;
     let phase: 'idle' | 'waiting' | 'loading' | 'ready' | 'error' = 'idle';
     const cache = new Map<string, { data: any; expiresAt: number }>();
     const cacheLifetimeMs = 30_000;
@@ -684,7 +685,9 @@ export default function SearchDrawerTabs() {
       const pageController = new AbortController();
       controller = pageController;
       try {
-        const data = await loadSearch(`/api/teams/search?q=${encodeURIComponent(q)}&limit=${pageSize}&offset=${offset}`, pageController.signal);
+        // A linked team keeps paging by its Team ID while its name is still in the box.
+        const byId = lockedTeam && lockedTeam.name === q ? `teamid=${encodeURIComponent(lockedTeam.id)}` : `q=${encodeURIComponent(q)}`;
+        const data = await loadSearch(`/api/teams/search?${byId}&limit=${pageSize}&offset=${offset}`, pageController.signal);
         if (!isCurrent(id) || pageController.signal.aborted || mode !== 'team') return;
         const rows = Array.isArray(data.teams) ? data.teams : [];
         const markup = renderTeamRows(rows, '');
@@ -856,6 +859,7 @@ export default function SearchDrawerTabs() {
     // Handle the crest handoff once at mount, rather than recursively entering
     // an empty search whenever the fan clears the input.
     const uploadedSchoolId = new URLSearchParams(window.location.search).get('schoolSearch');
+    const linkedTeamId = new URLSearchParams(window.location.search).get('teamSearch');
     if (uploadedSchoolId && /^\d+$/.test(uploadedSchoolId)) {
       document.body.classList.add('drawer-open', 'drawer-left-open', 'yat-left-search-mode');
       updateMode('school');
@@ -880,6 +884,33 @@ export default function SearchDrawerTabs() {
           phase = 'error';
           setStatus();
           results.innerHTML = '<div class="yat-search-empty" role="alert">Unable to load the school. Search by name.</div>';
+        })
+        .finally(() => { if (controller === activeController) controller = null; });
+    } else if (linkedTeamId && /^[A-Za-z0-9_-]{1,40}$/.test(linkedTeamId)) {
+      // A team link from the newsletters (Pete, Dec 1 2026: "click that Louisville Bats link and
+      // open up the search that shows all the Louisville Bats players"): ?teamSearch=<Team ID>
+      // opens Global Search on CURRENT TEAM with exactly that team's players.
+      document.body.classList.add('drawer-open', 'drawer-left-open', 'yat-left-search-mode');
+      updateMode('team');
+      input.value = '';
+      const id = invalidateSearch();
+      phase = 'loading';
+      setStatus('Loading the team…');
+      const activeController = new AbortController();
+      controller = activeController;
+      loadSearch(`/api/teams/search?teamid=${encodeURIComponent(linkedTeamId)}&limit=${pageSize}`, activeController.signal)
+        .then((data) => {
+          if (!isCurrent(id) || activeController.signal.aborted) return;
+          const name = String(data.teamName || '').trim();
+          if (name) { input.value = name; lockedTeam = { id: linkedTeamId, name }; intendedKey = searchKey('team', name); }
+          renderData('team', data);
+          if (!name) results.innerHTML = '<div class="yat-search-empty" role="alert">Team not found. Search by name.</div>';
+        })
+        .catch(() => {
+          if (!isCurrent(id) || activeController.signal.aborted) return;
+          phase = 'error';
+          setStatus();
+          results.innerHTML = '<div class="yat-search-empty" role="alert">Unable to load the team. Search by name.</div>';
         })
         .finally(() => { if (controller === activeController) controller = null; });
     } else {
