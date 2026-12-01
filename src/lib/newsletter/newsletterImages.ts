@@ -56,7 +56,8 @@ export function currentGazetteBanner(metadata: Record<string, string> | undefine
 
 // The Digest's masthead (Row 2, Pete Nov 30 2026): bump to redraw every school's.
 // row2-dd1 (Dec 1 2026): each school's default Daily Double card is drawn with its masthead.
-export const DIGEST_MASTHEAD_VERSION = 'row2-dd1';
+// row2-dd2 (Dec 1 2026): the default card reads "See Active Alumni News", so every school's is redrawn.
+export const DIGEST_MASTHEAD_VERSION = 'row2-dd2';
 export function currentDigestMasthead(metadata: Record<string, string> | undefined): boolean {
   return metadata?.['digest-masthead-version'] === DIGEST_MASTHEAD_VERSION;
 }
