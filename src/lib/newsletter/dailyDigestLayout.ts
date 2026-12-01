@@ -262,25 +262,27 @@ export function renderDailyDigestLayout(input: DailyDigestLayoutInput): { html: 
   const TINY = 'font-size:9px;letter-spacing:.3px;';
   const favoriteRowsHtml = input.favoriteRows.map((row, i) => {
     const [stat, ...rest] = String(row.line ?? '').split('\n');
-    const season = rest.join(' ');
+    // One season line per level he played this season (Pete, Dec 1 2026): never a composite.
+    // A line may name its level ("TRIPLE-A|.257/.355/.359"); a bare line is at his current level.
+    const seasons = rest.filter(Boolean).map(x => { const [a, b] = x.split('|'); return b == null ? { level: row.level || '', line: a } : { level: a, line: b }; });
     const team = row.team_name || '';
-    const level = row.level ? `(${row.level})` : '';
+    const level = row.level || '';
     const rule = i ? 'border-top:1px solid #d7dacd;' : '';
     const nameSize = fitEmailText(String(row.player_name ?? '').toUpperCase(), 180, 13, true);
     const profile = row.yatid && row.hsid != null ? playerUrl(presentation.linkBook, String(row.yatid), row.hsid, String(row.player_name || '')) : undefined;
     const nameHtml = profile ? `<a href="${escapeHtml(profile)}" style="color:#202820;text-decoration:none">${escapeHtml(row.player_name)}</a>` : escapeHtml(row.player_name);
     // The school, tiny and light, right under the season line's column (Pete, Dec 1 2026).
-    const school = row.school ? `<tr><td colspan="2" align="right" class="fav-school" style="${T}${TINY}color:#9aa39d;text-align:right;padding:2px 7px 7px">${escapeHtml(row.school)}</td></tr>` : '';
+    const school = row.school ? `<tr><td colspan="2" align="right" class="fav-school" style="${T}${TINY}color:#9aa39d;text-align:right;padding:8px 7px 2px">${escapeHtml(row.school)}</td></tr>` : '';
     const pad = row.school ? 2 : 7;
     const left = `<td align="left" valign="top" width="55%" class="fav-name" style="${T}width:55%;text-align:left;white-space:nowrap;${rule}padding:7px 4px ${pad}px 7px">`
       + `<span class="fav-text" style="font-weight:bold;text-transform:uppercase;font-size:${nameSize}px">${nameHtml}</span><br>`
       + `<span class="fav-text fav-stat" style="padding-left:6px">${escapeHtml(stat)}</span></td>`;
     const right = `<td align="right" valign="top" width="45%" class="fav-team" style="${T}width:45%;text-align:right;${rule}padding:7px 7px ${pad}px 4px">`
       + `<span class="fav-text">${escapeHtml(team)}</span>`
-      // "MLB SEASON" tiny and light, then the season line under it (Pete, Dec 1 2026).
-      + (season ? `<div style="${TINY}color:#9aa39d;text-transform:uppercase;margin-top:6px;line-height:1.2"><span class="fav-text" style="color:#9aa39d">${escapeHtml([row.level, 'SEASON'].filter(Boolean).join(' '))}</span></div>`
-        + `<span class="fav-text fav-slash" style="color:#5e6a62;white-space:nowrap">${escapeHtml(season)}</span>`
-        : level ? `<br><span class="fav-text" style="${TINY}color:#9aa39d">${escapeHtml(String(row.level))}</span>` : '')
+      // "MLB SEASON" tiny and light, then that level's season line under it (Pete, Dec 1 2026).
+      + (seasons.length ? seasons.map(x => `<div style="${TINY}color:#9aa39d;text-transform:uppercase;margin-top:6px;line-height:1.2"><span class="fav-text" style="color:#9aa39d">${escapeHtml([x.level, 'SEASON'].filter(Boolean).join(' '))}</span></div>`
+        + `<span class="fav-text fav-slash" style="color:#5e6a62;white-space:nowrap">${escapeHtml(x.line)}</span>`).join('')
+        : level ? `<br><span class="fav-text" style="${TINY}color:#9aa39d">${escapeHtml(level)}</span>` : '')
       + `</td>`;
     return `<tr>${left}${right}</tr>${school}`;
   }).join('');
@@ -389,7 +391,7 @@ export function renderDailyDigestLayout(input: DailyDigestLayoutInput): { html: 
   const scoreboardText = input.slots.map((slot, index) => slot ? `${slot.home ? '[HOME] ' : ''}${slot.awaySeed ? `${slot.awaySeed} ` : ''}${slot.awayLabel}${slot.awayCity ? ` (${slot.awayCity})` : ''}: ${slot.awayInnings.map(plain).join(' | ')} — R ${plain(slot.awayRuns)}\n${slot.homeSeed ? `${slot.homeSeed} ` : ''}${slot.homeLabel}${slot.homeCity ? ` (${slot.homeCity})` : ''}: ${slot.homeInnings.map(plain).join(' | ')} — R ${plain(slot.homeRuns)}` : 'ADD A TEAM').join('\n\n');
   const text = [
     'YOUR HOMETOWN. THEIR NEXT CHAPTER.', 'The Daily Digest powered by YAT?STATS', `${input.schoolName} · ${input.schoolLocation}`, `MY FAVORITES · ${played.weekday}, ${played.date}`,
-    input.favoriteRows.length ? input.favoriteRows.map(row => [row.player_name, [row.team_name, row.level].filter(Boolean).join(' · '), row.line, row.school].filter(Boolean).join('\n')).join('\n\n') : emptyFavorites,
+    input.favoriteRows.length ? input.favoriteRows.map(row => [row.player_name, [row.team_name, row.level].filter(Boolean).join(' · '), String(row.line ?? '').split('\n').map((x, i) => i && x.includes('|') ? x.replace('|', ' season: ') : x).join('\n'), row.school].filter(Boolean).join('\n')).join('\n\n') : emptyFavorites,
     input.transactions?.length ? ['TRANSACTIONS', ...input.transactions.map(t => t.text)].join('\n') : '',
     safeUrl(links.favorites) ? `Add or change your favorite players: ${safeUrl(links.favorites)}` : '', FANTASY_BAR.join(' ').toUpperCase(), input.story ? [untag(setupText), setupText && safeUrl(presentation.tournamentUrl) ? `Read more: ${safeUrl(presentation.tournamentUrl)}` : '', untag(input.story.title), untag(bodyText), ...input.story.shoutouts.map(untag)].filter(Boolean).join('\n') : 'Follow your school’s alumni on the scoreboard below.', scoreboardText,
     safeUrl(links.scoreboard), [SCORING_HEADING.toUpperCase(), ...SCORING_LINES].join('\n'), ddCards.length ? 'THE DAILY DOUBLE: DID YOU KNOW...?' : '', dailyImage ? [presentation.dailyDouble?.alt || 'Community news', safeUrl(presentation.dailyDouble?.url)].filter(Boolean).join('\n') : '', partnerImage && sponsor ? [sponsor.name, safeUrl(sponsor.url)].filter(Boolean).join('\n') : '',
