@@ -28,8 +28,13 @@ const team=(g:Game,s:'home'|'away'):Team=>{const raw=String(g[`${s}_school_name`
 const valid=(t:Team)=>Number.isInteger(t.id)&&t.id>0&&!!t.name;
 const shortPlain=(t:Team)=>t.seed>0?'No. '+t.seed+' '+t.name:t.name;
 // Every school named links to its hub, every player to his profile (Pete, Dec 1 2026; newsletterLinks.ts).
-const short=(t:Team)=>tagSchool(t.id,shortPlain(t));
 const label=(t:Team)=>tagSchool(t.id,shortPlain(t)+(t.place?' ('+t.place+')':''));
+// The sports page way (Pete, Dec 1 2026): a school is its alumni team, "Delbarton Alumni (#58)";
+// on first mention, where it's from too (Pete, Nov 29 2026: seed, city and state).
+const alumniPlain=(t:Team)=>t.name.replace(/\s+(High School|School|HS)$/i,'')+' Alumni';
+const alumni=(t:Team)=>tagSchool(t.id,alumniPlain(t));
+const teamHead=(t:Team)=>tagSchool(t.id,alumniPlain(t)+(t.seed>0?' (#'+t.seed+')':''));
+const teamFirst=(t:Team)=>teamHead(t)+(t.place?' of '+t.place:'');
 const DAY=(iso:string)=>new Date(iso.slice(0,10)+'T12:00:00Z').toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',timeZone:'UTC'});
 const hash=(t:string)=>[...t].reduce((h,c)=>(h*31+c.charCodeAt(0))>>>0,7);
 const key=(g:Game)=>[g.region,g.round,g.series_no].join('/');
@@ -170,22 +175,25 @@ export function selectTournamentEditorial(snapshot:ReturnType<typeof buildTourna
   // The write-ups under each region's Bracket Madness board (Pete, Nov 29 2026): a header, then
   // the facts with some color. Every school with its seed, city and state.
   const nextDay=snapshot.cutoff?DAY(snapshot.cutoff):'';
-  // Star power: a school's best-known alumni this week, e.g. "Cody Bellinger (Chicago Cubs, MLB)".
+  // Pete, Dec 1 2026: "Use this sports page writing style" (his teammates write-up, teammatesText):
+  // schools as their alumni teams, "the Delbarton Alumni (#58)", where they're from on first
+  // mention (Pete, Nov 29 2026: seed, city and state), the stars, the dates, a question to the fan.
   const starsOf=(t:Team,n=2)=>(snapshot.starsBy?.get(t.id)||[]).slice(0,n).map(x=>{const nm=tagPlayer(x.id,x.hsid??t.id,x.name);return x.club?nm+' ('+tagTeam(x.teamid,x.club)+', '+x.level+')':nm;});
-  const starLine=(t:Team)=>{const st=starsOf(t);return st.length?' Star power for '+tagSchool(t.id,t.name)+': '+st.join(' and ')+'.':'';};
+  const starLine=(t:Team)=>{const st=starsOf(t);return st.length?' The '+alumni(t)+' lineup features '+st.join(' and ')+'.':'';};
   const starPair=(a:Team,b:Team)=>{const x=starsOf(a,1),y=starsOf(b,1);
-    return x.length&&y.length?' Big-league names on both sides: '+x[0]+' for '+tagSchool(a.id,a.name)+', '+y[0]+' for '+tagSchool(b.id,b.name)+'.':starLine(a)+starLine(b);};
+    return x.length&&y.length?' The '+alumni(a)+' lineup features '+x[0]+'; the '+alumni(b)+' counter with '+y[0]+'.':starLine(a)+starLine(b);};
   const isMine=(t:Team)=>t.id===hsid;
   const regions:RegionWriteUps[]=[1,2,3,4,5,6,7,8].map(r=>{
     if(gameNo===1){
       const games1=firstGames.filter(f=>f.region===r);
       const ups=games1.filter(f=>f.winner.seed>f.loser.seed)
         .sort((a,b)=>Number(isMine(b.winner)||isMine(b.loser))-Number(isMine(a.winner)||isMine(a.loser))||(b.winner.seed-b.loser.seed)-(a.winner.seed-a.loser.seed));
-      const verb=(gapN:number)=>gapN>=60?'stuns':gapN>=25?'upsets':'takes Game 1 from';
-      const items=ups.slice(0,4).map(f=>({region:r,title:short(f.winner)+' '+verb(f.winner.seed-f.loser.seed)+' '+short(f.loser),
-        text:label(f.winner)+' beat '+label(f.loser)+(f.score?', '+f.score+',':'')+' to open the best-of-three. One more win and '+f.winner.name+' is into Round '+(f.round+1)+'.'+starPair(f.winner,f.loser)}));
-      const intro={region:r,title:ups.length?ups.length+' of '+games1.length+' Game 1s went to the lower seed':'Chalk holds in Region '+r,
-        text:ups.length?'Underdogs are on the board in Region '+r+'. Game 2 starts '+nextDay+'.':'Every higher seed won Game 1 in Region '+r+'. Game 2 starts '+nextDay+'.'};
+      const verb=(gapN:number)=>gapN>=60?'stun':gapN>=25?'upset':'steal Game 1 from';
+      const items=ups.slice(0,4).map(f=>({region:r,title:'The '+teamHead(f.winner)+' '+verb(f.winner.seed-f.loser.seed)+' the '+teamHead(f.loser),
+        text:'The '+teamFirst(f.winner)+' beat the '+teamFirst(f.loser)+(f.score?', '+f.score+',':'')+' in Game 1 of their best-of-three bracket series. One more win and they\'re into Round '+(f.round+1)+'.'+starPair(f.winner,f.loser)+' Can the '+alumni(f.loser)+' bounce back and force a Game 3?'}));
+      const intro={region:r,title:ups.length?'Underdogs bite in Region '+r:'Chalk holds in Region '+r,
+        text:ups.length?ups.length+' of the '+games1.length+' Game 1s in Region '+r+' went to the lower seed. Game 2 starts '+nextDay+', and a favorite that drops another one goes home.'
+          :'Every higher seed took Game 1 in Region '+r+'. Game 2 starts '+nextDay+'. Can anybody pull off an upset?'};
       return {region:r,kind:'upsets' as const,heading:'Region '+r+' · Game 1 upsets',items:[intro,...items]};
     }
     if(gameNo===2){
@@ -194,10 +202,11 @@ export function selectTournamentEditorial(snapshot:ReturnType<typeof buildTourna
       const total=(c:typeof clinched[number])=>{const sc=c.winner.id===c.home.id?c.scores:c.scores.map(x=>x.split('–').reverse().join('–'));
         const f=sc.reduce((t,x)=>t+Number(x.split('–')[0]),0),a2=sc.reduce((t,x)=>t+Number(x.split('–')[1]),0);return {sc,f,a2};};
       const items=ordered.slice(0,4).map(c=>{const {sc,f,a2}=total(c);
-        return {region:r,title:short(c.winner)+(gap(c)>0?' sweeps No. '+c.loser.seed+' '+c.loser.name+' — upset complete':' sweeps '+short(c.loser)),
-          text:label(c.winner)+' took both games from '+label(c.loser)+' ('+sc.join(', ')+'), outscoring them '+f+'–'+a2+'. '+c.winner.name+(c.round<10?' is into Round '+(c.round+1)+'.':' wins the region.')+starLine(c.winner)+' Game 3 still counts toward season runs.'};});
-      const intro={region:r,title:swept.length?swept.length+(swept.length===1?' series':' series')+' swept in Region '+r:'No sweeps in Region '+r,
-        text:swept.length?'These schools punched their ticket in two games. Everyone else plays a deciding Game 3 starting '+nextDay+'.':'Every series in Region '+r+' goes to a deciding Game 3 starting '+nextDay+'.'};
+        return {region:r,title:'The '+teamHead(c.winner)+' sweep the '+teamHead(c.loser)+(gap(c)>0?', upset complete':''),
+          text:'The '+teamFirst(c.winner)+' took both games from the '+teamFirst(c.loser)+' ('+sc.join(', ')+'), outscoring them '+f+'–'+a2+'. '+(c.round<10?'They\'re into Round '+(c.round+1)+'.':'They win the region.')+starLine(c.winner)+' Game 3 still counts toward season runs, so nobody gets the week off.'};});
+      const intro={region:r,title:swept.length?'Brooms out in Region '+r:'No sweeps in Region '+r,
+        text:swept.length?swept.length+(swept.length===1?' series':' series')+' in Region '+r+' ended in two games. Everybody else plays a winner-take-all Game 3 starting '+nextDay+'.'
+          :'Every series in Region '+r+' is going the distance. Winner-take-all Game 3s start '+nextDay+'.'};
       return {region:r,kind:'sweeps' as const,heading:'Region '+r+' · Swept and moving on',items:[intro,...items]};
     }
     const pairsR=nextRound.filter(p=>p.region===r).sort((a,b)=>Math.min(a.home.seed,a.away.seed)-Math.min(b.home.seed,b.away.seed));
@@ -205,22 +214,22 @@ export function selectTournamentEditorial(snapshot:ReturnType<typeof buildTourna
     const items:EditorialItem[]=[];
     const cinderella=[...winners].sort((a,b)=>b.winner.seed-a.winner.seed)[0];
     if(cinderella&&cinderella.winner.seed>=33){const nxt=pairsR.find(p=>contains(p,cinderella.winner.id));const opp=nxt?(nxt.home.id===cinderella.winner.id?nxt.away:nxt.home):undefined;
-      items.push({region:r,title:'Cinderella watch: '+short(cinderella.winner),text:label(cinderella.winner)+' knocked out '+label(cinderella.loser)+' and is still dancing.'+starLine(cinderella.winner)+(opp?' Next up: '+label(opp)+'.':'')});}
+      items.push({region:r,title:'Cinderella watch: the '+teamHead(cinderella.winner),text:'The '+teamFirst(cinderella.winner)+' knocked out the '+teamHead(cinderella.loser)+' and are still dancing.'+starLine(cinderella.winner)+(opp?' Next up: the '+teamFirst(opp)+'. Does the slipper still fit?':'')});}
     // The marquee: the closest matchup among top-32 seeds (the bigger names), else the closest one.
     const pool=pairsR.filter(p=>p!==pairsR.find(q=>cinderella&&contains(q,cinderella.winner.id)));
     const close=(a:Pairing,b:Pairing)=>Math.abs(a.home.seed-a.away.seed)-Math.abs(b.home.seed-b.away.seed)||(a.home.seed+a.away.seed)-(b.home.seed+b.away.seed);
     const power=(p:Pairing)=>(snapshot.starsBy?.get(p.home.id)?.length?1:0)+(snapshot.starsBy?.get(p.away.id)?.length?1:0);
     const marquee=[...pool.filter(p=>Math.max(p.home.seed,p.away.seed)<=32)].sort((a,b)=>power(b)-power(a)||close(a,b))[0]||[...pool].sort((a,b)=>power(b)-power(a)||close(a,b))[0];
-    if(marquee)items.push({region:r,title:'Marquee matchup: '+short(marquee.home)+' vs. '+short(marquee.away),
-      text:'The headliner in Region '+r+': '+label(marquee.home)+' hosts '+label(marquee.away)+'. Best of three, and only one moves on to Round '+(marquee.round+1)+'.'+starPair(marquee.home,marquee.away)});
+    if(marquee)items.push({region:r,title:'Marquee matchup: '+teamHead(marquee.home)+' vs. '+teamHead(marquee.away),
+      text:'The headliner in Region '+r+': the '+teamFirst(marquee.home)+' host the '+teamFirst(marquee.away)+' in a best-of-three bracket series'+(nextDay?' starting '+nextDay:'')+'. Only one moves on to Round '+(marquee.round+1)+'.'+starPair(marquee.home,marquee.away)+' Who\'s your pick?'});
     const top=winners.find(c=>c.winner.seed===1)||winners.find(c=>c.loser.seed===1);
-    if(top)items.push(top.winner.seed===1?{region:r,title:'No. 1 '+top.winner.name+' rolls on',text:label(top.winner)+' handled '+label(top.loser)+' and opens Round '+(top.round+1)+' at home.'+starLine(top.winner)}
-      :{region:r,title:'The top seed is gone',text:label(top.winner)+' sent No. 1 '+top.loser.name+' home. Region '+r+' is wide open.'});
+    if(top)items.push(top.winner.seed===1?{region:r,title:'The No. 1 '+alumni(top.winner)+' roll on',text:'The '+teamFirst(top.winner)+' handled the '+teamHead(top.loser)+' and open Round '+(top.round+1)+' at home.'+starLine(top.winner)}
+      :{region:r,title:'The top seed is gone',text:'The '+teamFirst(top.winner)+' sent the No. 1 '+alumni(top.loser)+' home. Region '+r+' is wide open.'});
     return {region:r,kind:'next' as const,heading:'Region '+r+' · Round '+(pairsR[0]?.round||'')+' matchups'+(nextDay?' — starting '+nextDay:''),
       pairs:pairsR.map(p=>({home:label(p.home),away:label(p.away)})),items};
   });
   // Under each region's Total Runs leaderboard (Pete, Nov 29 2026): the run race, then teammates
-  // whose schools face each other in the Most Runs Season Contest, told with some color.
+  // whose schools face each other in a non-bracket game, told the sports page way.
   const runsOf=(id:number)=>snapshot.seasonRuns?.get(id)||0;
   const regionOf=(id:number)=>snapshot.bracketRegion?.get(id);
   const leaders:LeaderWriteUps[]=[1,2,3,4,5,6,7,8].map(r=>{
@@ -229,8 +238,9 @@ export function selectTournamentEditorial(snapshot:ReturnType<typeof buildTourna
     // Pete's featured stars first (Nov 30 2026), then the biggest combined run total.
     const fame=(p:Pairing)=>Number(FEATURED.has(p.home.id))+Number(FEATURED.has(p.away.id));
     const big=[...ups].sort((a,b)=>fame(b)-fame(a)||runsOf(b.home.id)+runsOf(b.away.id)-runsOf(a.home.id)-runsOf(a.away.id))[0];
-    if(big)items.push({region:r,title:'Circle this one: '+short(big.home)+' vs. '+short(big.away),
-      text:label(big.home)+', with '+runsOf(big.home.id)+' season runs, meets '+label(big.away)+', with '+runsOf(big.away.id)+', next week'+(fame(big)?'.':' — the biggest combined run total of any Most Runs matchup in Region '+r+'.')+starPair(big.home,big.away)+' Every run counts toward the season-long race.'});
+    if(big)items.push({region:r,title:'Circle this one: '+teamHead(big.home)+' vs. '+teamHead(big.away),
+      text:'Next week the '+teamFirst(big.home)+' ('+runsOf(big.home.id)+' season runs) take on the '+teamFirst(big.away)+' ('+runsOf(big.away.id)+') in their non-bracket '+ORD(big.round)+' round matchup'
+        +(fame(big)?'.':', the biggest combined run total of any non-bracket matchup in Region '+r+'.')+starPair(big.home,big.away)+' Every run counts in the season-long Most Runs race. Who puts up the bigger number?'});
     const tm=spotlights.filter(x=>x.region===r).sort((a,b)=>Number(mine(b))-Number(mine(a))).slice(0,2);
     for(const x of tm){const pick=hash(x.club||'')%3;
       const title=['Same dugout, rival hometowns','Teammates turned rivals','Clubhouse bragging rights'][pick]+': '+(x.club||'');
