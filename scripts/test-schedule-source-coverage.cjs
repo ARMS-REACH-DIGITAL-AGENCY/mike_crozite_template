@@ -268,3 +268,33 @@ test('Two real games on one date are retained in the doubleheader snapshot', asy
   assert.equal(nov15.kind, 'doubleheader');
   assert.equal(nov15.games.length, 2);
 });
+
+test('Verified iScore final box stats render through the existing profile and snapshot consumers', () => {
+  const { normalizeIndyProfileGameLog, INDY_PROFILE_GAME_LOGS_SQL } = loadPureModule('src/lib/indyProfileGameLogs.ts');
+  const base = { playerid: 'YAT090906', source: 'iscore_central', source_game_id: 'game-one',
+    game_date: '2026-07-10', game_status: 'Final', opponent_name: 'High Point Rockers', is_win: 'true' };
+  const line = normalizeIndyProfileGameLog({ ...base, stat_type: 'batting',
+    overall: { AB: 3, PA: 4, H: 1, R: 1, HR: 1, RBI: 2, TB: 4, SF: 1 },
+    running: { SB: 1, CS: 1 } });
+  assert.equal(line.stats.atBats, 3);
+  assert.equal(line.stats.hits, 1);
+  assert.equal(line.stats.homeRuns, 1);
+  assert.equal(line.stats.rbi, 2);
+  assert.equal(line.stats.stolenBases, 1);
+  assert.equal(line.stats.caughtStealing, 1);
+  assert.equal(line.stats.doubles, 0);
+  assert.equal(line.stats.plateAppearances, 4);
+  assert.equal(line.stats.totalBases, 4);
+  assert.equal(profileGames(pastGame, [line]).length, 1);
+  assert.deepEqual(Array.from(profileGames(pastGame, [line])[0].stats), ['3']);
+  assert.match(gameSummary(pastGame, [line]).subLine, /1-3, 2 RBI, 1 HR/);
+  const pitching = normalizeIndyProfileGameLog({ ...base, stat_type: 'pitching',
+    overall: { OUTS_PITCHED: 17, H: 7, ER: 5, BB: 1, SO: 7 } });
+  assert.equal(pitching.stats.outs, 17);
+  assert.equal(pitching.stats.strikeOuts, 7);
+  assert.match(pitching.line_summary, /5\.2 IP, 7 H, 5 ER, 1 BB, 7 K/);
+  assert.match(INDY_PROFILE_GAME_LOGS_SQL, /r\.yatid=p\.yatid AND r\.source='iscore'/);
+  assert.match(INDY_PROFILE_GAME_LOGS_SQL, /gameStatusId\}'='3'/);
+  assert.match(INDY_PROFILE_GAME_LOGS_SQL, /WHERE copies=1/);
+  assert.doesNotMatch(INDY_PROFILE_GAME_LOGS_SQL, /\b(?:INSERT|UPDATE|DELETE)\b/i);
+});
