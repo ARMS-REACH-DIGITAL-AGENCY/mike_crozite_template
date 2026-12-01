@@ -331,3 +331,35 @@ export function regionLeaders(stands: RunStand[], region: number, home: number |
   if (rest.length > k) groups.push(`${rest.length - k} more teams`);
   return { rows: [...top, ...(homeRow ? [homeRow] : [])].map(({ i, ...s }) => s), summary: groups.join('; ') };
 }
+
+/**
+ * Season runs for the regional runs race (the Total Runs Leaderboards): every school in the
+ * bracket field (its Round 1 bracket row gives its region and seed), with the runs of every
+ * final game through `throughWeek`. The leaderboard pictures and the write-ups count the same way.
+ */
+export function seasonStands(games: Record<string, any>[], throughWeek: number, counted: (g: Record<string, any>) => boolean = g => g.status === 'final'): RunStand[] {
+  const stands = new Map<number, RunStand>();
+  for (const g of games.filter(g => g.stage === 'bracket' && Number(g.round) === 1)) for (const s of ['home', 'away'] as const) {
+    const hsid = Number(g[s + '_hsid']);
+    if (hsid && !stands.has(hsid)) stands.set(hsid, { hsid, region: Number(g.region), seed: Number(g[s + '_seed']), rf: 0, ra: 0, w: 0 });
+  }
+  for (const g of games.filter(g => counted(g) && Number(g.week) <= throughWeek)) {
+    const h = stands.get(Number(g.home_hsid)), a = stands.get(Number(g.away_hsid));
+    if (h) { h.rf += Number(g.home_runs) || 0; h.ra += Number(g.away_runs) || 0; if (Number(g.winner_hsid) === h.hsid) h.w++; }
+    if (a) { a.rf += Number(g.away_runs) || 0; a.ra += Number(g.home_runs) || 0; if (Number(g.winner_hsid) === a.hsid) a.w++; }
+  }
+  return [...stands.values()];
+}
+/** A school's spot in its region's runs race: its place, runs, the team just ahead of it and the region's size. */
+export type Standing = { hsid: number; region: number; place: number; runs: number; teams: number;
+  ahead?: { hsid: number; place: number; runs: number }; low: number };
+export function standingOf(stands: RunStand[], hsid: number): Standing | undefined {
+  const me = stands.find(s => s.hsid === hsid);
+  if (!me) return undefined;
+  const rows = regionLeaders(stands, me.region, null, Number.MAX_SAFE_INTEGER).rows;
+  const i = rows.findIndex(s => s.hsid === hsid);
+  const ahead = [...rows.slice(0, i)].reverse().find(s => s.rf > me.rf);
+  // The region's low end: the runs of the team a quarter of the way up from the bottom.
+  const low = rows.length ? rows[Math.floor(rows.length * 0.75)].rf : 0;
+  return { hsid, region: me.region, place: rows[i].place, runs: me.rf, teams: rows.length, low, ...(ahead ? { ahead: { hsid: ahead.hsid, place: ahead.place, runs: ahead.rf } } : {}) };
+}

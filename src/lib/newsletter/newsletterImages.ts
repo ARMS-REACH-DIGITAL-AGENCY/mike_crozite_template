@@ -13,7 +13,7 @@
 import { normalizeTeamLogoId, teamLogoAssetUrls, TEAM_LOGO_S3_BASE } from '../teamLogo';
 import { formatSchoolName } from '../playerUtils';
 import {
-  bracketMadnessGames, doubleRegionBoardHtml, nearbyGames, regionBoardHeight, regionBoardHtml, regionLeaders, regionTopGames, runsLeaderboardHtml,
+  bracketMadnessGames, seasonStands, doubleRegionBoardHtml, nearbyGames, regionBoardHeight, regionBoardHtml, regionLeaders, regionTopGames, runsLeaderboardHtml,
   type BoardGame, type BoardSide, type RunStand,
 } from './regionBoard';
 
@@ -326,17 +326,11 @@ export async function runsLeaderboardPictures(db: ImageDatabase, o: { date: stri
   for (const r of (await db.query('SELECT home_hsid, away_hsid, home_label, away_label FROM public.daily_game_scores WHERE stats_date=$1 AND season_key=$2', [o.date, o.season])).rows) {
     labels.set(Number(r.home_hsid), String(r.home_label)); labels.set(Number(r.away_hsid), String(r.away_label));
   }
-  const stands = new Map<number, RunStand & { name: string }>();
-  for (const g of games.filter(g => g.stage === 'bracket' && Number(g.round) === 1)) for (const s of ['home', 'away'] as const) {
-    const hsid = Number(g[s + '_hsid']);
-    if (!stands.has(hsid)) stands.set(hsid, { hsid, region: Number(g.region), seed: Number(g[s + '_seed']), rf: 0, ra: 0, w: 0,
-      name: labels.get(hsid) || String(g[s + '_school_name'] || '').replace(/\s*\(.*\)\s*$/, '') });
-  }
-  for (const g of games.filter(g => g.status === 'final' && Number(g.week) <= week)) {
-    const h = stands.get(Number(g.home_hsid)), a = stands.get(Number(g.away_hsid));
-    if (h) { h.rf += Number(g.home_runs) || 0; h.ra += Number(g.away_runs) || 0; if (Number(g.winner_hsid) === h.hsid) h.w++; }
-    if (a) { a.rf += Number(g.away_runs) || 0; a.ra += Number(g.home_runs) || 0; if (Number(g.winner_hsid) === a.hsid) a.w++; }
-  }
+  // The same count the write-ups use (regionBoard.seasonStands).
+  const nameOf = new Map<number, string>();
+  for (const g of games.filter(g => g.stage === 'bracket' && Number(g.round) === 1)) for (const s of ['home', 'away'] as const)
+    if (!nameOf.has(Number(g[s + '_hsid']))) nameOf.set(Number(g[s + '_hsid']), labels.get(Number(g[s + '_hsid'])) || String(g[s + '_school_name'] || '').replace(/\s*\(.*\)\s*$/, ''));
+  const stands = new Map<number, RunStand & { name: string }>(seasonStands(games, week).map(x => [x.hsid, { ...x, name: nameOf.get(x.hsid) || '' }]));
   const all = [...stands.values()];
   const side = (region: number, home: number | null) => {
     const r = regionLeaders(all, region, home);

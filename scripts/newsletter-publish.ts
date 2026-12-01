@@ -38,7 +38,8 @@ import { buildTournamentEditorial, selectTournamentEditorial } from '@/lib/newsl
 import { weeklyStory, type SchoolInfo, type StoryGame, type WeeklyStory } from '@/lib/newsletter/weeklyStory';
 import { shortName, type GameBox, type GameRow, type Index, type PlayerRow, type SeriesRow } from '@/components/bracket/gallery';
 import { inningStory } from '@/components/bracket/dayStory';
-import { dailyGameStory, dailySetupLine, type StoryStar } from '@/lib/newsletter/dailyGameStory';
+import { dailyGameStory, dailySetupLine, type RunsBoard, type StoryStar } from '@/lib/newsletter/dailyGameStory';
+import { seasonStands, standingOf, type RunStand } from '@/lib/newsletter/regionBoard';
 import { FEATURED_STARS } from '@/lib/newsletter/featuredStars';
 
 export type Season = { season_key: string; is_test: boolean; opening_day: string; last_day: string; weeks: number; regions: number; schools_per_region: number };
@@ -517,6 +518,16 @@ export function buildNewsletterPublication(input: PublicationInput) {
     }
     return out;
   });
+  // The regional runs race (Pete, Dec 1 2026): where each school stood on its region's runs
+  // leaderboard entering the week, and after it (the Gazette). Same count as the leaderboard.
+  const standsAt = new Map<number, RunStand[]>();
+  const standsThrough = (w: number) => standsAt.get(w) || standsAt.set(w, seasonStands(rows as unknown as Record<string, unknown>[], w)).get(w)!;
+  const boardOf = (h: number, w: number): RunsBoard | undefined => {
+    const st = standingOf(standsThrough(w), h);
+    if (!st) return undefined;
+    const ahead = st.ahead ? { ...st.ahead, name: shortName(seasonNames.get(st.ahead.hsid) || String(st.ahead.hsid)).replace(/\s*\([^)]*\)\s*$/, '') } : undefined;
+    return { region: st.region, place: st.place, runs: st.runs, ...(ahead ? { ahead } : {}) };
+  };
   const storyTeam = (h: number, seed: number | null) => {
     const full = seasonNames.get(h) || '';
     const place = full.match(/\(([^)]*)\)\s*$/)?.[1]?.replace(/\s*,\s*/, ', ') || null;
@@ -584,8 +595,9 @@ export function buildNewsletterPublication(input: PublicationInput) {
             // the series stakes (Pete, Nov 30 2026). The 8th, 9th and extras keep the bracket's.
             // Every day's story opens with the setup line (Pete, Nov 30 2026); the 8th, 9th and
             // extras keep the bracket's own story after it.
+            const board = row.stage === 'bracket' ? undefined : boardOf(me, Number(row.week) - 1);
             let told = { title: st.title, story: dailySetupLine(storyTeam(me, mine ? row.home_seed : row.away_seed),
-              storyTeam(mine ? g[3] : g[2], mine ? row.away_seed : row.home_seed), 'Round ' + row.round) + ' ' + st.summary };
+              storyTeam(mine ? g[3] : g[2], mine ? row.away_seed : row.home_seed), 'Round ' + row.round, false, row.stage === 'bracket', board?.region) + ' ' + st.summary };
             if (saved.storyInning >= 0 && box && (saved.storyInning <= 6 || saved.isFinal)) {
               const kk = saved.isFinal ? 7 : saved.storyInning, runsAt = g[5] || [];
               const at = (i: number, homeSide: boolean) => Number(runsAt[i * 2 + (homeSide ? 0 : 1)] || 0);
@@ -600,7 +612,7 @@ export function buildNewsletterPublication(input: PublicationInput) {
                 school: storyTeam(me, mine ? row.home_seed : row.away_seed), opponent: storyTeam(mine ? g[3] : g[2], mine ? row.away_seed : row.home_seed),
                 schoolHome: mine,
                 stage: 'Round ' + row.round,
-                bracket: row.stage === 'bracket', gameNo: row.game_no,
+                bracket: row.stage === 'bracket', gameNo: row.game_no, board,
                 series: { mine: prior.filter((r) => Number(r.winner_hsid) === me).length, theirs: prior.filter((r) => r.winner_hsid != null && Number(r.winner_hsid) !== me).length },
                 mineBefore: mb, theirsBefore: tb, mine: at(kk, mine), theirs: at(kk, !mine),
                 myStars: saved.isFinal ? [] : starsOf(mySide.days?.[kk] || []), theirStars: saved.isFinal ? [] : starsOf(oppSide.days?.[kk] || []),
@@ -679,8 +691,8 @@ export function buildNewsletterPublication(input: PublicationInput) {
           home_batting: h.batting, away_batting: a.batting, home_pitching: h.pitching, away_pitching: a.pitching,
           extra_base_hits: { home: h.xbh, away: a.xbh },
           // The Gazette letter, one per school (Pete, Nov 24 2026; docs/newsletter-reference/).
-          home_story: {...weeklyStory(row as unknown as StoryGame, g[2], rows as unknown as StoryGame[], schoolOf, monday, sunday, addDays(sunday, 1), (pid) => sums.get(pid)?.level), tournamentEditorial: selectTournamentEditorial(tournamentEditorial!,g[2],region)},
-          away_story: {...weeklyStory(row as unknown as StoryGame, g[3], rows as unknown as StoryGame[], schoolOf, monday, sunday, addDays(sunday, 1), (pid) => sums.get(pid)?.level), tournamentEditorial: selectTournamentEditorial(tournamentEditorial!,g[3],region)},
+          home_story: {...weeklyStory(row as unknown as StoryGame, g[2], rows as unknown as StoryGame[], schoolOf, monday, sunday, addDays(sunday, 1), (pid) => sums.get(pid)?.level, (h) => row.stage === 'bracket' ? undefined : ({ before: boardOf(h, Number(row.week) - 1), after: boardOf(h, Number(row.week)) })), tournamentEditorial: selectTournamentEditorial(tournamentEditorial!,g[2],region)},
+          away_story: {...weeklyStory(row as unknown as StoryGame, g[3], rows as unknown as StoryGame[], schoolOf, monday, sunday, addDays(sunday, 1), (pid) => sums.get(pid)?.level, (h) => row.stage === 'bracket' ? undefined : ({ before: boardOf(h, Number(row.week) - 1), after: boardOf(h, Number(row.week)) })), tournamentEditorial: selectTournamentEditorial(tournamentEditorial!,g[3],region)},
         });
           } catch (err) {
             problems.push('Weekly box unavailable for ' + season.season_key +
