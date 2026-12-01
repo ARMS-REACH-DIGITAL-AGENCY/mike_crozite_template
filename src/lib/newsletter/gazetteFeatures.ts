@@ -1,3 +1,4 @@
+import { toSlugFromDisplay } from '@/lib/slug';
 /**
  * The Gazette's three feature stories (Pete, Nov 30 2026), word for word as Pete wrote them.
  * Connect and Contribute are national: every fan gets them (Connect is about a player on the
@@ -26,12 +27,17 @@ export type FeatureStory = {
    * 'school': the fan's own school site; 'hamilton': hamilton.az.yatstats.com (a national story's home);
    * 'alltime': the fan's school's All-Time Next-Level List; 'contribute': its Connect & Contribute page;
    * 'woods': Coach Mike Woods' profile. */
-  link?: { label: string; href: FeatureHref; hash?: string };
+  link?: { label: string; href: FeatureHref; hash?: string; team?: string };
   button?: { label: string; href: FeatureHref };
   /** More links under the story (the tournament page: the full rules, the sweepstakes rules). */
   links?: { label: string; url: string }[];
   /** The Daily Digest's picture when the story has none of its own. */
   digestImage?: { path: string; caption: string };
+  /** A list of players, each linked to his profile (Pete, Dec 1 2026: the 2017 champions who
+   * played at the next level). site: the school site his profile is on. */
+  roster?: { heading: string; site: string; hsid: number; players: { name: string; yatid: string; level: string }[] };
+  /** A video the story's picture opens, with a play caption under it (Pete, Dec 1 2026). */
+  video?: { url: string; label: string };
 };
 export type FeatureHref = 'school' | 'hamilton' | 'alltime' | 'contribute' | 'woods';
 export type FeatureSet = { connect?: FeatureStory; contribute?: FeatureStory; remember?: FeatureStory };
@@ -96,16 +102,47 @@ const REMEMBER: Record<number, FeatureStory> = {
     kicker: 'YAT?STATS NEWS | Hamilton, Arizona', title: 'The 2017 State Championship Team',
     image: { path: `${P}hamilton-remember-2017-state-champions.jpg`, alt: 'Hamilton Huskies, 2017 State Champions' },
     paragraphs: ['23 Players who played on that team went on to play at the next level.'],
-    link: { label: "See them on Hamilton's All-Time Next-Level List →", href: 'alltime' },
+    // The 23 (Pete, Dec 1 2026): the same players the site's 2017 team filter shows (on the 2017
+    // varsity roster, played past high school, coaches not counted), highest level first.
+    roster: { heading: 'They played at the next level', site: 'https://hamilton.az.yatstats.com/', hsid: 5004, players: [
+      { name: 'Drew Swift', yatid: 'YAT103290', level: 'TRIPLE-A' },
+      { name: 'Shane Murphy', yatid: 'YAT109588', level: 'TRIPLE-A' },
+      { name: 'Dom Hamel', yatid: 'YAT110830', level: 'DOUBLE-A' },
+      { name: 'J.D. McLaughlin', yatid: 'YAT113675', level: 'INDY' },
+      { name: 'Nick Brueser', yatid: 'YAT101844', level: 'SINGLE-A' },
+      { name: 'Cole Bellinger', yatid: 'YAT100884', level: 'SINGLE-A' },
+      { name: 'Chaz DeLuca', yatid: 'YAT113192', level: 'NCAA-D1' },
+      { name: 'Brayden Merritt', yatid: 'YAT104628', level: 'NCAA-D1' },
+      { name: 'Colton Snelling', yatid: 'YAT101548', level: 'NCAA-D1' },
+      { name: 'Britt Graham', yatid: 'YAT109043', level: 'NCAA-D1' },
+      { name: 'Trey Goodrich', yatid: 'YAT000008', level: 'NCAA-D1' },
+      { name: 'Kyle Hasler', yatid: 'YAT110490', level: 'NCAA-D1' },
+      { name: 'Michael Brueser', yatid: 'YAT116028', level: 'NCAA-D1' },
+      { name: 'Andrey Arnette', yatid: 'YAT000033', level: 'NCAA-D2' },
+      { name: 'Dustin Bermudez', yatid: 'YAT123904', level: 'NCAA-D2' },
+      { name: 'Ryan Turner', yatid: 'YAT141432', level: 'NAIA' },
+      { name: 'Ricky Ramsdell', yatid: 'YAT000011', level: 'NJCAA' },
+      { name: 'Ryan Luse', yatid: 'YAT000012', level: 'NJCAA' },
+      { name: 'Zach Montero', yatid: 'YAT000035', level: 'NJCAA' },
+      { name: 'Seth Sas', yatid: 'YAT000034', level: 'NJCAA' },
+      { name: 'Hayden Baker', yatid: 'YAT105909', level: 'NJCAA' },
+      { name: 'Jacob Thiele', yatid: 'YAT000031', level: 'NJCAA' },
+      { name: 'Jose Valenzuela', yatid: 'YAT000009', level: 'NJCAA' },
+    ] },
+    // The last out (Pete's corrected link, Dec 1 2026): the team picture opens it.
+    video: { url: 'https://youtu.be/q6MKuGiOEGw', label: 'Watch the last out: 2017 Hamilton v Pinnacle State Championship Game' },
+    link: { label: "See the 2017 team on Hamilton's All-Time Next-Level List →", href: 'alltime', team: '2017' },
   },
 };
 
 /** Coach Mike Woods' profile (Pete, Dec 1 2026). */
 export const WOODS_PROFILE = 'https://hamilton.az.yatstats.com/5004/player/YAT000072/mike-woods';
 /** A feature link's address; school: the fan's school's saved address, ending in '/'. */
-export function featureHref(href: FeatureHref, school: string, hash?: string): string {
+export function featureHref(href: FeatureHref, school: string, hash?: string, team?: string): string {
+  // team: the All-Time list with one varsity team's filter on (?team=2017), as the site shares it.
   const u = href === 'hamilton' ? 'https://hamilton.az.yatstats.com/' : href === 'woods' ? WOODS_PROFILE
-    : href === 'alltime' ? `${school}?view=alltime#sec-alltime` : href === 'contribute' ? `${school}connect-contribute` : school;
+    : href === 'alltime' ? (team ? `${school}?team=${encodeURIComponent(team)}#sec-alltime` : `${school}?view=alltime#sec-alltime`)
+    : href === 'contribute' ? `${school}connect-contribute` : school;
   return hash && !u.includes('#') ? `${u}#${hash}` : u;
 }
 /**
@@ -180,4 +217,10 @@ export function blogUrl(section: FeatureSection, story: FeatureStory, school?: s
   const url = new URL(`/${section}/${story.slug}`, BLOG_BASE);
   if (school) url.searchParams.set('school', school);
   return url.toString();
+}
+
+/** A roster player's profile: <school site>/<hsid>/player/<YAT ID>/<name-slug>, as the site links it. */
+export function rosterPlayerUrl(roster: NonNullable<FeatureStory['roster']>, p: { name: string; yatid: string }): string {
+  // The site's own slug rule (src/lib/slug.ts), so the link matches the profile's address.
+  return `${roster.site.replace(/\/?$/, '/')}${roster.hsid}/player/${p.yatid}/${toSlugFromDisplay(p.name)}`;
 }

@@ -8,7 +8,7 @@ import { newsletterImageBase, schoolLogoUrl, dailyDoubleDefaultFile } from './ne
 import { tagsIn, schoolUrl, type LinkBook } from './newsletterLinks';
 import { chromeAssets } from './newsletterChrome';
 import { unsubscribeUrl } from './unsubscribe';
-import { gazetteFeatures, blogUrl, TOURNAMENT, defaultRemember, featureHref } from './gazetteFeatures';
+import { gazetteFeatures, blogUrl, TOURNAMENT, defaultRemember, featureHref, rosterPlayerUrl } from './gazetteFeatures';
 import { dailyDouble, DAILY_DOUBLE_LOGO, type DailyDoubleSlices } from './dailyDouble';
 import { renderWeeklyGazetteLayout, type GazetteBatRow, type GazetteFeature, type GazettePitchRow, type GazetteTables } from './weeklyGazetteLayout';
 import { nearbyGames, regionTopGames } from './regionBoard';
@@ -512,7 +512,9 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
           out[key] = { kicker: f.kicker, title: f.title, paragraphs: f.paragraphs, closing: f.closing, inset: f.inset,
             image: f.image ? { url: abs(f.image.path), alt: f.image.alt } : undefined,
             steps: f.steps?.map((st) => ({ title: st.title, text: st.text, images: st.images.map((m) => ({ url: abs(m.path), caption: m.caption })) })),
-            link: f.link ? { label: f.link.label, url: featureHref(f.link.href, home, f.link.hash) } : undefined, button: f.button ? { label: f.button.label, url: featureHref(f.button.href, home) } : undefined }; }
+            video: f.video,
+            roster: f.roster ? { heading: f.roster.heading, players: f.roster.players.map((pl) => ({ name: pl.name, level: pl.level, url: rosterPlayerUrl(f.roster!, pl) })) } : undefined,
+            link: f.link ? { label: f.link.label, url: featureHref(f.link.href, home, f.link.hash, f.link.team) } : undefined, button: f.button ? { label: f.button.label, url: featureHref(f.button.href, home) } : undefined }; }
         return out; })(),
       // Bracket Madness (Pete, Nov 29 2026): one board per region, in order 1 to 8; the fan's own
       // region is drawn for the school (its game between the red rules). Under each board, that
