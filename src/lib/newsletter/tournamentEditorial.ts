@@ -19,7 +19,7 @@ type Line=readonly [string,string,string,string,'b'|'p',number[],string,string,s
 type Team={id:number;seed:number;name:string;place:string};
 type Series={region:number;round:number;home:Team;away:Team;hw:number;aw:number;scores:string[];winner?:Team;loser?:Team};
 type Pairing={region:number;round:number;home:Team;away:Team};
-type Spotlight={region:number;home:Team;away:Team;item:EditorialItem;a?:{name:string;role:string;id?:string};b?:{name:string;role:string;id?:string};club?:string;teamid?:string;level?:string;gameNo?:number};
+type Spotlight={region:number;home:Team;away:Team;item:EditorialItem;a?:{name:string;role:string;id?:string};b?:{name:string;role:string;id?:string};club?:string;teamid?:string;level?:string;gameNo?:number;round?:number};
 type FirstGame={region:number;round:number;winner:Team;loser:Team;score:string};
 // School names are stored as "Campo Verde (Gilbert,AZ)": every school in a write-up is named
 // with its city, state and seed (Pete, Nov 29 2026: there are five Mount Carmels).
@@ -97,8 +97,8 @@ export function buildTournamentEditorial(games:Game[],lines:Line[],week:number,c
   for(const list of starsBy.values())list.sort((a,b)=>a.rank-b.rank||b.work-a.work);
   const withSeed=(t:Team):Team=>t.seed>0?t:{...t,seed:seedById.get(t.id)||0};
   const upcoming=games.filter(g=>g.stage==='total_runs'&&g.week===week+1).map(g=>({region:g.region,round:g.round,gameNo:g.game_no,home:withSeed(team(g,'home')),away:withSeed(team(g,'away'))})).filter(x=>valid(x.home)&&valid(x.away));
-  const pairBySchool=new Map<number,Pairing&{gameNo:number}>();for(const p of upcoming){pairBySchool.set(p.home.id,p);pairBySchool.set(p.away.id,p);}
-  const candidates=new Map<string,{p:Pairing&{gameNo:number};home:string;away:string;homeId:string;awayId:string;teamid:string;club:string;level:string;days:Set<string>;roles:[string,string]}>();
+  const pairBySchool=new Map<number,Pairing&{gameNo:number;round:number}>();for(const p of upcoming){pairBySchool.set(p.home.id,p);pairBySchool.set(p.away.id,p);}
+  const candidates=new Map<string,{p:Pairing&{gameNo:number;round:number};home:string;away:string;homeId:string;awayId:string;teamid:string;club:string;level:string;days:Set<string>;roles:[string,string]}>();
   for(const [k,group] of clubs)for(const a of group.values()){
     const p=pairBySchool.get(a.hsid);if(!p||p.home.id!==a.hsid)continue;
     for(const b of group.values())if(b.hsid===p.away.id&&a.id!==b.id&&a.club===b.club){
@@ -111,7 +111,7 @@ export function buildTournamentEditorial(games:Game[],lines:Line[],week:number,c
     // Game 1 and Game 2 weeks: the same Most Runs series continues next week; Game 3 week: next round's opponent.
     const meet=gameNo===3?'Their schools meet next week in the Most Runs Season Contest, where every run matters.':'Their schools meet again next week in the Most Runs Season Contest, where every run matters.';
     const region=bracketRegion.get(x.p.home.id)??x.p.region;
-    spotlights.push({region,home:x.p.home,away:x.p.away,a:{name:x.home,role:x.roles[0],id:x.homeId},b:{name:x.away,role:x.roles[1],id:x.awayId},club:x.club,teamid:x.teamid,level:x.level,gameNo:x.p.gameNo,item:{region,title:x.club+' teammates, hometown rivals',text:x.home+' ('+x.p.home.name+') and '+x.away+' ('+x.p.away.name+') played together for '+x.club+' in Week '+week+'. '+meet}});
+    spotlights.push({region,home:x.p.home,away:x.p.away,a:{name:x.home,role:x.roles[0],id:x.homeId},b:{name:x.away,role:x.roles[1],id:x.awayId},club:x.club,teamid:x.teamid,level:x.level,gameNo:x.p.gameNo,round:x.p.round,item:{region,title:x.club+' teammates, hometown rivals',text:x.home+' ('+x.p.home.name+') and '+x.away+' ('+x.p.away.name+') played together for '+x.club+' in Week '+week+'. '+meet}});
   }
   return {week,gameNo,clinched,nextRound,spotlights,firstGames,bracketRegion,seasonRuns,upcoming,cutoff,starsBy,undecided:series.filter(s=>!s.winner&&s.hw===1&&s.aw===1)};
 }
@@ -210,7 +210,8 @@ export function selectTournamentEditorial(snapshot:ReturnType<typeof buildTourna
     const tm=spotlights.filter(x=>x.region===r).sort((a,b)=>Number(mine(b))-Number(mine(a))).slice(0,2);
     for(const x of tm){const pick=hash(x.club||'')%3;
       const title=['Same dugout, rival hometowns','Teammates turned rivals','Clubhouse bragging rights'][pick]+': '+(x.club||'');
-      const meet=x.gameNo&&x.gameNo>1?'Next week their schools meet in Game '+x.gameNo+' of their Most Runs series':'Next week their schools open a Most Runs series';
+      // Pete, Dec 1 2026: say which round and game, never "open a Most Runs series".
+      const meet='Next week their schools meet in '+(x.round?'Round '+x.round+', ':'')+'Game '+(x.gameNo||1)+' of the Most Runs Season Contest';
       items.push({region:r,title:title.replace(x.club||'\u0000',tagTeam(x.teamid,x.club||'')),text:tagPlayer(x.a?.id,x.home.id,x.a?.name||'')+' of '+label(x.home)+' and '+tagPlayer(x.b?.id,x.away.id,x.b?.name||'')+' of '+label(x.away)+' '+roles(x)+' for the '+tagTeam(x.teamid,x.club||'')+(x.level?' ('+x.level+')':'')+'. '+meet+', and only one of them gets the hometown bragging rights.'});}
     const n=ups[0];
     return {region:r,heading:'Region '+r+' · Most Runs matchups to watch',items,...(n?{next:{round:n.round,gameNo:n.gameNo,week:(snapshot.week||0)+1}}:{})};
