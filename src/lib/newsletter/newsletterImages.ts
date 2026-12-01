@@ -116,7 +116,8 @@ export function seriesRecord(bracket: Row[], g: Row, hsid: number, asOf: string)
 /**
  * The series in words for a whole game (Pete, Nov 29 2026): "SERIES TIED 1-1", "HAMILTON
  * LEADS 2-0", "HAMILTON WINS 2-1", as it stands on the board's day. A best-of-3 is decided
- * at 2 wins: a Game 3 played after a sweep counts for runs, not the series.
+ * at 2 wins, but the record counts every game played: a Game 3 after 2-0 makes it 3-0 or
+ * 2-1 (Pete, Dec 1 2026: once the third week is over the record always adds up to 3).
  */
 export function seriesStatus(bracket: Row[], g: Row, asOf: string, homeName: string, awayName: string): { lines: [string, string]; final?: boolean } | undefined {
   if (!g) return undefined;
@@ -124,7 +125,7 @@ export function seriesStatus(bracket: Row[], g: Row, asOf: string, homeName: str
     && Number(r.week) <= Number(g.week) && r.winner_hsid != null && iso(r.game_end_date) <= asOf).sort((a, b) => Number(a.game_no) - Number(b.game_no));
   const home = Number(g.home_hsid);
   let h = 0, a = 0;
-  for (const r of over) { if (h >= 2 || a >= 2) break; if (Number(r.winner_hsid) === home) h++; else a++; }
+  for (const r of over) { if (Number(r.winner_hsid) === home) h++; else a++; }
   if (!h && !a) return { lines: ['GAME ' + Math.max(1, Number(g.game_no) || 1), 'OF 3'] };
   if (h === a) return { lines: ['SERIES', `TIED ${h}-${a}`] };
   const lead = h > a ? homeName : awayName, final = Math.max(h, a) >= 2;

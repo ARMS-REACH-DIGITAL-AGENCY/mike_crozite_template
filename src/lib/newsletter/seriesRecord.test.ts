@@ -32,11 +32,16 @@ test('the board marks bracket games with the bracket icon, Total Runs games with
   assert.doesNotMatch(html(false), /\(1-0\)|GOLD CHECK/);
 });
 
-test('the series in words: leads, tied, wins; a Game 3 after a sweep does not count (Pete, Nov 29 2026)', () => {
+test('the series in words: leads, tied, wins; Game 3 always counts, so a finished series adds up to 3 (Pete, Dec 1 2026)', () => {
   const st = (asOf: string, rows = series) => seriesStatus(rows, rows[1], asOf, 'HAMILTON', 'CAMPO VERDE');
   assert.deepEqual(st('2026-05-15'), { lines: ['HAMILTON', 'LEADS 1-0'], final: false });
   assert.deepEqual(st('2026-05-17'), { lines: ['SERIES', 'TIED 1-1'] });
   const swept = [g(1, 7, '2026-05-10', 5004), g(2, 8, '2026-05-17', 5004), g(3, 9, '2026-05-24', 15525)];
-  assert.deepEqual(seriesStatus(swept, swept[2], '2026-05-24', 'HAMILTON', 'CAMPO VERDE'), { lines: ['HAMILTON', 'WINS 2-0'], final: true });
+  // 2-0, then lost Game 3: still the series winner, 2-1 (Hamilton - Corona del Sol, Week 12).
+  assert.deepEqual(seriesStatus(swept, swept[2], '2026-05-24', 'HAMILTON', 'CAMPO VERDE'), { lines: ['HAMILTON', 'WINS 2-1'], final: true });
+  // After Game 2 the sweep reads 2-0; won Game 3 too: 3-0 (Basha - Queen Creek).
+  assert.deepEqual(seriesStatus(swept, swept[1], '2026-05-17', 'HAMILTON', 'CAMPO VERDE'), { lines: ['HAMILTON', 'WINS 2-0'], final: true });
+  const sweep3 = [g(1, 7, '2026-05-10', 5004), g(2, 8, '2026-05-17', 5004), g(3, 9, '2026-05-24', 5004)];
+  assert.deepEqual(seriesStatus(sweep3, sweep3[2], '2026-05-24', 'HAMILTON', 'CAMPO VERDE'), { lines: ['HAMILTON', 'WINS 3-0'], final: true });
   assert.deepEqual(seriesStatus(series, series[0], '2026-05-08', 'HAMILTON', 'CAMPO VERDE'), { lines: ['GAME 1', 'OF 3'] });
 });
