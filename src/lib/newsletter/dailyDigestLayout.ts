@@ -28,6 +28,8 @@ export type DailyDigestFavoriteRow = {
   next_game?: string;
   team_name?: string;
   level?: string;
+  /** "Mount Lebanon (Pittsburgh, PA)": only for a player from another school. */
+  school?: string;
   line: string;
 };
 
@@ -252,24 +254,32 @@ export function renderDailyDigestLayout(input: DailyDigestLayoutInput): { html: 
   // names left, stats right, full width, no Next Game. One table, because
   // Gmail nested separate per-player tables and indented them.
   const T = 'font:13px/1.28 Arial,Helvetica,sans-serif;color:#202820;';
-  const favCell = (align: 'left' | 'right', css: string, body: string, cls: string) =>
-    `<td align="${align}" valign="top" class="${cls}" style="${T}text-align:${align};white-space:nowrap;${css}"><span class="fav-text">${body}</span></td>`;
+  // Favorites (Pete, Dec 1 2026): one font size; only the name is bold.
+  //   NAME (never wraps)                  Team
+  //     that day's line, tight under it   (LEVEL) tiny
+  //                                       SEASON tiny + season line
+  //   Mount Lebanon (Pittsburgh, PA) tiny: other schools' players only
+  const TINY = 'font-size:9px;letter-spacing:.3px;';
   const favoriteRowsHtml = input.favoriteRows.map((row, i) => {
     const [stat, ...rest] = String(row.line ?? '').split('\n');
     const season = rest.join(' ');
-    // Three lines for every player (Pete, Nov 25 2026): name | game line,
-    // team | season line, then (LEVEL) on its own line.
     const team = row.team_name || '';
     const level = row.level ? `(${row.level})` : '';
     const rule = i ? 'border-top:1px solid #d7dacd;' : '';
-    const size = (value:string,side:'left'|'right',bold=false) => `font-size:${fitEmailText(bold?value.toUpperCase():value,side==='left'?148:136,13,bold)}px;`;
+    const nameSize = fitEmailText(String(row.player_name ?? '').toUpperCase(), 180, 13, true);
     const profile = row.yatid && row.hsid != null ? playerUrl(presentation.linkBook, String(row.yatid), row.hsid, String(row.player_name || '')) : undefined;
     const nameHtml = profile ? `<a href="${escapeHtml(profile)}" style="color:#202820;text-decoration:none">${escapeHtml(row.player_name)}</a>` : escapeHtml(row.player_name);
-    return `<tr>${favCell('left', `${rule}padding:7px 4px 0 7px;font-weight:bold;text-transform:uppercase;${size(row.player_name ?? '','left',true)}`, nameHtml, 'fav-name')}`
-      + `${favCell('right', `${rule}padding:7px 7px 0 4px;white-space:nowrap;${size(stat,'right')}`, escapeHtml(stat), 'fav-stat')}</tr>`
-      + `<tr>${favCell('left', `padding:1px 4px ${level ? 0 : 7}px 7px;${size(team,'left')}`, escapeHtml(team), 'fav-team')}`
-      + `${favCell('right', `padding:1px 7px ${level ? 0 : 7}px 4px;white-space:nowrap;${size(season,'right')}`, escapeHtml(season), 'fav-slash')}</tr>`
-      + (level ? `<tr>${favCell('left', 'padding:1px 4px 7px 7px;font-size:12px;', escapeHtml(level), 'fav-team')}<td class="fav-team" style="${T}padding:0 8px 6px 6px"></td></tr>` : '');
+    const school = row.school ? `<tr><td colspan="2" class="fav-school" style="${T}${TINY}color:#7a847d;padding:2px 7px 7px">${escapeHtml(row.school)}</td></tr>` : '';
+    const pad = row.school ? 2 : 7;
+    const left = `<td align="left" valign="top" width="55%" class="fav-name" style="${T}width:55%;text-align:left;white-space:nowrap;${rule}padding:7px 4px ${pad}px 7px">`
+      + `<span class="fav-text" style="font-weight:bold;text-transform:uppercase;font-size:${nameSize}px">${nameHtml}</span><br>`
+      + `<span class="fav-text fav-stat" style="padding-left:6px">${escapeHtml(stat)}</span></td>`;
+    const right = `<td align="right" valign="top" width="45%" class="fav-team" style="${T}width:45%;text-align:right;${rule}padding:7px 7px ${pad}px 4px">`
+      + `<span class="fav-text">${escapeHtml(team)}</span>`
+      + (level ? `<br><span class="fav-text" style="${TINY}">${escapeHtml(level)}</span>` : '')
+      + (season ? `<br><span class="fav-text fav-slash" style="color:#5e6a62"><span style="${TINY}">SEASON</span> <span style="white-space:nowrap">${escapeHtml(season)}</span></span>` : '')
+      + `</td>`;
+    return `<tr>${left}${right}</tr>${school}`;
   }).join('');
   const favHead = (left: string, right: string) => `<tr><td align="left" class="fav-head" width="52%" bgcolor="#173b21" style="width:52%;background:#173b21;padding:7px 7px;font:bold 12px/1.25 Arial,Helvetica,sans-serif;letter-spacing:0;color:#f5d76e;text-align:left;white-space:nowrap">${left}</td><td align="right" class="fav-head" width="48%" bgcolor="#173b21" style="width:48%;background:#173b21;padding:7px 7px;font:bold ${fitEmailText(right,136,12,true)}px/1.25 Arial,Helvetica,sans-serif;letter-spacing:0;color:#f5d76e;text-align:right;white-space:nowrap">${right}</td></tr>`;
   const favTable = (rows: string) => `<table role="presentation" class="fav" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;table-layout:fixed;border-collapse:collapse;background:#ffffff">${rows}</table>`;

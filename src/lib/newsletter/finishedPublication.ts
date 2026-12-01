@@ -44,7 +44,7 @@ export type FinishedEdition = {
    * saved address (school_success.microsite_url, never derived), and the school whose page each
    * favorite from another school lives under (yat_school_links). Read with the rows.
    */
-  links?: { schools: Record<string, string>; playerSchools?: Record<string, number> };
+  links?: { schools: Record<string, string>; playerSchools?: Record<string, number>; schoolNames?: Record<string, string> };
   /** nearby: the 7 schools closest to the home school, nearest first (school_nearest_schools). */
   selection: { seasonKey: string; region: number | null; favorites: string[]; picks: Row[]; nearby?: number[] };
   rows: {
@@ -212,11 +212,15 @@ async function readLinks(db: ReadDatabase, rows: FinishedEdition['rows'], home: 
     playerSchools[String(r.yatid)] = Number(r.hsid); ids.add(Number(r.hsid));
   }
   const schools: Record<string, string> = {};
-  for (const r of (await db.query("SELECT hsid, microsite_url FROM school_success WHERE hsid=ANY($1::int[]) AND microsite_url LIKE 'https://%' ORDER BY hsid, microsite_url", [[...ids]]).catch(missing)).rows) {
+  // Each school's name as "Mount Lebanon (Pittsburgh, PA)" for the Digest favorites (Pete, Dec 1 2026).
+  const schoolNames: Record<string, string> = {};
+  for (const r of (await db.query("SELECT hsid, microsite_url, hsname, cityname, regionid FROM school_success WHERE hsid=ANY($1::int[]) ORDER BY hsid, microsite_url", [[...ids]]).catch(missing)).rows) {
     // One saved address per school; a school with two rows keeps its first.
-    schools[String(r.hsid)] ??= String(r.microsite_url);
+    if (/^https:\/\//.test(String(r.microsite_url ?? ''))) schools[String(r.hsid)] ??= String(r.microsite_url);
+    const place = [r.cityname, r.regionid].filter(Boolean).join(', ');
+    if (r.hsname) schoolNames[String(r.hsid)] ??= place ? `${r.hsname} (${place})` : String(r.hsname);
   }
-  return { schools, ...(Object.keys(playerSchools).length ? { playerSchools } : {}) };
+  return { schools, ...(Object.keys(playerSchools).length ? { playerSchools } : {}), ...(Object.keys(schoolNames).length ? { schoolNames } : {}) };
 }
 
 const esc = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]!));
@@ -379,6 +383,8 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
       favoriteCount: favoriteIds.size,
       regionLabel: facts.selection.region == null ? undefined : 'Region ' + facts.selection.region,
       favoriteRows: rows.daily_stat_lines.map((row, index, all) => ({ player_name: publicText(row.player_name, 'player name'), yatid: yat(row.yatid), hsid: row.hsid ?? undefined,
+        // His high school, only when it isn't the fan's home school (Pete, Dec 1 2026).
+        school: row.hsid != null && Number(row.hsid) !== Number(recipient.home_hsid) ? facts.links?.schoolNames?.[String(row.hsid)] : undefined,
         team_name: publicText(row.team_name, 'team name'), level: publicText(row.level, 'level'), line: publicText(row.line, 'daily stat line'),
         // Once per player, under his last line of the day.
         next_game: all.slice(index + 1).some(other => yat(other.yatid) === yat(row.yatid)) ? undefined : nextGame(row) })),
