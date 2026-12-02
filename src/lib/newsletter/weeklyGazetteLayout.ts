@@ -3,6 +3,7 @@ import { linkTags, untag, type LinkBook } from './newsletterLinks';
 import { sharedFooter, type ChromeAssets } from './newsletterChrome';
 import type { TournamentEditorial } from './tournamentEditorial';
 import { fitEmailText } from './emailFit';
+import { titleCase } from './newsletterTitle';
 /**
  * The YAT-A-BOY Weekly Gazette (Pete, Nov 24 2026): the markup of the approved
  * TEST 3 proof, docs/newsletter-reference/gazette-round1-test3-2026-11-13.html,
@@ -233,13 +234,7 @@ const featureText = (heading: string, f: GazetteFeature) => [heading.toUpperCase
   ...(f.roster ? [f.roster.heading.toUpperCase(), ...f.roster.players.map((pl) => `${pl.name} (${pl.level}) ${pl.url}`)] : []),
   ...(f.steps || []).flatMap((st) => [st.title.toUpperCase(), st.text]), ...(f.closing || []), f.link ? `${f.link.label} ${f.link.url}` : '', f.button ? `${f.button.label}: ${f.button.url}` : ''];
 // Names in the text link to their pages (Pete, Dec 1 2026); without addresses, just the words.
-// A headline in Title Case (Pete, Dec 1 2026): every word starts with a capital, "vs." stays as is;
-// inside a name tag only its words change, never its identity. An apostrophe inside a word
-// (1's, O'Brien's) leaves the next letter alone; only an opening quote starts a word.
-export function titleCase(text: string): string {
-  const cap = (t: string) => t.replace(/(^|[\s(“"‘-]|(?:^|\s)')([a-z])/g, (_m, a: string, c: string) => a + c.toUpperCase()).replace(/\bVs\./g, 'vs.');
-  return text.split(/(\[\[[^\]]*\]\])/).map((part) => part.startsWith('[[') ? part.replace(/\|([^\]]*)\]\]$/, (_m, label: string) => '|' + cap(label) + ']]') : cap(part)).join('');
-}
+export { titleCase } from './newsletterTitle';
 const LINK = 'color:#19583f;font-weight:bold;text-decoration:underline';
 // A section headline (Pete, Dec 2 2026): bold, centered, all capitals, in at most two lines.
 const H2 = 'font:bold 19px/1.3 Arial,Helvetica,sans-serif;text-align:center;text-transform:uppercase;color:#111';
@@ -350,9 +345,9 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
     ...(favs && input.favorites ? ['SUPERFAN WEEKLY STATS', `Your ${input.favorites.count} favorites from outside ${school}.`, ...favs.text] : []),
     ...(favs && input.transactions?.length ? ["YOUR FAVORITES' TRANSACTIONS", ...input.transactions.map((t) => `${day(t.date, { month: 'short', day: 'numeric' })}: ${t.text}`)] : []),
     `${school.toUpperCase()}'S WEEK`, untag(input.story.title).toUpperCase(), greeting, ...input.story.paragraphs.map(untag), safeUrl(input.links.readMore) ? `Read more: ${safeUrl(input.links.readMore)}` : '', input.promo || '', input.sponsor?.text || '', 'See you online!',
-    ...(madness.length ? ['BRACKET MADNESS AROUND THE COUNTRY', input.bracketMadness!.subtitle, ...madness.flatMap((b) => [b.alt, untag(b.heading || ''), ...b.pairs.map((m) => `${untag(m.home)} vs. ${untag(m.away)}`), ...b.writeUps.flatMap((m) => [untag(m.title), untag(m.text)])])] : []),
+    ...(madness.length ? ['BRACKET MADNESS AROUND THE COUNTRY', input.bracketMadness!.subtitle, ...madness.flatMap((b) => [b.alt, untag(b.heading || ''), ...b.pairs.map((m) => `${untag(m.home)} vs. ${untag(m.away)}`), ...b.writeUps.flatMap((m) => [untag(titleCase(m.title)), untag(m.text)])])] : []),
     ...(leaders.length ? ["IT AIN'T OVER TILL IT'S OVER", input.runsLeaders!.subtitle] : []),
-    ...[0, 1, 2, 3].flatMap((g) => [...leaders.slice(g, g + 1).flatMap((b) => [b.alt, untag(b.heading || ''), ...(b.spotlights || []).flatMap((m) => [untag(m.title), untag(m.text)])]),
+    ...[0, 1, 2, 3].flatMap((g) => [...leaders.slice(g, g + 1).flatMap((b) => [b.alt, untag(b.heading || ''), ...(b.spotlights || []).flatMap((m) => [untag(titleCase(m.title)), untag(m.text)])]),
       ...(FEATURES[g] && input.features?.[FEATURES[g].key] ? featureText(FEATURES[g].heading, input.features[FEATURES[g].key]!) : [])]),
     footer.text,
   ].filter(Boolean).join('\n\n');

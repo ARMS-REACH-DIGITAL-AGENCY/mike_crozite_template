@@ -2,6 +2,7 @@ import { SETUP_BANG } from './dailyGameStory';
 import { fitEmailText } from './emailFit';
 import { digestScoreboardFont } from './fonts/bebasNeue';
 import { linkTags, playerUrl, untag, type LinkBook } from './newsletterLinks';
+import { titleCase } from './newsletterTitle';
 import { brandBar, sharedFooter, type ChromeAssets } from './newsletterChrome';
 
 /**
@@ -188,7 +189,7 @@ function editorial(heading: string, item: DailyDigestEditorial | undefined): str
   return `<table role="presentation" class="read-card lt-box" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;border-collapse:separate;background:#ffffff;border:1px solid #d7dacd;border-radius:8px;margin:0 0 10px">`
     + `<tr>${thumb}<td valign="middle" style="padding:10px 12px;text-align:left">`
     + `<div class="lt-kicker" style="font:bold 10px/1.2 Arial,Helvetica,sans-serif;letter-spacing:2px;text-transform:uppercase;color:#d0021b;margin:0 0 4px">${escapeHtml(heading)}</div>`
-    + `<div class="lt-title" style="font:bold 17px/1.25 Georgia,'Times New Roman',serif;color:#202820;margin:0 0 6px">${url ? `<a href="${escapeHtml(url)}" style="color:#202820;text-decoration:none">${escapeHtml(item.title)}</a>` : escapeHtml(item.title)}</div>`
+    + `<div class="lt-title" style="font:bold 17px/1.25 Georgia,'Times New Roman',serif;color:#202820;margin:0 0 6px">${url ? `<a href="${escapeHtml(url)}" style="color:#202820;text-decoration:none">${escapeHtml(titleCase(item.title))}</a>` : escapeHtml(titleCase(item.title))}</div>`
     + (item.body ? `<div class="lt-text" style="font:13px/1.4 Arial,Helvetica,sans-serif;color:#444;margin:0 0 6px">${escapeHtml(item.body)}</div>` : '')
     + (url ? `<a class="lt-link" href="${escapeHtml(url)}" style="font:bold 12px/1.2 Arial,Helvetica,sans-serif;color:#19583f;text-decoration:none;letter-spacing:.5px;text-transform:uppercase">${escapeHtml(item.cta || 'Read the story')} →</a>` : '')
     + `</td></tr></table>`;
@@ -227,7 +228,7 @@ function scoringBox(rulesUrl?: string): string {
 }
 
 function editorialText(heading: string, item: DailyDigestEditorial | undefined): string {
-  return item ? [heading, item.kicker, item.title, item.body, safeUrl(item.url)].filter(Boolean).join('\n') : '';
+  return item ? [heading, item.kicker, titleCase(item.title), item.body, safeUrl(item.url)].filter(Boolean).join('\n') : '';
 }
 
 export function renderDailyDigestLayout(input: DailyDigestLayoutInput): { html: string; text: string } {

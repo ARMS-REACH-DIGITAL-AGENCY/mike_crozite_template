@@ -157,7 +157,7 @@ test('the supplied Daily Digest newspaper template retains its sections and chan
   // Phones (Pete, Nov 30 2026): the cards one above the other under a burst one card wide.
   assert.match(sited.html, /<div class="dd-stack"[^>]*display:none[^>]*>[\s\S]*stack-top\.jpg[\s\S]*utm_source=daily_digest[^"]*"[^>]*><img src="[^"]*5004-stack-1\.jpg[\s\S]*pcmp"[^>]*><img src="[^"]*stack-partner\.jpg/);
   assert.match(sited.html, /@media\(max-width:600px\)\{\.dd-wide\{display:none!important\}\.dd-stack\{display:block!important/);
-  assert.match(sited.html, /A Field That Will Forever Connect Generations[\s\S]*How to Contribute a Photo[\s\S]*The 2017 State Championship Team/);
+  assert.match(sited.html, /A Field That Will Forever Connect Generations[\s\S]*How To Contribute A Photo[\s\S]*The 2017 State Championship Team/);
   // READ MORE after the setup line goes to the tournament page (Pete, Nov 30 2026).
   assert.equal(readMore('... a 10-round tournament that culminates with a bang! Hamilton led.', 'https://blog.yatstats.com/tournament/how-it-works?school=x'),
     '... a 10-round tournament that culminates with a bang! <a href="https://blog.yatstats.com/tournament/how-it-works?school=x" style="font-weight:bold;color:#19583f;white-space:nowrap">READ MORE&nbsp;→</a> Hamilton led.');
