@@ -43,6 +43,7 @@ import SponsorFlipCard from "@/components/yatstats/SponsorFlipCard";
 import SponsorCardPlacer from "@/components/yatstats/SponsorCardPlacer";
 import { sponsorCardsFor, sponsorSlot, type SponsorFlipCard as SponsorCardData, type SponsorSection } from "@/lib/sponsorFlipCards";
 import { LEVEL_RANK, resolvedLevel } from "@/lib/playerUtils";
+import { getSponsorDemoForSchool } from "@/lib/sponsorDemoServer";
 
 export const runtime = "nodejs";
 
@@ -690,9 +691,14 @@ export default async function SchoolPage({
   const activeSortedRoster = sortActivePlayers(activeMerged);
   const levelRankOf = (row: Record<string, unknown>) => LEVEL_RANK[resolvedLevel(row)] ?? 99;
   const statusOf = (row: Record<string, unknown>) => row.status_label || row.status;
-  const activeSponsors = sponsorCardsFor(String(resolvedHsid), "active");
-  const currentSponsors = sponsorCardsFor(String(resolvedHsid), "current");
-  const allTimeSponsors = sponsorCardsFor(String(resolvedHsid), "alltime");
+  const schoolSponsorDemo = await getSponsorDemoForSchool(String(resolvedHsid)).catch(() => null);
+  const withDemo = (section: SponsorSection) => [
+    ...sponsorCardsFor(String(resolvedHsid), section),
+    ...(schoolSponsorDemo ? [schoolSponsorDemo] : []),
+  ];
+  const activeSponsors = withDemo("active");
+  const currentSponsors = withDemo("current");
+  const allTimeSponsors = withDemo("alltime");
   const activeSponsorAt = sponsorSlot("active", activeSortedRoster, levelRankOf, statusOf);
   const allRosterIds = Array.from(new Set([
     ...activeMerged.map((p) => String(p.playerid)),

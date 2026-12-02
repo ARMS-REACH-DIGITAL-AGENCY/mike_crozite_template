@@ -46,14 +46,14 @@ export default function SponsorFlipCard({ sponsor, section, eager = false }: {
         <div className="yat-card-inner">
           <div className="yat-flip">
             <div className="yat-face yat-front yat-sponsor-face">
-              <img src={sponsor.frontImage} alt={sponsor.frontAlt} loading={eager ? 'eager' : 'lazy'} decoding="async" />
-              <span className="yat-sponsor-badge">FOUNDING PARTNER</span>
+              {sponsor.frontImage ? <img src={sponsor.frontImage} alt={sponsor.frontAlt} loading={eager ? 'eager' : 'lazy'} decoding="async" /> : <div className="yat-sponsor-demo-art"><small>YAT?STATS</small><strong>{sponsor.sponsorName}</strong><span>PARTNER CARD</span></div>}
+              <span className="yat-sponsor-badge">{sponsor.demo ? 'DEMO' : 'FOUNDING PARTNER'}</span>
             </div>
             <div className="yat-face yat-back yat-sponsor-face">
-              <img src={sponsor.backImage} alt={sponsor.backAlt} loading="lazy" decoding="async" />
+              {sponsor.backImage ? <img src={sponsor.backImage} alt={sponsor.backAlt} loading="lazy" decoding="async" /> : <div className="yat-sponsor-demo-art is-back"><small>{sponsor.sponsorName}</small><strong>{sponsor.demoMessage || 'Supporting hometown baseball'}</strong>{url && <span>LEARN MORE</span>}</div>}
               {url && (
                 <a className="yat-sponsor-cta" href={url} target="_blank" rel="noopener sponsored"
-                  aria-label={`${sponsor.sponsorName}: see if you qualify`} />
+                  aria-label={`${sponsor.sponsorName}: ${sponsor.demo ? 'learn more' : 'see if you qualify'}`} />
               )}
             </div>
           </div>
@@ -66,6 +66,11 @@ export default function SponsorFlipCard({ sponsor, section, eager = false }: {
         .yat-sponsor-face>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
         .yat-sponsor-badge{position:absolute;top:6px;right:6px;z-index:2;padding:2px 5px;border-radius:3px;background:rgba(0,0,0,.62);color:#ffd84a;font:800 8px/1 Oswald,Arial,sans-serif;letter-spacing:.08em}
         .yat-sponsor-cta{position:absolute;left:8%;right:8%;bottom:4%;height:12%;z-index:2;border-radius:6px}
+        .yat-sponsor-demo-art{position:absolute;inset:0;padding:16% 8%;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:10%;text-align:center;color:#fff;background:linear-gradient(155deg,#111,#333 70%,#111);overflow:hidden;border:3px solid #555;box-sizing:border-box;font-family:Oswald,Arial,sans-serif}
+        .yat-sponsor-demo-art small{font-size:12px;text-transform:uppercase;color:#ddd;overflow-wrap:anywhere}
+        .yat-sponsor-demo-art strong{font-size:clamp(14px,2vw,26px);line-height:1.15;overflow-wrap:anywhere;max-width:100%}
+        .yat-sponsor-demo-art.is-back strong{font-size:clamp(11px,1.4vw,19px)}
+        .yat-sponsor-demo-art span{position:absolute;bottom:6%;left:5%;right:5%;font-size:10px;letter-spacing:.08em;color:#fff}
         .yat-sponsor-cta:focus-visible{outline:3px solid #fff}
       `}</style>
     </div>

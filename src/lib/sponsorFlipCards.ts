@@ -35,6 +35,8 @@ export type SponsorFlipCard = {
   sections: SponsorSection[];
   startsAt?: string;
   endsAt?: string;
+  demo?: boolean;
+  demoMessage?: string;
 };
 
 export const sponsorFlipCards: SponsorFlipCard[] = [

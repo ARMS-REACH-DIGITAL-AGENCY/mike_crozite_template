@@ -27,6 +27,7 @@ import ContributePhotoFlow from '@/components/yatstats/ContributePhotoFlow';
 import RetiredCardDrawerForm from '@/components/yatstats/RetiredCardDrawerForm';
 import ContributePlayerInfoForm from '@/components/yatstats/ContributePlayerInfoForm';
 import ContributeSearch from '@/components/yatstats/ContributeSearch';
+import SponsorDemoForm from '@/components/yatstats/SponsorDemoForm';
 import {
   CONTRIBUTE_OPTIONS,
   CONTRIBUTE_OPEN_EVENT,
@@ -132,6 +133,8 @@ export default function ContributeDrawer() {
   const [aboutSchool, setAboutSchool] = useState(false);
   const [player, setPlayer] = useState<ContributePlayer | null>(null);
   const [manualPlayer, setManualPlayer] = useState(false);
+  const [sponsorAllowed, setSponsorAllowed] = useState(false);
+  const [sponsorMode, setSponsorMode] = useState(false);
   const [manualName, setManualName] = useState('');
   const [school, setSchool] = useState<ContributeSchool | null>(hubSchool);
   // His seasons.
@@ -192,6 +195,7 @@ export default function ContributeDrawer() {
 
   const resetForms = useCallback(() => {
     setData({});
+    setSponsorMode(false);
     setSource(''); setTipUrl(''); setTipTitle(''); setTipWhy('');
     setMp({ name: '', gradYear: '', position: '', level: '', team: '', notes: '' });
     setStatus({ kind: 'idle' });
@@ -277,6 +281,25 @@ export default function ContributeDrawer() {
   // The Firebase identity may remain valid when the server cookie is missing or stale.
   // Submit still validates the Firebase ID token server-side.
   useEffect(() => onAuthStateChanged(auth, user => setFirebaseSignedIn(Boolean(user))), []);
+
+  // Only server-verified global publishers can see the Sponsor option.
+  useEffect(() => {
+    setSponsorAllowed(false);
+    if (!open || tab !== 'data' || !hubSchool?.hsid) return;
+    let cancelled = false;
+    const check = async () => {
+      try {
+        const token = await idToken();
+        const res = await fetch('/api/contribute/sponsor-demo', { credentials: 'include', cache: 'no-store', headers: token ? { 'x-firebase-token': token } : {} });
+        const body = await res.json();
+        if (!cancelled) setSponsorAllowed(res.ok && body.allowed === true);
+      } catch { if (!cancelled) setSponsorAllowed(false); }
+    };
+    const forget = () => { cancelled = true; setSponsorAllowed(false); setSponsorMode(false); };
+    void check();
+    window.addEventListener('yat-sign-out', forget);
+    return () => { cancelled = true; window.removeEventListener('yat-sign-out', forget); };
+  }, [open, tab, hubSchool?.hsid, firebaseSignedIn, session?.uid]);
 
   // A new Next.js school shell (for example after navigating to a different
   // school) remounts this drawer. Reopen the same kind of form on that page.
@@ -461,23 +484,24 @@ export default function ContributeDrawer() {
         ) : tab === 'data' ? (
           <div className="ycd-main">
             <div className="ycd-col">
-              <div className="ycd-label"><span className="ycd-step">1</span> Which player?</div>
-              <div className="ycd-switch" role="radiogroup" aria-label="Existing or new player">
-                <button type="button" role="radio" aria-checked={!manualPlayer} className={!manualPlayer ? 'is-on' : ''}
-                  onClick={() => { setManualPlayer(false); setStatus({kind:'idle'}); }}>Existing player</button>
-                <button type="button" role="radio" aria-checked={manualPlayer} className={manualPlayer ? 'is-on' : ''}
-                  onClick={() => { setManualPlayer(true); setPlayer(null); setStatus({kind:'idle'}); }}>Add a missing player</button>
+              <div className="ycd-label"><span className="ycd-step">1</span> {sponsorAllowed ? 'What would you like to add?' : 'Which player?'}</div>
+              <div className="ycd-switch" style={{flexWrap:'wrap'}} role="radiogroup" aria-label="Existing player or new card">
+                <button type="button" role="radio" aria-checked={!manualPlayer && !sponsorMode} className={!manualPlayer && !sponsorMode ? 'is-on' : ''}
+                  onClick={() => { setSponsorMode(false); setManualPlayer(false); setStatus({kind:'idle'}); }}>Existing player</button>
+                <button type="button" role="radio" aria-checked={manualPlayer && !sponsorMode} className={manualPlayer && !sponsorMode ? 'is-on' : ''}
+                  onClick={() => { setSponsorMode(false); setManualPlayer(true); setPlayer(null); setStatus({kind:'idle'}); }}>Add a missing player</button>
+                {sponsorAllowed && <button type="button" role="radio" aria-checked={sponsorMode} className={sponsorMode ? 'is-on' : ''} onClick={() => { setSponsorMode(true); setStatus({kind:'idle'}); }}>Sponsor</button>}
               </div>
-              {!manualPlayer ? <PlayerPicker value={player} onChange={choosePlayer} /> : (
+              {sponsorMode && sponsorAllowed ? <p className="ycd-muted ycd-small">Create a demo card for {hubSchool?.name || 'this school'} using the existing sponsor placement.</p> : !manualPlayer ? <PlayerPicker value={player} onChange={choosePlayer} /> : (
                 <div className="ycd-field">
                   <div className="ycd-label">Player&apos;s high school</div>
                   <SchoolPicker value={school} onChange={setSchool} />
                 </div>
               )}
-              <p className="ycd-muted ycd-small">Use the dropdowns for the player&apos;s graduation year, varsity years, status, level and position.</p>
+              {!sponsorMode && <p className="ycd-muted ycd-small">Use the dropdowns for the player&apos;s graduation year, varsity years, status, level and position.</p>}
             </div>
             <div className="ycd-col">
-              {player || manualPlayer ? (
+              {sponsorMode ? (sponsorAllowed && hubSchool ? <SponsorDemoForm key={hubSchool.hsid} hsid={hubSchool.hsid} schoolName={hubSchool.name} /> : <div className="ycd-placeholder">Admin permission required.</div>) : player || manualPlayer ? (
                 <ContributePlayerInfoForm key={player?.playerId || 'new'} player={manualPlayer ? null : player}
                   school={school || hubSchool} signedIn={signedIn}
                   onSignIn={() => { pendingOpen.current = true; openAccountDrawer('signin'); }} />
