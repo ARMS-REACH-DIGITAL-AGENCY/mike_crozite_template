@@ -63,6 +63,8 @@ const dependencies = {
   '@/lib/bracket/fetchLiveBatches':{BRACKET_LIVE_BATCH_SIZE:64},
 };
 if(fs.existsSync(helperPath)) dependencies['@/lib/bracket/scheduleAuthority']=compile(helperPath,{});
+// INDY lines (Pete, Dec 2 2026): off unless BRACKET_INDY_LEAGUES lists a league.
+dependencies['@/lib/bracket/indyBracketLines']=compile('src/lib/bracket/indyBracketLines.ts',{});
 const {GET}=compile('src/app/api/bracket/live/route.ts',dependencies);
 const request=weeks=>GET({nextUrl:new URL('https://test.invalid/api/bracket/live?start=2026-03-23&weeks='+weeks+'&h=5004')});
 const clubRows=body=>Object.entries(body.clubs).flatMap(([club,rows])=>rows.map(row=>[club,...row])).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));
