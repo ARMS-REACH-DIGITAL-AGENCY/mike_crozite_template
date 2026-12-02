@@ -319,7 +319,7 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
     board ? `<div style="padding:6px 0 18px">${WIDE(board, input.scoreboardAlt || 'Scoreboard', boardsLink)}</div>` : '',
     `<div style="border-bottom:3px solid #202820"></div>`,
     madness.length ? `<div style="padding:26px 0 24px;border-bottom:3px solid #202820"><div style="padding:0 22px"><h2 style="margin:0 0 4px;${H2}">Bracket Madness<br>Around the Country</h2>`
-      + `<p style="margin:0 0 16px;text-align:left;font:13px Arial,Helvetica,sans-serif;color:#666">${esc(input.bracketMadness!.subtitle)}</p></div>`
+      + `<p style="margin:0 0 16px;text-align:center;font:14px Arial,Helvetica,sans-serif;color:#666">${esc(input.bracketMadness!.subtitle)}</p></div>`
       // One board per region, each followed by its write-ups (Pete, Nov 29 2026): Game 1 week the
       // upsets, Game 2 week the sweeps, Game 3 week next round's bracket matchups.
       + madness.map((b) => `<div style="padding:0 0 12px">${WIDE(b.url, b.alt, boardsLink)}</div>` + heading(b.heading) + matchups(b.pairs) + items(b.writeUps) + `<div style="height:18px"></div>`).join('') + `</div>` : '',

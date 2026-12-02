@@ -524,7 +524,8 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
         const dir = `${madnessBase}/${iso(ready.period_end)}`;
         const txt = (v: unknown, what: string) => publicText(v, what);
         const writeUps = (r: number) => (story.tournamentEditorial?.regions || []).find((x: { region: number }) => x.region === r);
-        return { subtitle: `Week ${Number(ready.week)} finals: upsets first, then the top seeds, up to eight series in every region. Each series is best of three.`,
+        // Written for fans (Pete, Dec 2 2026), not a note on how the boards are built.
+        return { subtitle: `Week ${Number(ready.week)} final scores from all 8 regions`,
           boards: [1, 2, 3, 4, 5, 6, 7, 8].map(r => { const w = writeUps(r);
             return { url: r === own ? `${dir}/${homeHsid}.png` : `${dir}/region-${r}.png`, alt: `Bracket Madness: Region ${r} final scores`,
               heading: w?.heading ? txt(w.heading, 'write-up heading') : undefined,
