@@ -157,7 +157,7 @@ test('the supplied Daily Digest newspaper template retains its sections and chan
   // Phones (Pete, Nov 30 2026): the cards one above the other under a burst one card wide.
   assert.match(sited.html, /<div class="dd-stack"[^>]*display:none[^>]*>[\s\S]*stack-top\.jpg[\s\S]*utm_source=daily_digest[^"]*"[^>]*><img src="[^"]*5004-stack-1\.jpg[\s\S]*pcmp"[^>]*><img src="[^"]*stack-partner\.jpg/);
   assert.match(sited.html, /@media\(max-width:600px\)\{\.dd-wide\{display:none!important\}\.dd-stack\{display:block!important/);
-  assert.match(sited.html, /A Field That Will Forever Connect Generations[\s\S]*How to Contribute a Photo[\s\S]*The 2017 State Championship Team/);
+  assert.match(sited.html, /A Field That Will Forever Connect Generations[\s\S]*How To Contribute A Photo[\s\S]*The 2017 State Championship Team/);
   // READ MORE after the setup line goes to the tournament page (Pete, Nov 30 2026).
   assert.equal(readMore('... a 10-round tournament that culminates with a bang! Hamilton led.', 'https://blog.yatstats.com/tournament/how-it-works?school=x'),
     '... a 10-round tournament that culminates with a bang! <a href="https://blog.yatstats.com/tournament/how-it-works?school=x" style="font-weight:bold;color:#19583f;white-space:nowrap">READ MORE&nbsp;→</a> Hamilton led.');
@@ -232,7 +232,7 @@ test('the Gazette follows the approved TEST 3 proof (Pete, Nov 24 2026; docs/new
   const order = ['Yataboy Gazette', 'HAMILTON', 'Chandler, Arizona', 'WEEKLY EDITION · WEEK 1', 'Monday, March 30, 2026', 'Hamilton Alumni Weekly Stats',
     'Week of March 23–March 29, 2026', 'Hamilton\'s 3 active alumni. Your favorites are in bold.', '>BATTERS<', '>PITCHERS<', 'See each day of the week in the stat drawer',
     'SuperFan Weekly Stats', 'Your 1 favorites from outside Hamilton.', 'HAMILTON\'S WEEK',
-    'Hamilton falls to Other School, 4-3.', 'Hi Fixture,', 'leads the series 1-0', 'Leading the way for the Huskies',
+    '>Hamilton falls to Other School, 4-3<', 'Hi Fixture,', 'leads the series 1-0', 'Leading the way for the Huskies',
     'As always, this version of the YAT-A-BOY Weekly Gazette includes our three Connect, Contribute, and Remember Feature stories.', 'And finally, a special thanks needs to go out to your home team', '>peteismyagent.com</a>', 'See you online!'];
   let at = -1;
   for (const piece of order) { const k = result.html.indexOf(piece.replace(/'/g, '&#x27;'), at + 1) >= 0 ? result.html.indexOf(piece.replace(/'/g, '&#x27;'), at + 1) : result.html.indexOf(piece, at + 1); assert.ok(k > at, 'Missing or out of order: ' + piece); at = k; }
@@ -378,7 +378,7 @@ test('the Gazette shows the school\'s banner and its final board of the week (Pe
     process.env.NEWSLETTER_BRACKET_MADNESS_BASE = 'https://img.example.invalid/nl/gazette/bracket';
     const withMadness = renderFinishedEdition(facts).html;
     // Regions in order 1 to 8 (Pete, Nov 29 2026); the fan's own region (7) is drawn for the school.
-    const at = ['Bracket Madness Around the Country', ...[1, 2, 3, 4, 5, 6].map(r => `/bracket/2026-03-29/region-${r}.png`), '/bracket/2026-03-29/5004.png', '/bracket/2026-03-29/region-8.png']
+    const at = ['Bracket Madness<br>Around the Country', ...[1, 2, 3, 4, 5, 6].map(r => `/bracket/2026-03-29/region-${r}.png`), '/bracket/2026-03-29/5004.png', '/bracket/2026-03-29/region-8.png']
       .map(piece => withMadness.indexOf(piece));
     assert.ok(at.every((k, i) => k > board && (i === 0 || k > at[i - 1])), 'Bracket Madness order: ' + at);
     assert.doesNotMatch(withMadness, /region-7\.png|pair-|Season-Long Tournament/);
@@ -386,7 +386,7 @@ test('the Gazette shows the school\'s banner and its final board of the week (Pe
     process.env.NEWSLETTER_RUNS_LEADERBOARD_BASE = 'https://img.example.invalid/nl/gazette/leaders';
     const withLeaders = renderFinishedEdition(facts, { baseUrl: 'https://hamilton.az.yatstats.com/' }).html;
     // Two regions per leaderboard, 1-2 to 7-8 (the fan's pair, 7-8, drawn for the school), with Connect, Contribute and Remember between them.
-    const lat = ['Bracket Madness Around the Country', "It Ain't Over Till It's Over", 'Season runs through Week 1.', '/leaders/2026-03-29/pair-1-2.png', 'A Field That Will Forever Connect Generations',
+    const lat = ['Bracket Madness<br>Around the Country', "It Ain't Over Till It's Over", 'Season runs through Week 1.', '/leaders/2026-03-29/pair-1-2.png', 'A Field That Will Forever Connect Generations',
       '/leaders/2026-03-29/pair-3-4.png', 'How to Contribute a Photo', '/leaders/2026-03-29/pair-5-6.png', 'The 2017 State Championship Team', '/leaders/2026-03-29/5004.png']
       .map(piece => withLeaders.indexOf(piece));
     assert.ok(lat.every((k, i) => k >= 0 && (i === 0 || k > lat[i - 1])), 'leaderboard order: ' + lat);

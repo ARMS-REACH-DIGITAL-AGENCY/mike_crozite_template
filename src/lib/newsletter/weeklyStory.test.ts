@@ -60,3 +60,13 @@ test('the full recap leads with the turning point and credits only the runs a si
   assert.match(s.paragraphs[3], /Be sure to check out the regional leaderboards below\.$/);
   assert.doesNotMatch(s.paragraphs.join(' '), /no runs scored|in the first inning\. There were/i);
 });
+
+// Pete, Dec 2 2026: the runs headline stays simple; the place and region are in the story.
+test('a runs-race week: "Hamilton moves up the runs leaderboard"', () => {
+  const wk = g(13, 1, 6, 2, { stage: 'season' } as Partial<StoryGame>);
+  const at = (place: number) => ({ hsid: 5004, region: 1, place, runs: 40 }) as never;
+  const s = (before: number, after: number) => weeklyStory(wk, 5004, [wk], info, '2026-06-15', '2026-06-21', '2026-06-22', undefined, () => ({ before: at(before), after: at(after) })).title;
+  assert.equal(s(5, 3), 'Hamilton moves up the runs leaderboard');
+  assert.equal(s(3, 5), 'Hamilton slips on the runs leaderboard');
+  assert.equal(s(3, 3), 'Hamilton holds its spot on the runs leaderboard');
+});

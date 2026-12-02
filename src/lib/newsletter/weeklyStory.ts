@@ -227,7 +227,9 @@ function weeklyStoryBody(game: StoryGame, hsid: number, games: StoryGame[], info
     const standing = b ? `${me.name} put up ${mine} ${mine === 1 ? 'run' : 'runs'} this week and ${was && was.place > b.place ? `moves up to ${ORD(b.place)}` : was && was.place < b.place ? `slips to ${ORD(b.place)}` : `sits ${ORD(b.place)}`} in Region ${b.region} with ${b.runs}${aheadOf(b)}.` : '';
     const next = n != null ? ` Next up: ${school(n, info(n).name + (info(n).city ? ` (${info(n).city})` : ''))}, starting today, ${MONTH(nextMonday)}.` : '';
     const close = `${standing}${next} Every run counts in the ${b ? `Region ${b.region} ` : 'regional '}Total Runs race. Be sure to check out the regional leaderboards below.`.trim();
-    const runsTitle = b ? `${me.name} ${was && was.place > b.place ? `moves up to ${ORD(b.place)}` : was && was.place < b.place ? `slips to ${ORD(b.place)}` : `holds ${ORD(b.place)}`} in Region ${b.region}.` : title;
+    // The headline stays simple (Pete, Dec 2 2026): "Hamilton moves up the runs leaderboard".
+    // The place and region are in the story itself.
+    const runsTitle = b ? `${me.name} ${was && was.place > b.place ? 'moves up' : was && was.place < b.place ? 'slips on' : 'holds its spot on'} the runs leaderboard` : title;
     if (opening.length) return { title: runsTitle, paragraphs: [...opening, close] };
     const who = carried(weekPlayers, levelOf, hsid);
     return { title: runsTitle,

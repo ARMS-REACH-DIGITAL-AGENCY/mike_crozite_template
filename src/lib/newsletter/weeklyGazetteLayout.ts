@@ -3,6 +3,7 @@ import { linkTags, untag, type LinkBook } from './newsletterLinks';
 import { sharedFooter, type ChromeAssets } from './newsletterChrome';
 import type { TournamentEditorial } from './tournamentEditorial';
 import { fitEmailText } from './emailFit';
+import { titleCase } from './newsletterTitle';
 /**
  * The YAT-A-BOY Weekly Gazette (Pete, Nov 24 2026): the markup of the approved
  * TEST 3 proof, docs/newsletter-reference/gazette-round1-test3-2026-11-13.html,
@@ -114,7 +115,7 @@ const BAT_COLS: Col[] = [['OPS+', 25], ...['AB', 'H', '2B', '3B', 'HR', 'BB', 'H
 const PIT_COLS: Col[] = [['FIP-', 25], ...['IP', 'H', 'R', 'ER', 'HR', 'BB', 'HBP', 'K'].map((l) => [l, 17]), ['WHIP', 28], ['K/BB', 28], ['FIP', 28], [CLUB_WL_LABEL, 25]].map(([label, w]) => ({ label: label as string, w: w as number }));
 // Row lines come from the table's own rules (no per-cell styling), which keeps the
 // email under Gmail's 102 KB clipping limit.
-const GRID = `<table class="dr" width="100%" cellpadding="0" cellspacing="0" border="1" frame="void" rules="rows" role="presentation" style="width:100%;table-layout:fixed;border-collapse:collapse;border-color:${LINE};margin:0 0 18px;font:10px/21px Arial,Helvetica,sans-serif;color:#121212;white-space:nowrap">`;
+const GRID = `<table class="dr" width="100%" cellpadding="0" cellspacing="0" border="1" frame="void" rules="rows" role="presentation" style="width:100%;table-layout:fixed;border-collapse:collapse;border-color:${LINE};margin:0 0 18px;font:10px/21px Arial,Helvetica,sans-serif;color:#121212;white-space:nowrap;-webkit-text-size-adjust:100%;text-size-adjust:100%;max-height:999999px">`;
 const colPct=(c:Col)=> (c.w/360*100).toFixed(3)+'%';
 const gridHead = (title: string, cols: Col[]) => `<tr><td width="25%" style="width:25%;padding:5px 2px;background:${HEAD_BG};color:${HEAD_C};font:bold 10px/1 Arial,sans-serif;text-align:left;white-space:nowrap">${title}</td>`
   + cols.map(c => `<td width="${colPct(c)}" style="width:${colPct(c)};padding:5px 0;background:${HEAD_BG};color:${HEAD_C};font:bold ${fitEmailText(c.label,c.w*0.84,9,true,6.5)}px/1 Arial,sans-serif;text-align:center;white-space:nowrap">${c.label}</td>`).join('') + '</tr>';
@@ -189,7 +190,7 @@ function tables(t: GazetteTables): { html: string; text: string[] } {
   text.push(textRow('PITCHERS', pitTotal));
   const key = clubWlKey('week');
   text.push(key);
-  return { html: bat.join('\n') + '\n' + pit.join('\n') + '<p style="margin:0 14px 14px;font:11px/1.4 Arial,Helvetica,sans-serif;color:#666;white-space:normal">' + esc(key) + '</p>', text };
+  return { html: bat.join('\n') + '\n' + pit.join('\n') + '<p style="margin:0 22px 14px;font:11px/1.4 Arial,Helvetica,sans-serif;color:#666;white-space:normal">' + esc(key) + '</p>', text };
 }
 
 // A scoreboard picture across the newsletter's full width (600px); with a link, the whole
@@ -211,7 +212,7 @@ function featureHtml(heading: string, f: GazetteFeature): string {
     + (imgs.length === 1 ? '<td width="50%"></td>' : '') + `</tr></table>` : '';
   return `<div style="padding:26px 0 24px;border-top:3px solid #202820;border-bottom:3px solid #202820;margin-bottom:18px"><div style="padding:0 22px">`
     + `<p style="margin:0 0 6px;font:bold 12px Arial,Helvetica,sans-serif;letter-spacing:.2em;color:#19583f;text-transform:uppercase">${esc(heading)}${f.kicker ? ` · ${esc(f.kicker)}` : ''}</p>`
-    + `<h2 style="margin:0 0 14px;font:bold 26px/1.2 Georgia,serif;text-align:left;text-transform:uppercase">${esc(f.title)}</h2></div>`
+    + `<h2 style="margin:0 0 14px;${H2}">${esc(f.title)}</h2></div>`
     + (f.image && f.inset == null ? `<div style="padding:0 0 16px">${f.video && safeUrl(f.video.url) ? `<a href="${esc(safeUrl(f.video.url)!)}" style="text-decoration:none">${pic(f.image.url, f.image.alt)}</a>`
         + `<p style="margin:8px 22px 0;font:bold 15px/1.35 Arial,Helvetica,sans-serif"><a href="${esc(safeUrl(f.video.url)!)}" style="color:#19583f;text-decoration:none">&#9654; ${esc(f.video.label)}</a></p>` : pic(f.image.url, f.image.alt)}</div>` : '')
     // Magazine style: the picture smaller, inside the story, the text wrapping beside it.
@@ -233,7 +234,11 @@ const featureText = (heading: string, f: GazetteFeature) => [heading.toUpperCase
   ...(f.roster ? [f.roster.heading.toUpperCase(), ...f.roster.players.map((pl) => `${pl.name} (${pl.level}) ${pl.url}`)] : []),
   ...(f.steps || []).flatMap((st) => [st.title.toUpperCase(), st.text]), ...(f.closing || []), f.link ? `${f.link.label} ${f.link.url}` : '', f.button ? `${f.button.label}: ${f.button.url}` : ''];
 // Names in the text link to their pages (Pete, Dec 1 2026); without addresses, just the words.
-const P = (text: string, extra = '', book?: LinkBook, font = '17px/1.7', seen?: Set<string>) => `<p style="margin:0 0 14px;font:${font} Georgia,serif${extra}">${linkTags(esc(text), book, 'color:#202820', seen)}</p>`;
+export { titleCase } from './newsletterTitle';
+const LINK = 'color:#19583f;font-weight:bold;text-decoration:underline';
+// A section headline (Pete, Dec 2 2026): bold, centered, all capitals, in at most two lines.
+const H2 = 'font:bold 19px/1.3 Arial,Helvetica,sans-serif;text-align:center;text-transform:uppercase;color:#111';
+const P = (text: string, extra = '', book?: LinkBook, font = '17px/1.7', seen?: Set<string>) => `<p style="margin:0 0 14px;font:${font} Georgia,serif${extra}">${linkTags(esc(text), book, LINK, seen)}</p>`;
 
 export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: string; text: string } {
   for (const iso of [input.issueDateISO, input.periodStartISO, input.periodEndISO]) if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) throw new Error('The Gazette needs ISO dates.');
@@ -255,20 +260,28 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
   // A write-up or spotlight: a bold green title over its text, inside the text margins.
   // Each name links where it first appears in the email (later mentions are plain words).
   const book = input.linkBook, seen = input.linkEveryMention ? undefined : new Set<string>();
-  const L = (t: string, color = '#202820') => linkTags(esc(t), book, `color:${color}`, seen);
+  const L = (t: string, color = '#19583f') => linkTags(esc(t), book, `color:${color};font-weight:bold;text-decoration:underline`, seen);
   const boardsLink = safeUrl(input.links.boards);
-  const items = (list: { title: string; text: string }[]) => list.length ? `<div style="padding:0 22px">` + list.map((m) => `<p style="margin:0 0 4px;font:bold 15px/1.35 Arial,Helvetica,sans-serif;color:#19583f">${L(m.title, '#19583f')}</p>${P(m.text, '', book, '15px/1.55', seen)}`).join('') + `</div>` : '';
-  // The header over a board's write-ups (Pete, Nov 29 2026).
-  const heading = (h?: string) => h ? `<div style="padding:4px 22px 10px"><h3 style="margin:0;font:bold 19px/1.25 Georgia,serif;text-transform:uppercase;border-bottom:2px solid #19583f;padding-bottom:6px">${esc(untag(h))}</h3></div>` : '';
-  // Next round's matchups, home over visitor, in two columns (one column on a narrow phone).
-  const matchups = (pairs: { home: string; away: string }[]) => pairs.length ? `<div style="padding:0 22px 12px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">`
-    + Array.from({ length: Math.ceil(pairs.length / 2) }, (_, i) => `<tr>` + pairs.slice(i * 2, i * 2 + 2).map((m) => `<td valign="top" width="50%" style="width:50%;padding:6px 6px 8px 0;font:13px/1.35 Arial,Helvetica,sans-serif;color:#202820">`
-      + `<div style="font-weight:bold">${L(m.home)}</div><div style="color:#666;font-size:11px;letter-spacing:.05em">VS.</div><div style="font-weight:bold">${L(m.away)}</div></td>`).join('') + (pairs.length % 2 && i === Math.ceil(pairs.length / 2) - 1 ? '<td width="50%"></td>' : '') + `</tr>`).join('')
-    + `</table></div>` : '';
+  const items = (list: { title: string; text: string }[]) => list.length ? `<div style="padding:0 22px">` + list.map((m) => `<p style="margin:0 0 4px;font:bold 15px/1.35 Arial,Helvetica,sans-serif;color:#19583f">${L(titleCase(m.title), '#19583f')}</p>${P(m.text, '', book, '15px/1.55', seen)}`).join('') + `</div>` : '';
+  // The header over a board's write-ups (Pete, Dec 2 2026 markup): "UPCOMING MATCHUPS" bold and
+  // centered, "Round 5 | June 15 – July 5" under it, then the region's name over its matchups.
+  // Reads "Region 1 · Title — detail"; an older stored heading without those parts still shows.
+  const heading = (h?: string) => { if (!h) return ''; const t = untag(h);
+    const m = /^(Region \d+) · (.*?)(?: — (.*))?$/.exec(t);
+    const [region, title, rest] = m ? [m[1], m[2], m[3]] : ['', ...t.split(' — ')];
+    return `<div style="padding:12px 22px 2px;text-align:center"><div style="font:bold 17px/1.3 Arial,Helvetica,sans-serif;text-transform:uppercase;color:#111">${esc(title)}</div>`
+      + (rest ? `<div style="margin-top:3px;font:14px/1.3 Arial,Helvetica,sans-serif;color:#333">${esc(rest.charAt(0).toUpperCase() + rest.slice(1))}</div>` : '')
+      + (region ? `<div style="margin-top:16px;font:bold 16px/1.3 Arial,Helvetica,sans-serif;text-transform:uppercase;color:#111">${esc(region)}</div>` : '') + `</div>`; };
+  // Next round's matchups, one column in a thin box (Pete, Dec 1-2 2026): the home school across the width,
+  // "vs." centered, the visitor across the width under it.
+  const matchups = (pairs: { home: string; away: string }[]) => pairs.length ? `<div style="margin:6px 22px 16px;border:1px solid #c9cdc4">`
+    + pairs.map((m, i) => `<div style="padding:9px 10px;${i ? 'border-top:1px solid #e3e5dc;' : ''}text-align:center;font:bold 14px/1.35 Arial,Helvetica,sans-serif;color:#202820">`
+      + `<div>${L(m.home, '#202820')}</div><div style="margin:2px 0;font:11px/1 Arial,Helvetica,sans-serif;color:#646b60;letter-spacing:.08em">VS.</div><div>${L(m.away, '#202820')}</div></div>`).join('')
+    + `</div>` : '';
   // The footer every Digest and Gazette shares (Pete, Dec 1 2026).
   const footer = sharedFooter({ schoolName: school, hub: input.links.hub, assets: input.chrome, unsubscribeUrl: input.links.unsubscribe });
   const html = [
-    `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(input.subject)}</title><style>${STYLE}</style></head><body style="margin:0;background:#e3e5dc"><div style="width:100%;max-width:600px;margin:0 auto;background:#ffffff;border-top:5px solid #19583f;color:#202820;font-family:Arial,Helvetica,sans-serif">`,
+    `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="x-apple-disable-message-reformatting"><title>${esc(input.subject)}</title><style>${STYLE}</style></head><body style="margin:0;background:#ffffff;-webkit-text-size-adjust:100%;text-size-adjust:100%"><div style="width:100%;max-width:600px;margin:0 auto;background:#ffffff;border-top:5px solid #19583f;color:#202820;font-family:Arial,Helvetica,sans-serif">`,
     masthead ? `<div style="padding:14px 12px 4px"><img src="${esc(masthead)}" width="600" alt="Yataboy Gazette" style="display:block;width:100%;max-width:600px;height:auto;margin:0 auto"></div>` : '',
     `<div style="padding:0 22px"><table width="100%" cellpadding="0" cellspacing="0" style="border-bottom:1px solid #202820">`,
     `<tr><td style="padding:8px 0;font:bold 11px Arial,Helvetica,sans-serif">${esc(school.toUpperCase())}<br><span style="font-weight:normal;color:#666">${esc(input.schoolPlace)}</span></td><td align=right style="padding:8px 0;font:bold 11px Arial,Helvetica,sans-serif">WEEKLY EDITION · WEEK ${input.week}<br><span style="font-weight:normal;color:#666">${esc(issue)}</span></td></tr></table>`,
@@ -277,21 +290,21 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
     // favorites, 4. the home team's Fantasy article (with its board, the feature
     // promotion and the sponsor's thank-you), then the tournament's boards.
     // The stat sections sit 8px from the edge like the drawer's tables; their text keeps the 22px margin.
-    `<div style="padding:26px 8px 24px;border-bottom:3px solid #202820"><div style="padding:0 14px"><h2 style="margin:0 0 4px;font:bold 28px/1.15 Georgia,serif;text-align:left;text-transform:uppercase">${esc(school)} Alumni Weekly Stats</h2><p style="margin:0 0 4px;text-align:left;font:bold 14px Arial,Helvetica,sans-serif">${esc(weekOf)}</p>`,
+    `<div style="padding:26px 0 24px;border-bottom:3px solid #202820"><div style="padding:0 22px"><h2 style="margin:0 0 4px;${H2}">${esc(school)} Alumni Weekly Stats</h2><p style="margin:0 0 4px;text-align:left;font:bold 14px Arial,Helvetica,sans-serif">${esc(weekOf)}</p>`,
     `<p style="margin:0 0 16px;text-align:left;font:12px Arial,Helvetica,sans-serif;color:#666">${esc(school)}'s ${input.alumniCount} active alumni. Your favorites are in bold.</p></div>`,
     alumni.html,
-    `<div style="padding:0 14px"><p style="margin:0 0 14px;font:11px Arial,Helvetica,sans-serif;color:#666">OPS+ and FIP- come from each school's bracket game and show a dash for players outside ${esc(school)}'s.</p>`,
+    `<div style="padding:0 22px"><p style="margin:0 0 14px;font:11px Arial,Helvetica,sans-serif;color:#666">OPS+ and FIP- come from each school's bracket game and show a dash for players outside ${esc(school)}'s.</p>`,
     drawer ? `<p style="margin:0;text-align:left;font:bold 13px Arial,Helvetica,sans-serif"><a href="${esc(drawer)}" style="color:#19583f">See each day of the week in the stat drawer →</a></p>` : '',
     `</div></div>`,
-    favs && input.favorites ? `<div style="padding:26px 8px 24px;border-bottom:3px solid #202820"><div style="padding:0 14px"><h2 style="margin:0 0 4px;font:bold 28px/1.15 Georgia,serif;text-align:left;text-transform:uppercase">SuperFan Weekly Stats</h2>`
+    favs && input.favorites ? `<div style="padding:26px 0 24px;border-bottom:3px solid #202820"><div style="padding:0 22px"><h2 style="margin:0 0 4px;${H2}">SuperFan Weekly Stats</h2>`
       + `<p style="margin:0 0 16px;text-align:left;font:12px Arial,Helvetica,sans-serif;color:#666">Your ${input.favorites.count} favorites from outside ${esc(school)}.</p></div>\n${favs.html}`
-      + (input.transactions?.length ? `<div style="padding:0 14px"><p style="margin:22px 0 8px;font:bold 13px Arial,Helvetica,sans-serif;letter-spacing:.06em;color:#19583f">YOUR FAVORITES' TRANSACTIONS</p></div>\n${TABLE}\n${HEAD('DATE', ['TRANSACTION'])}\n` +
+      + (input.transactions?.length ? `<div style="padding:0 22px"><p style="margin:22px 0 8px;font:bold 13px Arial,Helvetica,sans-serif;letter-spacing:.06em;color:#19583f">YOUR FAVORITES' TRANSACTIONS</p></div>\n${TABLE}\n${HEAD('DATE', ['TRANSACTION'])}\n` +
         input.transactions.map((t) => `<tr><td valign=top style="padding:4px 0 4px 6px;font-size:12px">${esc(day(t.date, { month: 'short', day: 'numeric' }))}</td><td style="padding:4px 6px;font-size:12px;line-height:17px;white-space:normal">${esc(t.text)}</td></tr>`).join('\n') + '</table>' : '')
       + `</div>` : '',
     // The scoreboards run the full width of the newsletter (Pete, Nov 25 2026): each
     // picture sits outside the 22px text margins, the text around it stays inside.
     `<div style="padding:26px 22px 0"><p style="margin:0 0 8px;text-align:left;font:bold 12px Arial,Helvetica,sans-serif;letter-spacing:.2em;color:#19583f">${esc(school.toUpperCase())}'S WEEK</p>`,
-    `<h2 style="margin:0 0 14px;font:bold 24px/1.2 Georgia,serif;text-align:left;text-transform:uppercase"><span style="display:inline-block">${esc(untag(input.story.title))}</span></h2>${P(greeting, ';margin-bottom:6px')}`,
+    `<h2 style="margin:0 0 14px;${H2}"><span style="display:inline-block">${esc(untag(input.story.title).replace(/\.$/, ''))}</span></h2>${P(greeting, ';margin-bottom:6px')}`,
     // READ MORE after the setup line's "culminates with a bang!" (Pete, Nov 30 2026).
     ...input.story.paragraphs.map((p) => readMore(P(p, '', book, undefined, seen), input.links.readMore)),
     // The article's close belongs to the article, above the board (Pete, Nov 29 2026).
@@ -300,14 +313,14 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
     `</div>`,
     board ? `<div style="padding:6px 0 18px">${WIDE(board, input.scoreboardAlt || 'Scoreboard', boardsLink)}</div>` : '',
     `<div style="border-bottom:3px solid #202820"></div>`,
-    madness.length ? `<div style="padding:26px 0 24px;border-bottom:3px solid #202820"><div style="padding:0 22px"><h2 style="margin:0 0 4px;font:bold 28px/1.15 Georgia,serif;text-align:left;text-transform:uppercase">Bracket Madness Around the Country</h2>`
-      + `<p style="margin:0 0 16px;text-align:left;font:13px Arial,Helvetica,sans-serif;color:#666">${esc(input.bracketMadness!.subtitle)}</p></div>`
+    madness.length ? `<div style="padding:26px 0 24px;border-bottom:3px solid #202820"><div style="padding:0 22px"><h2 style="margin:0 0 4px;${H2}">Bracket Madness<br>Around the Country</h2>`
+      + `<p style="margin:0 0 16px;text-align:center;font:14px Arial,Helvetica,sans-serif;color:#666">${esc(input.bracketMadness!.subtitle)}</p></div>`
       // One board per region, each followed by its write-ups (Pete, Nov 29 2026): Game 1 week the
       // upsets, Game 2 week the sweeps, Game 3 week next round's bracket matchups.
       + madness.map((b) => `<div style="padding:0 0 12px">${WIDE(b.url, b.alt, boardsLink)}</div>` + heading(b.heading) + matchups(b.pairs) + items(b.writeUps) + `<div style="height:18px"></div>`).join('') + `</div>` : '',
     // It Ain't Over Till It's Over (Pete, Nov 30 2026): four two-region leaderboards, each followed
     // by its Most Runs matchups; Connect, Contribute and Remember sit between them.
-    leaders.length ? `<div style="padding:26px 0 0"><div style="padding:0 22px"><h2 style="margin:0 0 4px;font:bold 28px/1.15 Georgia,serif;text-align:center;text-transform:uppercase">It Ain't Over Till It's Over</h2>`
+    leaders.length ? `<div style="padding:26px 0 0"><div style="padding:0 22px"><h2 style="margin:0 0 4px;${H2}">It Ain't Over Till It's Over</h2>`
       + `<p style="margin:0 0 16px;text-align:center;font:13px Arial,Helvetica,sans-serif;color:#666">${esc(input.runsLeaders!.subtitle)}</p></div></div>` : '',
     ...[0, 1, 2, 3].map((g) => {
       // Each leaderboard has an anchor; after its matchups, a button jumps to the next one inside
@@ -332,9 +345,9 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
     ...(favs && input.favorites ? ['SUPERFAN WEEKLY STATS', `Your ${input.favorites.count} favorites from outside ${school}.`, ...favs.text] : []),
     ...(favs && input.transactions?.length ? ["YOUR FAVORITES' TRANSACTIONS", ...input.transactions.map((t) => `${day(t.date, { month: 'short', day: 'numeric' })}: ${t.text}`)] : []),
     `${school.toUpperCase()}'S WEEK`, untag(input.story.title).toUpperCase(), greeting, ...input.story.paragraphs.map(untag), safeUrl(input.links.readMore) ? `Read more: ${safeUrl(input.links.readMore)}` : '', input.promo || '', input.sponsor?.text || '', 'See you online!',
-    ...(madness.length ? ['BRACKET MADNESS AROUND THE COUNTRY', input.bracketMadness!.subtitle, ...madness.flatMap((b) => [b.alt, untag(b.heading || ''), ...b.pairs.map((m) => `${untag(m.home)} vs. ${untag(m.away)}`), ...b.writeUps.flatMap((m) => [untag(m.title), untag(m.text)])])] : []),
+    ...(madness.length ? ['BRACKET MADNESS AROUND THE COUNTRY', input.bracketMadness!.subtitle, ...madness.flatMap((b) => [b.alt, untag(b.heading || ''), ...b.pairs.map((m) => `${untag(m.home)} vs. ${untag(m.away)}`), ...b.writeUps.flatMap((m) => [untag(titleCase(m.title)), untag(m.text)])])] : []),
     ...(leaders.length ? ["IT AIN'T OVER TILL IT'S OVER", input.runsLeaders!.subtitle] : []),
-    ...[0, 1, 2, 3].flatMap((g) => [...leaders.slice(g, g + 1).flatMap((b) => [b.alt, untag(b.heading || ''), ...(b.spotlights || []).flatMap((m) => [untag(m.title), untag(m.text)])]),
+    ...[0, 1, 2, 3].flatMap((g) => [...leaders.slice(g, g + 1).flatMap((b) => [b.alt, untag(b.heading || ''), ...(b.spotlights || []).flatMap((m) => [untag(titleCase(m.title)), untag(m.text)])]),
       ...(FEATURES[g] && input.features?.[FEATURES[g].key] ? featureText(FEATURES[g].heading, input.features[FEATURES[g].key]!) : [])]),
     footer.text,
   ].filter(Boolean).join('\n\n');
