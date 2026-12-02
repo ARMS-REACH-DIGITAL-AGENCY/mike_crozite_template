@@ -309,13 +309,13 @@ export async function GET(req: NextRequest) {
         (st ? st.done : isDone(r.status)) ? 1 : 0, text(r.level),
       ];
     });
-    // INDY lines: final when their game is (iScore status), at their team's level.
+    // INDY lines: only from finished box scores (indyBracketLines.ts), at their team's level.
     for (const r of indyRows) {
       if (!isBracketGameType(r.game_type)) continue;
       lines.push([
         schoolOf.get(r.playerid)!, r.playerid, Number(r.day), r.stat_type === 'batting' ? 'b' : 'p',
         r.stat_type === 'batting' ? indyBat(r.stats || {}) : indyPit(r.stats || {}), r.game, text(r.team),
-        isDone(r.status) ? 1 : 0, text(r.level),
+        1, text(r.level),
       ]);
     }
     // Clubs off the pro schedule (Fall League ...): the result on the lines -

@@ -12,6 +12,9 @@
 //   - The team comes from the line's own iScore team ID, through the season's
 //     team map, to its row in teamid_universe_mapping: that row's name and
 //     level. A line whose team has no row there is not counted (never a guess).
+//   - A line counts only from a box score that says the game is over (iScore
+//     gameStatusId 3); a box saved mid-game never counts, even after the
+//     schedule calls the game Final.
 //   - The club W-L inning reads the same league's final scores.
 //   - Locked weeks are never re-scored (master-bracket-results.ts), so turning
 //     a league on changes only the weeks still open.
@@ -49,6 +52,9 @@ const LINE_JOINS = `
    WHERE g.league_code = ANY($4::text[]) AND m.yatid = ANY($1::text[])
      AND g.game_date >= $2::date AND g.game_date < $2::date + $3::int
      AND g.stat_type IN ('batting', 'pitching')
+     -- Only a box score that itself says the game is over (iScore status 3):
+     -- the nightly job keeps the first box it saw, which can be mid-game.
+     AND g.raw_stats->'game'->>'gameStatusId' = '3'
      AND NULLIF(btrim(t.current_team_name), '') IS NOT NULL`;
 
 /** The days each player has an INDY line (for "a stat line beats any status"). */

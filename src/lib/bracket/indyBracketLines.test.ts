@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SQL_INDY_LINES, SQL_INDY_SCHEDULE, indyBat, indyBracketLeagues, indyPit } from './indyBracketLines';
+import { SQL_INDY_LINES, SQL_INDY_LINE_DAYS, SQL_INDY_SCHEDULE, indyBat, indyBracketLeagues, indyPit } from './indyBracketLines';
 
 // Pete, Dec 2 2026: off unless leagues are listed; the ATLANTIC LEAGUE first.
 test('INDY leagues are off unless listed', () => {
@@ -25,4 +25,10 @@ test('the team and level come from teamid_universe_mapping, never the source', (
   assert.match(SQL_INDY_LINES, /m\.yatid AS playerid/);
   assert.match(SQL_INDY_LINES, /t\.level_label AS level/);
   assert.match(SQL_INDY_LINES, /t\.current_team_name AS team/);
+});
+
+// Codex review, Dec 2 2026: the nightly job keeps the first box it saw, which
+// can be mid-game; only a box that itself says Final (status 3) counts.
+test('only finished box scores count', () => {
+  for (const sql of [SQL_INDY_LINES, SQL_INDY_LINE_DAYS]) assert.match(sql, /raw_stats->'game'->>'gameStatusId' = '3'/);
 });
