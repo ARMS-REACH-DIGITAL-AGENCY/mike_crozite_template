@@ -234,9 +234,10 @@ const featureText = (heading: string, f: GazetteFeature) => [heading.toUpperCase
   ...(f.steps || []).flatMap((st) => [st.title.toUpperCase(), st.text]), ...(f.closing || []), f.link ? `${f.link.label} ${f.link.url}` : '', f.button ? `${f.button.label}: ${f.button.url}` : ''];
 // Names in the text link to their pages (Pete, Dec 1 2026); without addresses, just the words.
 // A headline in Title Case (Pete, Dec 1 2026): every word starts with a capital, "vs." stays as is;
-// inside a name tag only its words change, never its identity.
+// inside a name tag only its words change, never its identity. An apostrophe inside a word
+// (1's, O'Brien's) leaves the next letter alone; only an opening quote starts a word.
 export function titleCase(text: string): string {
-  const cap = (t: string) => t.replace(/(^|[\s(“"'-])([a-z])/g, (_m, a: string, c: string) => a + c.toUpperCase()).replace(/\bVs\./g, 'vs.');
+  const cap = (t: string) => t.replace(/(^|[\s(“"‘-]|(?:^|\s)')([a-z])/g, (_m, a: string, c: string) => a + c.toUpperCase()).replace(/\bVs\./g, 'vs.');
   return text.split(/(\[\[[^\]]*\]\])/).map((part) => part.startsWith('[[') ? part.replace(/\|([^\]]*)\]\]$/, (_m, label: string) => '|' + cap(label) + ']]') : cap(part)).join('');
 }
 const LINK = 'color:#19583f;font-weight:bold;text-decoration:underline';

@@ -11,3 +11,9 @@ test('titleCase capitalizes every word and keeps "vs."', () => {
 test('titleCase changes only the label inside a link tag', () => {
   assert.equal(titleCase('big league names: the [[s:5004|hamilton]] alumni'), 'Big League Names: The [[s:5004|Hamilton]] Alumni');
 });
+
+test('titleCase leaves possessives alone', () => {
+  assert.equal(titleCase("region 1's elite eight is set"), "Region 1's Elite Eight Is Set");
+  assert.equal(titleCase("o'brien's big night"), "O'brien's Big Night");
+  assert.equal(titleCase("the 'remember' story"), "The 'Remember' Story");
+});
