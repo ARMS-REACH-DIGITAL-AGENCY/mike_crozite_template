@@ -1,0 +1,18 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const read = p => fs.readFileSync(p, 'utf8');
+const auth = read('src/lib/sponsorDemoServer.ts');
+const route = read('src/app/api/contribute/sponsor-demo/route.ts');
+const drawer = read('src/components/yatstats/ContributeDrawer.tsx');
+const card = read('src/components/yatstats/SponsorFlipCard.tsx');
+const page = read('src/app/[hsid]/page.tsx');
+assert.match(auth, /role\.role === 'publisher' && role\.hsid === null && role\.playerid === null/);
+assert.match(auth, /'SPR' \+ String\(id\)\.padStart\(6, '0'\)/);
+assert.ok(route.indexOf('if (!isSponsorDemoAdmin(who)') < route.indexOf('await req.formData()'), 'Authorization must precede mutation or upload');
+assert.match(drawer, /sponsorAllowed && <button[^>]+type="button"/);
+assert.match(card, /sponsor\.demo \? 'DEMO' : 'FOUNDING PARTNER'/);
+assert.match(page, /\.\.\.sponsorCardsFor\(String\(resolvedHsid\), section\)/);
+assert.match(page, /getSponsorDemoForSchool\(String\(resolvedHsid\)\)/);
+assert.doesNotMatch(route, /INSERT INTO (public\.)?(yat_registry|player_hsids|sponsor_orders)/i);
+assert.match(read('migrations/20261202_sponsor_gallery_demos.sql'), /ON public\.sponsor_gallery_demos\(hsid\) WHERE active/);
+console.log('PASS school-scoped admin sponsor demo source guards');

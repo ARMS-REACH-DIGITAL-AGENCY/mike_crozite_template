@@ -195,6 +195,12 @@ async function put(key: string, body: Buffer, contentType: string, cache = LIVE_
   await getS3().send(new PutObjectCommand({ Bucket: S3_BUCKET, Key: key, Body: body, ContentType: contentType, CacheControl: cache }));
 }
 
+// Sponsor demo artwork lives outside the player-photo namespaces.
+export async function storeSponsorDemoArt(key: string, bytes: Buffer) {
+  if (!/^sponsor-demos\/[a-f0-9-]{36}\/(front|back)\.webp$/.test(key)) throw new Error('Invalid sponsor artwork key');
+  await put(key, bytes, 'image/webp', IMMUTABLE_CACHE);
+}
+
 async function copy(from: string, to: string, contentType: string, cache = LIVE_CACHE) {
   await getS3().send(
     new CopyObjectCommand({
