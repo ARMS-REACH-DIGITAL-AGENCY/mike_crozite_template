@@ -40,6 +40,9 @@ jobs:
       REHEARSAL_NEON_BRANCH: ${{ secrets.QA_NEON_BRANCH }}
       REHEARSAL_NEON_ENDPOINT: ${{ secrets.QA_NEON_ENDPOINT }}
       SEASON: '2027'
+      # Pete, Dec 2 2026: count ATLANTIC LEAGUE games in the bracket from June 15 on
+      # (weeks 1-12 are locked). Production leaves this unset (off).
+      BRACKET_INDY_LEAGUES: ALPB
       OPENING: '2026-03-23'
       PUBLIC_BASE: https://mike-crozite-template-git-test-a81a21-arms-reach-digital-agency.vercel.app
       PICTURE_BRANCH: ccr-0ad18095-umgndf
