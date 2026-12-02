@@ -292,6 +292,10 @@ test('the Digest lists the favorites\' transactions under My Favorites (Pete, No
   const result = renderFinishedEdition(facts);
   const fav = result.html.indexOf('MY FAVORITES'), tx = result.html.indexOf('>TRANSACTIONS<'), desk = result.html.indexOf('class="section fantasy"');
   assert.ok(fav > 0 && tx > fav && desk > tx, 'Transactions sit between My Favorites and the game story');
+  // Dated like My Favorites (Pete, Dec 2 2026).
+  const favDate = /MY FAVORITES<\/td><td[^>]*>([^<]+)<\/td>/.exec(result.html)?.[1];
+  assert.ok(favDate && result.html.includes(`>TRANSACTIONS</td><td align="right" class="fav-head" width="48%" bgcolor="#173b21" style="width:48%;background:#173b21;padding:7px 7px;font:`) , 'Transactions header has its date cell');
+  assert.equal(/>TRANSACTIONS<\/td><td[^>]*>([^<]+)<\/td>/.exec(result.html)?.[1], favDate);
   assert.match(result.html, /Cincinnati Reds optioned C Will Banfield to Louisville Bats\./);
   assert.match(result.text, /TRANSACTIONS\nCincinnati Reds optioned C Will Banfield to Louisville Bats\./);
   facts.rows.newsletter_transactions = [];
@@ -326,11 +330,13 @@ test('each favorite (Pete, Dec 1 2026): name with the day\'s line under it; team
   facts.links = { schools: {}, schoolNames: { '2623': 'Mount Lebanon (Pittsburgh, PA)', [String(home)]: 'Home School (Town, AZ)' } };
   const html = renderFinishedEdition(facts).html;
   // The name never wraps, and the day's line sits right under it, not bold.
-  assert.match(html, /class="fav-name" style="[^"]*white-space:nowrap[^"]*"><span class="fav-text" style="font-weight:bold;[^"]*">Carson Tucker<\/span><br><span class="fav-text fav-stat" style="padding-left:6px">2-5 \| 2 2B, RBI, 2 R, K<\/span>/);
+  // A long line wraps under its stats, not under the hits (Pete, Dec 2 2026): "2-5 |" in its own cell.
+  assert.match(html, /class="fav-name" style="[^"]*white-space:nowrap[^"]*"><span class="fav-text" style="font-weight:bold;[^"]*">Carson Tucker<\/span><table[^>]*><tr><td[^>]*white-space:nowrap[^>]*><span class="fav-text fav-stat">2-5&nbsp;\|&nbsp;<\/span><\/td><td[^>]*white-space:normal[^>]*><span class="fav-text fav-stat">2 2B, RBI, 2 R, K<\/span><\/td><\/tr><\/table>/);
   // Right: team, then "DOUBLE-A SEASON" tiny and light, then the season line (Pete, Dec 1 2026).
   assert.match(html, />San Antonio Missions<\/span><div style="font-size:9px;[^"]*"><span class="fav-text" style="color:#9aa39d">DOUBLE-A SEASON<\/span><\/div><span class="fav-text fav-slash"[^>]*>\.270\/\.329\/\.363<\/span>/);
   // The school line only for another school's player; never the fan's own school.
-  assert.match(html, /class="fav-school" style="[^"]*text-align:right[^"]*">Mount Lebanon \(Pittsburgh, PA\)<\/td>/);
+  // ... right under the team (Pete, Dec 2 2026 markup).
+  assert.match(html, />Chicago Cubs<\/span><div class="fav-school" style="[^"]*">Mount Lebanon \(Pittsburgh, PA\)<\/div><div style="font-size:9px;/);
   assert.doesNotMatch(html, /Home School \(Town, AZ\)/);
   assert.match(html, />SEASON - Batters: AVG\/OBP\/SLG;&nbsp; Pitchers: ERA\/WHIP\/FIP</);
   // The plain-text part carries the school too.
