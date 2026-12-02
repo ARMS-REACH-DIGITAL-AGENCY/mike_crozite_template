@@ -43,7 +43,7 @@ test('region write-ups by week of the round: upsets, sweeps, next round (Pete, N
  // Game 3 week: next round's confirmed bracket matchup in the region, home over visitor, under a header.
  const week3=[...week2,game(3,1,1,2,1,128,2),game(3,2,3,4,64,65,3),game(4,1,1,3,1,64,null,{round:2,game_no:1})];
  const nx=selectTournamentEditorial(buildTournamentEditorial(week3,[],3,'2026-04-13T11:00:00Z'),1,3).regions!.find(r=>r.region===3)!;
- assert.equal(nx.kind,'next');assert.equal(nx.heading,'Region 3 · Round 2 matchups — starting Monday, April 13th');
+ assert.equal(nx.kind,'next');assert.equal(nx.heading,'Region 3 · Upcoming Matchups — Round 2 | April 13 – May 3');
  assert.deepEqual(nx.pairs,[{home:'No. 1 School 1',away:'No. 64 School 3'}]);
 });
 test('every school in a write-up carries its seed, city and state (Pete, Nov 29 2026)',()=>{

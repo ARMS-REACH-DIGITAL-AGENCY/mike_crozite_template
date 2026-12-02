@@ -211,7 +211,7 @@ function featureHtml(heading: string, f: GazetteFeature): string {
     + (imgs.length === 1 ? '<td width="50%"></td>' : '') + `</tr></table>` : '';
   return `<div style="padding:26px 0 24px;border-top:3px solid #202820;border-bottom:3px solid #202820;margin-bottom:18px"><div style="padding:0 22px">`
     + `<p style="margin:0 0 6px;font:bold 12px Arial,Helvetica,sans-serif;letter-spacing:.2em;color:#19583f;text-transform:uppercase">${esc(heading)}${f.kicker ? ` · ${esc(f.kicker)}` : ''}</p>`
-    + `<h2 style="margin:0 0 14px;font:bold 21px/1.2 Georgia,serif;text-align:left;text-transform:uppercase">${esc(f.title)}</h2></div>`
+    + `<h2 style="margin:0 0 14px;${H2}">${esc(f.title)}</h2></div>`
     + (f.image && f.inset == null ? `<div style="padding:0 0 16px">${f.video && safeUrl(f.video.url) ? `<a href="${esc(safeUrl(f.video.url)!)}" style="text-decoration:none">${pic(f.image.url, f.image.alt)}</a>`
         + `<p style="margin:8px 22px 0;font:bold 15px/1.35 Arial,Helvetica,sans-serif"><a href="${esc(safeUrl(f.video.url)!)}" style="color:#19583f;text-decoration:none">&#9654; ${esc(f.video.label)}</a></p>` : pic(f.image.url, f.image.alt)}</div>` : '')
     // Magazine style: the picture smaller, inside the story, the text wrapping beside it.
@@ -241,6 +241,8 @@ export function titleCase(text: string): string {
   return text.split(/(\[\[[^\]]*\]\])/).map((part) => part.startsWith('[[') ? part.replace(/\|([^\]]*)\]\]$/, (_m, label: string) => '|' + cap(label) + ']]') : cap(part)).join('');
 }
 const LINK = 'color:#19583f;font-weight:bold;text-decoration:underline';
+// A section headline (Pete, Dec 2 2026): bold, centered, all capitals, in at most two lines.
+const H2 = 'font:bold 19px/1.3 Arial,Helvetica,sans-serif;text-align:center;text-transform:uppercase;color:#111';
 const P = (text: string, extra = '', book?: LinkBook, font = '17px/1.7', seen?: Set<string>) => `<p style="margin:0 0 14px;font:${font} Georgia,serif${extra}">${linkTags(esc(text), book, LINK, seen)}</p>`;
 
 export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: string; text: string } {
@@ -266,15 +268,19 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
   const L = (t: string, color = '#19583f') => linkTags(esc(t), book, `color:${color};font-weight:bold;text-decoration:underline`, seen);
   const boardsLink = safeUrl(input.links.boards);
   const items = (list: { title: string; text: string }[]) => list.length ? `<div style="padding:0 22px">` + list.map((m) => `<p style="margin:0 0 4px;font:bold 15px/1.35 Arial,Helvetica,sans-serif;color:#19583f">${L(titleCase(m.title), '#19583f')}</p>${P(m.text, '', book, '15px/1.55', seen)}`).join('') + `</div>` : '';
-  // The header over a board's write-ups (Pete, Dec 1 2026: sleek, not a big banner):
-  // "REGION 1 · ROUND 5 MATCHUPS" small, bold and green, the start date under it.
-  const heading = (h?: string) => { if (!h) return ''; const [top, rest] = untag(h).split(' — ');
-    return `<div style="padding:10px 22px 10px"><div style="border-top:1px solid #c9cdc4;padding-top:12px;font:bold 13px/1.3 Arial,Helvetica,sans-serif;letter-spacing:.08em;color:#19583f;text-transform:uppercase">${esc(top)}</div>`
-      + (rest ? `<div style="margin-top:2px;font:13px/1.3 Arial,Helvetica,sans-serif;color:#646b60">${esc(rest.charAt(0).toUpperCase() + rest.slice(1))}</div>` : '') + `</div>`; };
-  // Next round's matchups, one column (Pete, Dec 1 2026): the home school across the width,
+  // The header over a board's write-ups (Pete, Dec 2 2026 markup): "UPCOMING MATCHUPS" bold and
+  // centered, "Round 5 | June 15 – July 5" under it, then the region's name over its matchups.
+  // Reads "Region 1 · Title — detail"; an older stored heading without those parts still shows.
+  const heading = (h?: string) => { if (!h) return ''; const t = untag(h);
+    const m = /^(Region \d+) · (.*?)(?: — (.*))?$/.exec(t);
+    const [region, title, rest] = m ? [m[1], m[2], m[3]] : ['', ...t.split(' — ')];
+    return `<div style="padding:12px 22px 2px;text-align:center"><div style="font:bold 17px/1.3 Arial,Helvetica,sans-serif;text-transform:uppercase;color:#111">${esc(title)}</div>`
+      + (rest ? `<div style="margin-top:3px;font:14px/1.3 Arial,Helvetica,sans-serif;color:#333">${esc(rest.charAt(0).toUpperCase() + rest.slice(1))}</div>` : '')
+      + (region ? `<div style="margin-top:16px;font:bold 16px/1.3 Arial,Helvetica,sans-serif;text-transform:uppercase;color:#111">${esc(region)}</div>` : '') + `</div>`; };
+  // Next round's matchups, one column in a thin box (Pete, Dec 1-2 2026): the home school across the width,
   // "vs." centered, the visitor across the width under it.
-  const matchups = (pairs: { home: string; away: string }[]) => pairs.length ? `<div style="padding:0 22px 12px">`
-    + pairs.map((m, i) => `<div style="padding:9px 0;${i ? 'border-top:1px solid #e3e5dc;' : ''}text-align:center;font:bold 14px/1.35 Arial,Helvetica,sans-serif;color:#202820">`
+  const matchups = (pairs: { home: string; away: string }[]) => pairs.length ? `<div style="margin:6px 22px 16px;border:1px solid #c9cdc4">`
+    + pairs.map((m, i) => `<div style="padding:9px 10px;${i ? 'border-top:1px solid #e3e5dc;' : ''}text-align:center;font:bold 14px/1.35 Arial,Helvetica,sans-serif;color:#202820">`
       + `<div>${L(m.home, '#202820')}</div><div style="margin:2px 0;font:11px/1 Arial,Helvetica,sans-serif;color:#646b60;letter-spacing:.08em">VS.</div><div>${L(m.away, '#202820')}</div></div>`).join('')
     + `</div>` : '';
   // The footer every Digest and Gazette shares (Pete, Dec 1 2026).
@@ -289,13 +295,13 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
     // favorites, 4. the home team's Fantasy article (with its board, the feature
     // promotion and the sponsor's thank-you), then the tournament's boards.
     // The stat sections sit 8px from the edge like the drawer's tables; their text keeps the 22px margin.
-    `<div style="padding:26px 0 24px;border-bottom:3px solid #202820"><div style="padding:0 22px"><h2 style="margin:0 0 4px;font:bold 21px/1.2 Georgia,serif;text-align:left;text-transform:uppercase">${esc(school)} Alumni Weekly Stats</h2><p style="margin:0 0 4px;text-align:left;font:bold 14px Arial,Helvetica,sans-serif">${esc(weekOf)}</p>`,
+    `<div style="padding:26px 0 24px;border-bottom:3px solid #202820"><div style="padding:0 22px"><h2 style="margin:0 0 4px;${H2}">${esc(school)} Alumni Weekly Stats</h2><p style="margin:0 0 4px;text-align:left;font:bold 14px Arial,Helvetica,sans-serif">${esc(weekOf)}</p>`,
     `<p style="margin:0 0 16px;text-align:left;font:12px Arial,Helvetica,sans-serif;color:#666">${esc(school)}'s ${input.alumniCount} active alumni. Your favorites are in bold.</p></div>`,
     alumni.html,
     `<div style="padding:0 22px"><p style="margin:0 0 14px;font:11px Arial,Helvetica,sans-serif;color:#666">OPS+ and FIP- come from each school's bracket game and show a dash for players outside ${esc(school)}'s.</p>`,
     drawer ? `<p style="margin:0;text-align:left;font:bold 13px Arial,Helvetica,sans-serif"><a href="${esc(drawer)}" style="color:#19583f">See each day of the week in the stat drawer →</a></p>` : '',
     `</div></div>`,
-    favs && input.favorites ? `<div style="padding:26px 0 24px;border-bottom:3px solid #202820"><div style="padding:0 22px"><h2 style="margin:0 0 4px;font:bold 21px/1.2 Georgia,serif;text-align:left;text-transform:uppercase">SuperFan Weekly Stats</h2>`
+    favs && input.favorites ? `<div style="padding:26px 0 24px;border-bottom:3px solid #202820"><div style="padding:0 22px"><h2 style="margin:0 0 4px;${H2}">SuperFan Weekly Stats</h2>`
       + `<p style="margin:0 0 16px;text-align:left;font:12px Arial,Helvetica,sans-serif;color:#666">Your ${input.favorites.count} favorites from outside ${esc(school)}.</p></div>\n${favs.html}`
       + (input.transactions?.length ? `<div style="padding:0 22px"><p style="margin:22px 0 8px;font:bold 13px Arial,Helvetica,sans-serif;letter-spacing:.06em;color:#19583f">YOUR FAVORITES' TRANSACTIONS</p></div>\n${TABLE}\n${HEAD('DATE', ['TRANSACTION'])}\n` +
         input.transactions.map((t) => `<tr><td valign=top style="padding:4px 0 4px 6px;font-size:12px">${esc(day(t.date, { month: 'short', day: 'numeric' }))}</td><td style="padding:4px 6px;font-size:12px;line-height:17px;white-space:normal">${esc(t.text)}</td></tr>`).join('\n') + '</table>' : '')
@@ -303,7 +309,7 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
     // The scoreboards run the full width of the newsletter (Pete, Nov 25 2026): each
     // picture sits outside the 22px text margins, the text around it stays inside.
     `<div style="padding:26px 22px 0"><p style="margin:0 0 8px;text-align:left;font:bold 12px Arial,Helvetica,sans-serif;letter-spacing:.2em;color:#19583f">${esc(school.toUpperCase())}'S WEEK</p>`,
-    `<h2 style="margin:0 0 14px;font:bold 21px/1.2 Georgia,serif;text-align:left;text-transform:uppercase"><span style="display:inline-block">${esc(untag(input.story.title))}</span></h2>${P(greeting, ';margin-bottom:6px')}`,
+    `<h2 style="margin:0 0 14px;${H2}"><span style="display:inline-block">${esc(untag(input.story.title).replace(/\.$/, ''))}</span></h2>${P(greeting, ';margin-bottom:6px')}`,
     // READ MORE after the setup line's "culminates with a bang!" (Pete, Nov 30 2026).
     ...input.story.paragraphs.map((p) => readMore(P(p, '', book, undefined, seen), input.links.readMore)),
     // The article's close belongs to the article, above the board (Pete, Nov 29 2026).
@@ -312,14 +318,14 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
     `</div>`,
     board ? `<div style="padding:6px 0 18px">${WIDE(board, input.scoreboardAlt || 'Scoreboard', boardsLink)}</div>` : '',
     `<div style="border-bottom:3px solid #202820"></div>`,
-    madness.length ? `<div style="padding:26px 0 24px;border-bottom:3px solid #202820"><div style="padding:0 22px"><h2 style="margin:0 0 4px;font:bold 21px/1.2 Georgia,serif;text-align:left;text-transform:uppercase">Bracket Madness Around the Country</h2>`
+    madness.length ? `<div style="padding:26px 0 24px;border-bottom:3px solid #202820"><div style="padding:0 22px"><h2 style="margin:0 0 4px;${H2}">Bracket Madness<br>Around the Country</h2>`
       + `<p style="margin:0 0 16px;text-align:left;font:13px Arial,Helvetica,sans-serif;color:#666">${esc(input.bracketMadness!.subtitle)}</p></div>`
       // One board per region, each followed by its write-ups (Pete, Nov 29 2026): Game 1 week the
       // upsets, Game 2 week the sweeps, Game 3 week next round's bracket matchups.
       + madness.map((b) => `<div style="padding:0 0 12px">${WIDE(b.url, b.alt, boardsLink)}</div>` + heading(b.heading) + matchups(b.pairs) + items(b.writeUps) + `<div style="height:18px"></div>`).join('') + `</div>` : '',
     // It Ain't Over Till It's Over (Pete, Nov 30 2026): four two-region leaderboards, each followed
     // by its Most Runs matchups; Connect, Contribute and Remember sit between them.
-    leaders.length ? `<div style="padding:26px 0 0"><div style="padding:0 22px"><h2 style="margin:0 0 4px;font:bold 21px/1.2 Georgia,serif;text-align:center;text-transform:uppercase">It Ain't Over Till It's Over</h2>`
+    leaders.length ? `<div style="padding:26px 0 0"><div style="padding:0 22px"><h2 style="margin:0 0 4px;${H2}">It Ain't Over Till It's Over</h2>`
       + `<p style="margin:0 0 16px;text-align:center;font:13px Arial,Helvetica,sans-serif;color:#666">${esc(input.runsLeaders!.subtitle)}</p></div></div>` : '',
     ...[0, 1, 2, 3].map((g) => {
       // Each leaderboard has an anchor; after its matchups, a button jumps to the next one inside

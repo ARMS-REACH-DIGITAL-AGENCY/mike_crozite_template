@@ -36,6 +36,7 @@ const alumni=(t:Team)=>tagSchool(t.id,alumniPlain(t));
 const teamHead=(t:Team)=>tagSchool(t.id,alumniPlain(t)+(t.seed>0?' (#'+t.seed+')':''));
 const teamFirst=(t:Team)=>teamHead(t)+(t.place?' of '+t.place:'');
 // "Monday, June 1st" (Pete, Dec 1 2026).
+const MD=(iso:string)=>new Date(iso.slice(0,10)+'T12:00:00Z').toLocaleDateString('en-US',{month:'long',day:'numeric',timeZone:'UTC'});
 const DAY=(iso:string)=>{const d=new Date(iso.slice(0,10)+'T12:00:00Z');const n=d.getUTCDate();
   return d.toLocaleDateString('en-US',{weekday:'long',month:'long',timeZone:'UTC'}).replace(/^(\w+) (\w+)$/,'$2, $1')+' '+n+(n%100>=11&&n%100<=13?'th':['th','st','nd','rd'][n%10]||'th');};
 // The round as fans name it, by how many schools are in it in the region.
@@ -199,6 +200,8 @@ export function selectTournamentEditorial(snapshot:ReturnType<typeof buildTourna
   // The write-ups under each region's Bracket Madness board (Pete, Nov 29 2026): a header, then
   // the facts with some color. Every school with its seed, city and state.
   const nextDay=snapshot.cutoff?DAY(snapshot.cutoff):'';
+  // The coming round's dates (Pete, Dec 2 2026: "Round 5 | June 15 – July 5"): three weeks from that Monday.
+  const monday=snapshot.cutoff?snapshot.cutoff.slice(0,10):'';
   // Pete, Dec 1 2026: "Use this sports page writing style" (his teammates write-up, teammatesText):
   // schools as their alumni teams, "the Delbarton Alumni (#58)", where they're from on first
   // mention (Pete, Nov 29 2026: seed, city and state), the stars, the dates, a question to the fan.
@@ -268,7 +271,7 @@ export function selectTournamentEditorial(snapshot:ReturnType<typeof buildTourna
     // News style (Pete, Dec 1 2026): "Region 1's Elite Eight is set."
     if(al&&al.alive>1)items.unshift({region:r,title:'Region '+r+'\'s '+ROUND_NAME(al.alive)+' is set',
       text:Word(al.alive)+' of the '+al.field+' Region '+r+' schools are still standing. '+ROUND_NAME(al.alive)+' play starts '+(nextDay||'next week')+', and only '+word(al.alive/2)+' will survive it. Who\'s your pick to make it out?'});
-    return {region:r,kind:'next' as const,heading:'Region '+r+' · Round '+(pairsR[0]?.round||'')+' matchups'+(nextDay?' — starting '+nextDay:''),
+    return {region:r,kind:'next' as const,heading:'Region '+r+' · Upcoming Matchups'+(pairsR[0]?' — Round '+pairsR[0].round+(monday?' | '+MD(monday)+' – '+MD(plusDays(monday,20)):''):''),
       pairs:pairsR.map(p=>({home:label(p.home),away:label(p.away)})),items};
   });
   // Under each region's Total Runs leaderboard (Pete, Nov 29 2026): the run race, then teammates
