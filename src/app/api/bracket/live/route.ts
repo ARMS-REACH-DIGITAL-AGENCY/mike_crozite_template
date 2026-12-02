@@ -7,6 +7,7 @@ import {
   allowClubResultFallback, isBracketGameDone as isDone, isBracketGameFinal as isFinal, isBracketGameType,
   missingScheduleGameIds, scheduleAuthority, type ScheduleFact,
 } from '@/lib/bracket/scheduleAuthority';
+import { SQL_INDY_LINES, SQL_INDY_LINE_DAYS, SQL_INDY_SCHEDULE, indyBat, indyBracketLeagues, indyPit } from '@/lib/bracket/indyBracketLines';
 
 // Live bracket lines: every game line (player_game_logs - the 10-minute MLB
 // feed plus the 4-hourly game-log sync, Arizona Fall League included) that a
@@ -114,7 +115,15 @@ export async function GET(req: NextRequest) {
         [alumni.map((r) => r.yatid), start, weeks * 7],
       )
       : { rows: [] as { yatid: string; days: number[] }[] };
-    const lineDays = new Map(firstLines.map((r) => [r.yatid, (r.days || []).map(Number).sort((a, b) => a - b)]));
+    // INDY lines (Pete, Dec 2 2026): only the leagues turned on (indyBracketLines.ts).
+    const indyLeagues = indyBracketLeagues();
+    const { rows: indyDays } = alumni.length && indyLeagues.length
+      ? await query<{ yatid: string; days: number[] }>(SQL_INDY_LINE_DAYS, [alumni.map((r) => r.yatid), start, weeks * 7, indyLeagues])
+      : { rows: [] as { yatid: string; days: number[] }[] };
+    const lineDays = new Map<string, number[]>();
+    for (const r of [...firstLines, ...indyDays]) {
+      lineDays.set(r.yatid, [...new Set([...(lineDays.get(r.yatid) || []), ...(r.days || []).map(Number)])].sort((a, b) => a - b));
+    }
     const offFrom = new Map<string, number>();
     const backOn = new Map<string, number>();
     const dayOf = (iso: string) => Math.round((Date.parse(`${iso}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86400000);
@@ -182,6 +191,9 @@ export async function GET(req: NextRequest) {
         [ids, start, weeks * 7],
       )
       : { rows: [] as LineRow[] };
+    const { rows: indyRows } = ids.length && indyLeagues.length
+      ? await query<LineRow>(SQL_INDY_LINES, [ids, start, weeks * 7, indyLeagues])
+      : { rows: [] as LineRow[] };
     // The same dated roster history used by the player Game Log. A current
     // flip-card club cannot be credited before the player joined it. Include
     // future/expired stints for identity of known gaps; the scorer only uses
@@ -208,6 +220,7 @@ export async function GET(req: NextRequest) {
     // for, from any line that carries the result (isWin).
     const clubNames = [...new Set([
       ...logRows.map((r) => text(r.team)),
+      ...indyRows.map((r) => text(r.team)),
       ...Object.values(clubStints).flat().filter(([from, to]) => from < weeks * 7 && (to == null || to >= 0)).map(([, , club]) => club),
       ...Object.values(roster).flat().map((p) => p[4]),
     ].filter(Boolean))];
@@ -253,6 +266,19 @@ export async function GET(req: NextRequest) {
         if (isFinal(r.status) && mine !== null && theirs !== null && mine !== theirs) result(club, Number(r.day), r.game, mine > theirs, Number(mine) - Number(theirs));
       }
     }
+    // INDY clubs: their league's schedule and final scores (iScore), the same
+    // way as the pro schedule above. Their game IDs never collide with MLB's.
+    const { rows: indySched } = clubNames.length && indyLeagues.length
+      ? await query<SchedRow>(SQL_INDY_SCHEDULE, [clubNames, start, weeks * 7, indyLeagues])
+      : { rows: [] as SchedRow[] };
+    for (const r of indySched) {
+      if (!isBracketGameType(r.game_type)) continue;
+      for (const [club, mine, theirs] of [[r.home, r.home_runs, r.away_runs], [r.away, r.away_runs, r.home_runs]] as const) {
+        if (!want.has(club)) continue;
+        (games[club] ||= []).push([Number(r.day), r.game, isDone(r.status) ? 1 : 0, isStarted(r.status) ? 1 : 0, r.start ? Date.parse(String(r.start)) || 0 : 0]);
+        if (isFinal(r.status) && mine !== null && theirs !== null && mine !== theirs) result(club, Number(r.day), r.game, mine > theirs, Number(mine) - Number(theirs));
+      }
+    }
     // The schedule decides whether a pro game is over: the 4-hourly game-log
     // sync stamps every line it saves "Final" with MLB's in-game isWin
     // (false until the game ends), so a line alone can call a game still
@@ -283,6 +309,15 @@ export async function GET(req: NextRequest) {
         (st ? st.done : isDone(r.status)) ? 1 : 0, text(r.level),
       ];
     });
+    // INDY lines: only from finished box scores (indyBracketLines.ts), at their team's level.
+    for (const r of indyRows) {
+      if (!isBracketGameType(r.game_type)) continue;
+      lines.push([
+        schoolOf.get(r.playerid)!, r.playerid, Number(r.day), r.stat_type === 'batting' ? 'b' : 'p',
+        r.stat_type === 'batting' ? indyBat(r.stats || {}) : indyPit(r.stats || {}), r.game, text(r.team),
+        1, text(r.level),
+      ]);
+    }
     // Clubs off the pro schedule (Fall League ...): the result on the lines -
     // never for a known game outside this window or one that isn't final.
     for (const r of clubRows) {
