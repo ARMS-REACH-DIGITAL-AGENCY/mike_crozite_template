@@ -21,9 +21,11 @@ MAX_BATCHES = 120
 PG_TIMEOUT = 90_000
 
 
-def execute(sql, params=()):
+def execute(sql, params=(), repeatable_read=False):
     with psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=30) as conn:
         with conn.cursor() as cursor:
+            if repeatable_read:
+                cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
             cursor.execute("SET LOCAL lock_timeout = '5s'")
             cursor.execute("SET LOCAL statement_timeout = '90000ms'")
             cursor.execute(sql, params)
@@ -71,6 +73,7 @@ def main():
             "configure and validate the 2027 season-source authority first"
         )
 
+    execute("SELECT public.assert_tbc_snapshot_publishable(%s)", (RUN_ID,))
     source = execute("""
         SELECT source_rows,unique_ids,quarantined_rows,status,source_sha256
         FROM public.tbc_players_full_feed_audit_runs WHERE run_id=%s
@@ -91,11 +94,19 @@ def main():
         WHERE source_run_id=%s
     """, (RUN_ID,))[0]
     if candidates == 0:
-        result = execute("SELECT * FROM public.prepare_tbc_player_hsid_candidates(%s)", (RUN_ID,))
+        result = execute("SELECT * FROM public.prepare_tbc_player_hsid_candidates(%s)", (RUN_ID,), repeatable_read=True)
         pulse("school_identity_prepared", result)
     elif candidates != source[0]:
         raise RuntimeError("Partial school identity candidate set: stop; do not publish")
     else:
+        verified = execute("""
+            SELECT EXISTS(SELECT 1 FROM public.tbc_candidate_preparation_evidence e
+              WHERE e.source_run_id=%s AND e.candidate_rows=%s
+                AND e.rule_version=public.tbc_hsid_rule_version()
+                AND e.context_sha256=public.tbc_hsid_identity_context())
+        """, (RUN_ID,source[0]))[0]
+        if not verified:
+            raise RuntimeError("Candidate context changed; capture a fresh source instead of replaying stale identity evidence")
         pulse("school_identity_prepared", {"resumed": True, "rows": candidates})
 
     # Publish the *same* immutable source snapshot, not a live feed that can
@@ -194,7 +205,12 @@ def main():
 
 if __name__ == "__main__":
     try:
-        main()
+        # Session lock prevents an archive/capture transaction from racing this publication.
+        with psycopg.connect(os.environ["DATABASE_URL"],connect_timeout=30,autocommit=True) as guard:
+            with guard.cursor() as cur:
+                cur.execute("SET lock_timeout='5s'")
+                cur.execute("SELECT pg_advisory_lock_shared(hashtext('yatstats_tbc_retention_v1'))")
+            main()
     except Exception as error:
         print(f"PLAYER_PUBLICATION_FAILED: {error}", file=sys.stderr, flush=True)
         try:

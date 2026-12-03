@@ -29,6 +29,15 @@ jobs:
         run: python -m py_compile scripts/promote-verified-tbc-player-feed.py
       - name: Install PostgreSQL client
         run: python -m pip install --quiet "psycopg[binary]>=3.2,<4"
+      - name: Verify P1/P2 migration is installed
+        run: |
+          python - <<'PY'
+          import os, psycopg
+          with psycopg.connect(os.environ['DATABASE_URL'],connect_timeout=30) as db:
+              with db.cursor() as cur:
+                  cur.execute("SELECT to_regclass('public.tbc_snapshot_archive_manifest') IS NOT NULL AND to_regprocedure('public.tbc_hsid_identity_context()') IS NOT NULL")
+                  if not cur.fetchone()[0]: raise RuntimeError('Apply reviewed P1/P2 migration before enabling this workflow')
+          PY
       - name: Verify indexed verified-school publication gate is installed
         run: |
           python - <<'PY'
@@ -96,32 +105,41 @@ jobs:
           run_id=uuid.uuid4()
           sha=hashlib.sha256(data).hexdigest()
           print("SOURCE_HTTP_200_BYTES",len(data),"UNIQUE_IDS",len(seen),"HEIGHT_QUOTE_REPAIRS",repaired,"HELD_ROWS",held,"SHA256",sha,flush=True)
-          # A repeated/partially processed identical source must resume its durable
-          # snapshot, not create a second competing 208K-row source run.
-          with psycopg.connect(os.environ["DATABASE_URL"],connect_timeout=30) as probe:
-              with probe.cursor() as cur:
+          # Inspect only the newest capture. Completed or archived snapshots are
+          # never replayed. Even an identical SHA must be freshly evaluated when
+          # a school/card/registry/rule dependency changes.
+          with psycopg.connect(os.environ["DATABASE_URL"],connect_timeout=30) as db:
+              with db.cursor() as cur:
+                  cur.execute("SET LOCAL lock_timeout='5s'")
+                  cur.execute("SET LOCAL statement_timeout='90000ms'")
+                  cur.execute("SELECT pg_advisory_xact_lock(hashtext('yatstats_tbc_retention_v1'))")
                   cur.execute("""
-                    SELECT a.run_id,COALESCE(r.completed,FALSE),COALESCE(f.completed,FALSE)
+                    SELECT a.run_id,COALESCE(r.completed,FALSE),COALESCE(f.completed,FALSE),
+                           e.rule_version,e.context_sha256,
+                           EXISTS(SELECT 1 FROM public.tbc_snapshot_archive_manifest m WHERE m.source_run_id=a.run_id),
+                           (SELECT count(*) FROM public.tbc_players_full_feed_audit_rows s WHERE s.run_id=a.run_id),
+                           (SELECT count(*) FROM public.tbc_player_hsid_candidates c WHERE c.source_run_id=a.run_id),
+                           a.source_sha256,a.source_rows,
+                           COALESCE(r.processed_valid_rows,0)
                     FROM public.tbc_players_full_feed_audit_runs a
                     LEFT JOIN public.tbc_player_raw_promotion_progress r ON r.source_run_id=a.run_id
                     LEFT JOIN public.tbc_flip_card_publication_progress f ON f.source_run_id=a.run_id
-                    WHERE a.source_sha256=%s AND a.source_rows=%s
-                    ORDER BY a.captured_at DESC LIMIT 1
-                  """,(sha,len(rows)))
+                    LEFT JOIN public.tbc_candidate_preparation_evidence e ON e.source_run_id=a.run_id
+                    ORDER BY a.captured_at DESC,a.run_id DESC LIMIT 1
+                  """)
                   previous=cur.fetchone()
-          if previous:
-              previous_id,raw_done,cards_done=previous
-              if raw_done and cards_done:
-                  print("FULLY_PUBLISHED_UNCHANGED_SOURCE_REVERIFY",previous_id,flush=True)
-                  with open(os.environ["GITHUB_OUTPUT"],"a") as output:
-                      print(f"run_id={previous_id}",file=output)
-                  sys.exit(0)
-              print("RESUMING_INCOMPLETE_SOURCE",previous_id,flush=True)
-              with open(os.environ["GITHUB_OUTPUT"],"a") as output:
-                  print(f"run_id={previous_id}",file=output)
-              sys.exit(0)
-          with psycopg.connect(os.environ["DATABASE_URL"],connect_timeout=30) as db:
-              with db.cursor() as cur:
+                  cur.execute("SELECT public.tbc_hsid_rule_version(),public.tbc_hsid_identity_context()")
+                  version,context=cur.fetchone()
+                  if previous:
+                      previous_id,raw_done,cards_done,old_version,old_context,archived,stored,candidates,old_sha,old_rows,processed=previous
+                      same=old_sha==sha and old_rows==len(rows) and stored==len(rows)
+                      unprepared=candidates==0 and processed==0 and not raw_done and not cards_done
+                      prepared=candidates==len(rows) and old_version==version and old_context==context
+                      if same and not archived and not (raw_done and cards_done) and (unprepared or prepared):
+                          print("RESUMING_CURRENT_VERIFIED_SOURCE",previous_id,flush=True)
+                          with open(os.environ["GITHUB_OUTPUT"],"a") as output:
+                              print(f"run_id={previous_id}",file=output)
+                          sys.exit(0)
                   cur.execute("""
                     CREATE TABLE IF NOT EXISTS public.tbc_players_full_feed_audit_runs (
                       run_id uuid PRIMARY KEY, captured_at timestamptz NOT NULL,
