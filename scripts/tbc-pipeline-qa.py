@@ -156,6 +156,17 @@ def main():
         # No prune is executed, even on QA, by this workflow.
         subprocess.run([sys.executable,"scripts/tbc-snapshot-retention.py","archive","--expected-branch",BRANCH,
                         "--run-id",OLDEST,"--create-qa-bucket"],env=env,check=True,timeout=600)
+        with db.transaction(force_rollback=True),db.cursor() as cur:
+            setup(cur)
+            cur.execute("SELECT source_rows,candidate_rows,archive_sha256 FROM public.tbc_snapshot_archive_manifest WHERE source_run_id=%s",(OLDEST,))
+            manifest=cur.fetchone()
+            require(manifest is not None and manifest[:2]==(208427,208427),"Oldest snapshot archive manifest missing or incomplete")
+            cur.execute("""DO $test$ BEGIN
+                BEGIN PERFORM public.assert_tbc_snapshot_publishable('c771515b-cd92-49a0-a6e8-bb045bd9d8fa');
+                  RAISE EXCEPTION 'archived replay was accepted' USING ERRCODE='XX000';
+                EXCEPTION WHEN raise_exception THEN NULL; END;
+              END $test$""")
+            pulse("archived_replay_rejected",run_id=OLDEST,archive_sha256=manifest[2])
         pulse("P1_P2_QA_ACCEPTANCE_COMPLETE")
 
 

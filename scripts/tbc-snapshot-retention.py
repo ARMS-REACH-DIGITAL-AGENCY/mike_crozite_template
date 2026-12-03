@@ -74,6 +74,7 @@ def settings(cur, branch, exclusive=False):
     require(actual == (branch, PROJECT), "Wrong database branch/project")
     cur.execute("SET LOCAL statement_timeout='180s'")
     cur.execute("SET LOCAL lock_timeout='5s'")
+    cur.execute("SET LOCAL timezone='UTC'")
     if exclusive:
         cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (LOCK,))
 
@@ -174,11 +175,15 @@ def verify_rows(cur,run_id,directory,meta,compare_live=True):
         cur.execute(sql.SQL("SELECT count(*),count(DISTINCT payload->>'playerid'),count(*) FILTER(WHERE payload->>%s IS DISTINCT FROM %s) FROM {}").format(sql.Identifier(tmp)),(key,run_id))
         count,unique,wrong_run=cur.fetchone()
         require(count==unique==meta["tables"][dataset]["rows"]==meta["source"]["source_rows"] and not wrong_run,"Restore count/ID mismatch")
+        # Index the restored IDs before provenance verification. The oldest
+        # capture supports more than 206,000 school links.
+        cur.execute(sql.SQL("CREATE UNIQUE INDEX ON {} ((payload->>'playerid'))").format(sql.Identifier(tmp)))
+        cur.execute(sql.SQL("ANALYZE {}").format(sql.Identifier(tmp)))
         # Reconstruct typed table rows; compare all archived fields, preserving
         # NULLs and exact historical values even after later nullable columns.
         cur.execute(sql.SQL("""SELECT count(*) FROM {} a
           CROSS JOIN LATERAL jsonb_populate_record(NULL::public.{},a.payload) restored
-          WHERE NOT (to_jsonb(restored) @> a.payload)""").format(sql.Identifier(tmp),sql.Identifier(table)))
+          WHERE (SELECT jsonb_object_agg(k.key,to_jsonb(restored)->k.key) FROM jsonb_object_keys(a.payload) AS k(key)) IS DISTINCT FROM a.payload""").format(sql.Identifier(tmp),sql.Identifier(table)))
         require(cur.fetchone()[0]==0,"Typed restore differs from archived fields")
         if compare_live:
             cur.execute(sql.SQL("""WITH live AS MATERIALIZED (
@@ -198,10 +203,15 @@ def verify_rows(cur,run_id,directory,meta,compare_live=True):
     require(cur.fetchone()[0]==0,"School-link provenance missing from archive")
     # A current verified assignment may legitimately supersede a historical
     # matched HSID. Preserve both; never 'repair' a verified assignment here.
-    cur.execute("SELECT count(*) FROM public.tbc_player_verified_school_links WHERE source_run_id=%s",(run_id,))
+    cur.execute("""SELECT count(*),
+           count(*) FILTER(WHERE (c.payload->>'matched_hsid')::int IS DISTINCT FROM l.hsid)
+         FROM public.tbc_player_verified_school_links l
+         JOIN restore_candidates c ON c.payload->>'playerid'=l.playerid
+         WHERE l.source_run_id=%s""",(run_id,))
+    links,corrected=cur.fetchone()
     return {"source_rows":meta["tables"]["source"]["rows"],
             "candidate_rows":meta["tables"]["candidates"]["rows"],
-            "provenance_links":cur.fetchone()[0],"exact_restore":True}
+            "provenance_links":links,"historical_hsid_differences":corrected,"exact_restore":True}
 
 
 def private_bucket(client,bucket):
