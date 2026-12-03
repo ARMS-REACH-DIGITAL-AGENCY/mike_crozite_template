@@ -39,8 +39,8 @@ export type GazetteTables = {
   batters: GazetteBatRow[]; pitchers: GazettePitchRow[];
   /** The school's weekly OPS+ / FIP- from its stored game (null: a dash). */
   teamOpsPlus: number | null; teamFipMinus: number | null;
-  /** Total club W-L over every listed player, or null for a dash-free 0-0. */
-  totalWl: [number, number];
+  /** Stored-school club W-L total; null for a collection of favorites without an official team total. */
+  totalWl: [number, number] | null;
 };
 export type WeeklyGazetteInput = {
   subject: string;
@@ -98,7 +98,7 @@ const day = (iso: string, opts: Intl.DateTimeFormatOptions) => new Date(iso + 'T
 const rate = (v: number) => v.toFixed(3).replace(/^0(?=\.)/, '').replace(/^-0(?=\.)/, '-');
 const ipOf = (outs: number) => `${Math.floor(outs / 3)}.${outs % 3}`;
 const dash = (v: number | null | undefined) => (v == null ? '—' : String(Math.round(v)));
-const wlText = (wl: [number, number] | null) => (wl ? `${wl[0]}-${wl[1]}` : '0-0');
+const wlText = (wl: [number, number] | null, missing = '0-0') => (wl ? `${wl[0]}-${wl[1]}` : missing);
 
 // The stat tables are the stat drawer's own grid on a phone (Pete, Nov 25 2026:
 // "an identical copy of the stat drawer"), so Batters and Pitchers line up column
@@ -159,7 +159,8 @@ const fitCells = (cells: string[], cols: Col[], bold: boolean) => cells.map((htm
 });
 const fitRow = (cells: string[], cols: Col[], bold: boolean) => fitCells(cells, cols, bold).join('');
 
-function tables(t: GazetteTables): { html: string; text: string[] } {
+function tables(t: GazetteTables, favorites = false): { html: string; text: string[] } {
+  const missingWl = favorites ? '—' : '0-0';
   const bat = [GRID, gridHead('BATTERS', BAT_COLS)];
   const text: string[] = [['BATTERS', ...BAT_COLS.map(c => c.label)].join(' | ')];
   // Plain-text editions use exactly the same ordered numeric cells as HTML.
@@ -167,11 +168,11 @@ function tables(t: GazetteTables): { html: string; text: string[] } {
   const sum = Array(9).fill(0);
   for (const row of t.batters) {
     row.b.forEach((v, i) => { sum[i] += v; });
-    const values = [goldCell(dash(row.b[0] > 0 ? row.opsPlus : null)), ...batCells(row.b), cell(wlText(row.wl))];
+    const values = [goldCell(dash(row.b[0] > 0 ? row.opsPlus : null)), ...batCells(row.b), cell(wlText(row.wl, missingWl))];
     bat.push(rowOpen(row.bold) + nameCell(row) + fitRow(values, BAT_COLS, !!row.bold) + '</tr>');
     text.push(textRow(row.name, values));
   }
-  const batTotal = [goldCell(dash(t.teamOpsPlus)), ...batCells(sum), cell(wlText(t.totalWl))];
+  const batTotal = [goldCell(dash(t.teamOpsPlus)), ...batCells(sum), cell(wlText(t.totalWl, missingWl))];
   bat.push(totalRow('BATTERS', fitCells(batTotal, BAT_COLS, true)) + '</table>');
   text.push(textRow('BATTERS', batTotal));
   const pit = [GRID, gridHead('PITCHERS', PIT_COLS)];
@@ -181,11 +182,11 @@ function tables(t: GazetteTables): { html: string; text: string[] } {
   for (const row of t.pitchers) {
     (Object.keys(tot) as (keyof typeof tot)[]).forEach((key) => { tot[key] += row[key]; });
     if (row.fip != null && row.outs) { fipSum += row.fip * row.outs; fipOuts += row.outs; }
-    const values = [goldCell(dash(row.outs > 0 ? row.fipMinus : null)), ...pitchCells(row, row.outs ? row.fip : null), cell(wlText(row.wl))];
+    const values = [goldCell(dash(row.outs > 0 ? row.fipMinus : null)), ...pitchCells(row, row.outs ? row.fip : null), cell(wlText(row.wl, missingWl))];
     pit.push(rowOpen(row.bold) + nameCell(row) + fitRow(values, PIT_COLS, !!row.bold) + '</tr>');
     text.push(textRow(row.name, values));
   }
-  const pitTotal = [goldCell(dash(t.teamFipMinus)), ...pitchCells(tot, fipOuts ? fipSum / fipOuts : null), cell(wlText(t.totalWl))];
+  const pitTotal = [goldCell(dash(t.teamFipMinus)), ...pitchCells(tot, !favorites && fipOuts ? fipSum / fipOuts : null), cell(wlText(t.totalWl, missingWl))];
   pit.push(totalRow('PITCHERS', fitCells(pitTotal, PIT_COLS, true)) + '</table>');
   text.push(textRow('PITCHERS', pitTotal));
   const key = clubWlKey('week');
@@ -249,7 +250,7 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
   const issue = day(input.issueDateISO, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
   const greeting = input.firstName ? `Hi ${input.firstName},` : 'Hi,';
   const alumni = tables(input.alumni);
-  const favs = input.favorites ? tables(input.favorites.tables) : null;
+  const favs = input.favorites ? tables(input.favorites.tables, true) : null;
   const drawer = safeUrl(input.links.statDrawer);
   const sponsorLink = input.sponsor?.link && safeUrl(input.sponsor.link.url) ? input.sponsor.link : undefined;
   // The sponsor's words, with its site's name made a link where it appears.
@@ -293,11 +294,11 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
     `<div style="padding:26px 0 24px;border-bottom:3px solid #202820"><div style="padding:0 22px"><h2 style="margin:0 0 4px;${H2}">${esc(school)} Alumni Weekly Stats</h2><p style="margin:0 0 4px;text-align:left;font:bold 14px Arial,Helvetica,sans-serif">${esc(weekOf)}</p>`,
     `<p style="margin:0 0 16px;text-align:left;font:12px Arial,Helvetica,sans-serif;color:#666">${esc(school)}'s ${input.alumniCount} active alumni. Your favorites are in bold.</p></div>`,
     alumni.html,
-    `<div style="padding:0 22px"><p style="margin:0 0 14px;font:11px Arial,Helvetica,sans-serif;color:#666">OPS+ and FIP- come from each school's bracket game and show a dash for players outside ${esc(school)}'s.</p>`,
+    `<div style="padding:0 22px"><p style="margin:0 0 14px;font:11px Arial,Helvetica,sans-serif;color:#666">OPS+ and FIP- come from each player's stored tournament Stat Ledger.</p>`,
     drawer ? `<p style="margin:0;text-align:left;font:bold 13px Arial,Helvetica,sans-serif"><a href="${esc(drawer)}" style="color:#19583f">See each day of the week in the stat drawer →</a></p>` : '',
     `</div></div>`,
     favs && input.favorites ? `<div style="padding:26px 0 24px;border-bottom:3px solid #202820"><div style="padding:0 22px"><h2 style="margin:0 0 4px;${H2}">SuperFan Weekly Stats</h2>`
-      + `<p style="margin:0 0 16px;text-align:left;font:12px Arial,Helvetica,sans-serif;color:#666">Your ${input.favorites.count} favorites from outside ${esc(school)}.</p></div>\n${favs.html}`
+      + `<p style="margin:0 0 16px;text-align:left;font:12px Arial,Helvetica,sans-serif;color:#666">Your ${input.favorites.count} favorites from outside ${esc(school)}. OPS+, FIP- and W-L are shown for players in the tournament.</p></div>\n${favs.html}`
       + (input.transactions?.length ? `<div style="padding:0 22px"><p style="margin:22px 0 8px;font:bold 13px Arial,Helvetica,sans-serif;letter-spacing:.06em;color:#19583f">YOUR FAVORITES' TRANSACTIONS</p></div>\n${TABLE}\n${HEAD('DATE', ['TRANSACTION'])}\n` +
         input.transactions.map((t) => `<tr><td valign=top style="padding:4px 0 4px 6px;font-size:12px">${esc(day(t.date, { month: 'short', day: 'numeric' }))}</td><td style="padding:4px 6px;font-size:12px;line-height:17px;white-space:normal">${esc(t.text)}</td></tr>`).join('\n') + '</table>' : '')
       + `</div>` : '',
