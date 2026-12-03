@@ -1,0 +1,64 @@
+name: TBC snapshot archival (no automatic deletion)
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [plan, archive, verify]
+        default: plan
+      run_id:
+        description: 'Explicit eligible source run ID for archive or verify'
+        required: false
+        type: string
+      allow_superseded:
+        description: 'Explicitly approved superseded snapshot'
+        type: boolean
+        default: false
+  schedule:
+    - cron: '15 5 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: tbc-players-verified-publication
+  cancel-in-progress: false
+jobs:
+  archive:
+    if: github.ref == 'refs/heads/Easter-NEWS' && (github.event_name == 'workflow_dispatch' || vars.TBC_ARCHIVE_ENABLED == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      TBC_ARCHIVE_BUCKET: ${{ vars.TBC_ARCHIVE_BUCKET }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: us-west-2
+      MODE: ${{ inputs.mode || 'plan' }}
+      RUN_ID: ${{ inputs.run_id }}
+      ALLOW_SUPERSEDED: ${{ inputs.allow_superseded }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --quiet 'psycopg[binary]>=3.2,<4' 'boto3>=1.36,<2'
+      - name: Plan or archive a verified eligible run
+        run: |
+          set -eu
+          SCRIPT=scripts/tbc-snapshot-retention.py
+          BRANCH=br-polished-lab-a4i35u5j
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            python "$SCRIPT" plan --expected-branch "$BRANCH" > "$RUNNER_TEMP/retention-plan.json"
+            # At most one older completed snapshot per scheduled run, never delete.
+            RUN_ID=$(python -c 'import json,sys; print(next((r["run_id"] for r in json.load(open(sys.argv[1])) if r["disposition"]=="archive_completed" and not r["archived"]), ""))' "$RUNNER_TEMP/retention-plan.json")
+            if [ -z "$RUN_ID" ]; then echo "No eligible unarchived completed snapshot"; exit 0; fi
+            MODE=archive
+          fi
+          if [ "$MODE" = plan ]; then
+            python "$SCRIPT" plan --expected-branch "$BRANCH"
+          elif [ "$ALLOW_SUPERSEDED" = true ]; then
+            python "$SCRIPT" "$MODE" --expected-branch "$BRANCH" --run-id "$RUN_ID" --allow-superseded
+          else
+            python "$SCRIPT" "$MODE" --expected-branch "$BRANCH" --run-id "$RUN_ID"
+          fi

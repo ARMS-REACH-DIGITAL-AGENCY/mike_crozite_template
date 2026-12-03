@@ -105,8 +105,8 @@ jobs:
           run_id=uuid.uuid4()
           sha=hashlib.sha256(data).hexdigest()
           print("SOURCE_HTTP_200_BYTES",len(data),"UNIQUE_IDS",len(seen),"HEIGHT_QUOTE_REPAIRS",repaired,"HELD_ROWS",held,"SHA256",sha,flush=True)
-          # Inspect only the newest capture. Completed or archived snapshots are
-          # never replayed. Even an identical SHA must be freshly evaluated when
+          # Inspect only the newest capture. Archived or superseded snapshots are
+          # never replayed. Reverify a complete current capture only if its inputs still match. Even an identical SHA must be freshly evaluated when
           # a school/card/registry/rule dependency changes.
           with psycopg.connect(os.environ["DATABASE_URL"],connect_timeout=30) as db:
               with db.cursor() as cur:
@@ -135,8 +135,8 @@ jobs:
                       same=old_sha==sha and old_rows==len(rows) and stored==len(rows)
                       unprepared=candidates==0 and processed==0 and not raw_done and not cards_done
                       prepared=candidates==len(rows) and old_version==version and old_context==context
-                      if same and not archived and not (raw_done and cards_done) and (unprepared or prepared):
-                          print("RESUMING_CURRENT_VERIFIED_SOURCE",previous_id,flush=True)
+                      if same and not archived and (unprepared or prepared):
+                          print("REVERIFY_CURRENT_UNCHANGED_SOURCE" if raw_done and cards_done else "RESUMING_CURRENT_VERIFIED_SOURCE",previous_id,flush=True)
                           with open(os.environ["GITHUB_OUTPUT"],"a") as output:
                               print(f"run_id={previous_id}",file=output)
                           sys.exit(0)
