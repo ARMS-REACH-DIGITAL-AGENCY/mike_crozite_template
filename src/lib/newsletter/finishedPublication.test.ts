@@ -53,6 +53,12 @@ function database(facts = fixture()) {
     // Where names link (Pete, Dec 1 2026): saved school addresses, and favorites' schools.
     if (sql.includes(' FROM school_success ')) return { rows: values[0].map((hsid: number) => ({ hsid, microsite_url: `https://school-${hsid}.example.invalid` })) };
     if (sql.includes(' FROM yat_school_links ')) return { rows: [] };
+    if (sql.includes('FROM weekly_player_totals t ')) {
+      assert.match(sql, /l\.period_start=t\.period_start AND l\.season_key=t\.season_key AND l\.yatid=t\.yatid/);
+      assert.equal(values[0], facts.ready.period_start);
+      assert.equal(values[2], facts.ready.season_key);
+      return { rows: (facts.rows.weekly_player_totals || []).filter(row => values[1].includes(row.yatid)) };
+    }
     for (const [name, rows] of Object.entries(facts.rows)) if (sql.includes(' FROM ' + name + ' ')) {
       if (name === 'daily_stat_lines') return { rows: rows.filter(row => values[1].includes(row.yatid)) };
       return { rows };
@@ -203,9 +209,9 @@ test('no favorites and favorites with no appearances remain distinct; HTML is es
 test('the Gazette follows the approved TEST 3 proof (Pete, Nov 24 2026; docs/newsletter-reference/)', () => {
   const facts = fixture();
   facts.ready = { ...facts.ready, cadence: 'weekly', period_start: '2026-03-23', period_end: '2026-03-29', cutoff_at: '2026-03-30T11:00:00Z', week: 1,
-    row_counts: { weekly_player_lines: 3, weekly_box_scores: 1, weekly_player_totals: 2 } };
+    row_counts: { weekly_player_lines: 3, weekly_box_scores: 1, weekly_player_totals: 5 } };
   facts.rows.daily_stat_lines = []; facts.rows.daily_game_stories = []; facts.rows.daily_game_scores = [];
-  facts.selection.favorites = ['YAT000001', 'YAT000009'];
+  facts.selection.favorites = ['YAT000001', 'YAT000009', 'YAT000010', 'YAT000011', 'YAT000012'];
   facts.recipient = { ...facts.recipient, is_superfan: true };
   facts.presentation = { baseUrl: 'https://hamilton.az.yatstats.com/', schoolLocation: 'Chandler, AZ',
     gazette: { mastheadUrl: 'https://hamilton.az.yatstats.com/gazette-masthead.jpg', teamLogoBase: 'https://hamilton.az.yatstats.com/logo/' } };
@@ -217,7 +223,13 @@ test('the Gazette follows the approved TEST 3 proof (Pete, Nov 24 2026; docs/new
   ];
   facts.rows.weekly_player_totals = [
     { period_start: '2026-03-23', yatid: 'YAT000001', player_name: 'Cody Bellinger', teamid: '20', bat: [13, 11, 4, 0, 1, 0, 2, 0, 0], pit: null, pitcher: false },
-    { period_start: '2026-03-23', yatid: 'YAT000009', player_name: 'Kevin Ginkel', teamid: '29', bat: [0, 0, 0, 0, 0, 0, 0, 0, 0], pit: [9, 0, 2, 0, 6, 3, 1, 1, 0, 0], pitcher: true },
+    { period_start: '2026-03-23', yatid: 'YAT000009', player_name: 'Kevin Ginkel', teamid: '29', bat: [0, 0, 0, 0, 0, 0, 0, 0, 0], pit: [9, 0, 2, 0, 6, 3, 1, 1, 0, 0], pitcher: true, ledger_stats: null },
+    { period_start: '2026-03-23', yatid: 'YAT000010', player_name: 'Spencer Torkelson', teamid: '17', bat: [24,23,5,1,0,1,1,0,0], pit: null, pitcher: false,
+      ledger_stats: { bat: [24,23,5,1,0,1,1,0,0], pit: 0, ops_plus: 93, fip_minus: null, club_wl: [5,1] } },
+    { period_start: '2026-03-23', yatid: 'YAT000011', player_name: 'Paul Skenes', teamid: '22', bat: [0,0,0,0,0,0,0,0,0], pit: [9,0,2,0,6,3,1,1,0,0], pitcher: true,
+      ledger_stats: { bat: 0, pit: [9,0,2,0,6,3,1,1,2.13], ops_plus: null, fip_minus: 55, club_wl: [2,4] } },
+    { period_start: '2026-03-23', yatid: 'YAT000012', player_name: 'Idle Player', teamid: '23', bat: [0,0,0,0,0,0,0,0,0], pit: null, pitcher: false,
+      ledger_stats: { bat: [0,0,0,0,0,0,0,0,0], pit: 0, ops_plus: 0, fip_minus: null, club_wl: [0,0] } },
   ];
   const table = (total: string) => ({ columns: [], rows: [], totals: ['Totals', '', '0', '0', '0', '0', '0', '0', '0', '0', '0', total] });
   facts.rows.weekly_box_scores = [{ period_start: '2026-03-23', season_key: '2027', region: 7, game_id: 385, home_hsid: 5004, away_hsid: 7,
@@ -231,7 +243,7 @@ test('the Gazette follows the approved TEST 3 proof (Pete, Nov 24 2026; docs/new
   // then the home team's article, closing with the sponsor's thank-you and "See you online!".
   const order = ['Yataboy Gazette', 'HAMILTON', 'Chandler, Arizona', 'WEEKLY EDITION · WEEK 1', 'Monday, March 30, 2026', 'Hamilton Alumni Weekly Stats',
     'Week of March 23–March 29, 2026', 'Hamilton\'s 3 active alumni. Your favorites are in bold.', '>BATTERS<', '>PITCHERS<', 'See each day of the week in the stat drawer',
-    'SuperFan Weekly Stats', 'Your 1 favorites from outside Hamilton.', 'HAMILTON\'S WEEK',
+    'SuperFan Weekly Stats', 'Your 4 favorites from outside Hamilton.', 'HAMILTON\'S WEEK',
     '>Hamilton falls to Other School, 4-3<', 'Hi Fixture,', 'leads the series 1-0', 'Leading the way for the Huskies',
     'As always, this version of the YAT-A-BOY Weekly Gazette includes our three Connect, Contribute, and Remember Feature stories.', 'And finally, a special thanks needs to go out to your home team', '>peteismyagent.com</a>', 'See you online!'];
   let at = -1;
@@ -265,8 +277,14 @@ test('the Gazette follows the approved TEST 3 proof (Pete, Nov 24 2026; docs/new
   // Favorites: only those outside the home school (Bellinger is already in bold above).
   const favTable = result.html.slice(result.html.indexOf('SuperFan Weekly Stats'), result.html.indexOf('S WEEK'));
   assert.doesNotMatch(favTable, /Bellinger/);
-  // Favorites: dashes for OPS+/FIP-, their own week; no FIP on file for a pitcher: a dash.
-  assert.match(cells, /\|Ginkel\|—\|3\.0\|3\|1\|1\|0\|2\|0\|6\|1\.667\|3\.00\|—\|0-0/);
+  // Same frozen ledger for tournament favorites, ordinary counting stats only outside the field.
+  assert.match(cells, /\|Ginkel\|—\|3\.0\|3\|1\|1\|0\|2\|0\|6\|1\.667\|3\.00\|—\|—/);
+  assert.match(cells, /\|Torkelson\|93\|23\|5\|1\|0\|1\|1\|0\|0\|\.250\|\.391\|\.641\|5-1/);
+  assert.match(cells, /\|Skenes\|55\|3\.0\|3\|1\|1\|0\|2\|0\|6\|1\.667\|3\.00\|2\.13\|2-4/);
+  assert.match(cells, /\|Player\|—\|0\|0\|0\|0\|0\|0\|0\|0\|\.000\|\.000\|\.000\|0-0/);
+  assert.ok(result.text.includes('Torkelson | 93 | 23 | 5 | 1 | 0 | 1 | 1 | 0 | 0 | .250 | .391 | .641 | 5-1'));
+  assert.ok(result.text.includes('Ginkel | — | 3.0 | 3 | 1 | 1 | 0 | 2 | 0 | 6 | 1.667 | 3.00 | — | —'));
+  assert.ok(result.text.includes('Skenes | 55 | 3.0 | 3 | 1 | 1 | 0 | 2 | 0 | 6 | 1.667 | 3.00 | 2.13 | 2-4'));
   assert.doesNotMatch(result.html, /TEST REPLAY|pipeline|commissioner/i);
   assert.equal(result.layoutVersion, 'gazette-drawer-v3');
   // Pete, Nov 24 2026: the favorites' transactions that week, in MLB's words.
@@ -281,8 +299,10 @@ test('the Gazette follows the approved TEST 3 proof (Pete, Nov 24 2026; docs/new
   const db = database(facts);
   return readFinishedEdition(db, { ...request, cadence: 'weekly', date: '2026-03-23' }).then(read => {
     assert.equal(read.rows.weekly_player_lines.length, 3);
-    assert.deepEqual(read.selection.favorites, ['YAT000001', 'YAT000009']);
-    assert.equal(read.rows.weekly_player_totals?.length, 2);
+    assert.deepEqual(read.selection.favorites, ['YAT000001', 'YAT000009', 'YAT000010', 'YAT000011', 'YAT000012']);
+    assert.equal(read.rows.weekly_player_totals?.length, 5);
+    assert.equal(read.rows.weekly_player_totals?.find(row=>row.yatid==='YAT000010')?.ledger_stats.ops_plus,93);
+    assert.equal(read.rows.weekly_player_totals?.find(row=>row.yatid==='YAT000009')?.ledger_stats,null);
   });
 });
 
