@@ -40,3 +40,9 @@ export function canDeliverDay(day:string,control:{enabled:boolean;first_report_d
   return checkpoint.report_date===day&&checkpoint.branch_id===QA_BRANCH&&checkpoint.phase==='awaiting_review'&&checkpoint.audit_status==='passed'
     && Date.parse(checkpoint.effective_at)===Date.parse(day+'T11:00:00Z')+86400000;
 }
+
+// Owner-authorized 2026-12-03 simulation-only distribution: 16 with favorites,
+// 14 newly excluded plus the original 9 excluded. Never auto-expand this list.
+export function hasApprovedRecipientCounts(counts: {approved:number;excluded:number}|undefined): counts is {approved:number;excluded:number} {
+  return counts?.approved===16 && counts.excluded===23;
+}
