@@ -18,7 +18,7 @@ async function request(payload) {
 }
 async function preflight(){
   const {http,result}=await request({action:'preflight'});
-  if(http!==200||!result?.ok||result.mode!=='preflight'||result.approved!==30||result.excluded!==9||result.contactLookupVerified!==true||result.emailsSent!==0) {
+  if(http!==200||!result?.ok||result.mode!=='preflight'||result.approved!==16||result.excluded!==23||result.contactLookupVerified!==true||result.emailsSent!==0) {
     const code=typeof result?.error==='string'&&/^[a-z_]{1,80}$/.test(result.error)?result.error:'unexpected_response';
     throw Error('Existing server sender preflight failed: HTTP '+http+' '+code);
   }
@@ -44,7 +44,7 @@ async function main(){
        if(!c)throw Error('Missing owner approval');
        if(c.enabled!==verified.enabled || c.first_report_date!==verified.firstReportDate)throw Error('Delivery approval changed since preflight');
        const {rows:[counts]}=await db.query('SELECT count(*) FILTER(WHERE approved)::int AS approved,count(*) FILTER(WHERE NOT approved)::int AS excluded FROM public.rehearsal_email_recipient_policy');
-       if(counts.approved!==30||counts.excluded!==9)throw Error('Approved recipient snapshot changed');
+       if(counts.approved!==16||counts.excluded!==23)throw Error('Approved recipient snapshot changed');
        let first=c.first_report_date;
        if(!c.enabled){
          if(first!==null)throw Error('Delivery deliberately paused; do not re-enable automatically');
@@ -54,7 +54,7 @@ async function main(){
          if(rowCount!==1)throw Error('Activation race');
        }
        await db.query('COMMIT');
-       console.log(JSON.stringify({sender:'existing_highlevel',firstReportDate:first,approved:30,excluded:9,backfill:false}));
+       console.log(JSON.stringify({sender:'existing_highlevel',firstReportDate:first,approved:16,excluded:23,backfill:false}));
      }catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}finally{db.release();}
      return;
    }
@@ -64,9 +64,9 @@ async function main(){
    const {rows:[cp]}=await pool.query("SELECT report_date::text,phase,evidence->'audit'->>'status' AS audit FROM public.bracket_rehearsal_days WHERE season_key='2027' ORDER BY report_date DESC LIMIT 1");
    if(cp?.report_date!==day||cp.phase!=='awaiting_review'||cp.audit!=='passed')throw Error('Latest audited checkpoint required');
    const {rows:addresses}=await pool.query('SELECT email FROM public.rehearsal_email_recipient_policy WHERE approved ORDER BY email');
-   if(addresses.length!==30)throw Error('Approved recipient count changed');
+   if(addresses.length!==16)throw Error('Approved recipient count changed');
    const expectedCadences=new Date(day+'T00:00:00Z').getUTCDay()===0?['daily','weekly']:['daily'];
-   const counts={day,approved:addresses.length,excluded:9,expected:addresses.length*expectedCadences.length,statuses:{},transportErrors:0};
+   const counts={day,approved:addresses.length,excluded:23,expected:addresses.length*expectedCadences.length,statuses:{},transportErrors:0};
    for(const {email} of addresses){
      try{
        const {http,result}=await request({action:'deliver',day,email});
