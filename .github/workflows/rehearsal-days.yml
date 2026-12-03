@@ -1,4 +1,5 @@
 # TEST-ONLY: runs the 2026 replay on GitHub's servers, so no agent workspace is needed.
+# Dec 3: resume the unchanged RUN_THROUGH target after syncing the approved sender guard from production.
 #
 # How to run (Pete): edit rehearsal/RUN_THROUGH on branch
 # test/2026-production-parity-20261121 in GitHub's website, put the last day to

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {canDeliverDay,parseDeliveryRequest,verifiedHost,QA_BRANCH,QA_ENDPOINT,LIVE_ENDPOINT} from './rehearsalDeliveryGuard';
+import {hasApprovedRecipientCounts,canDeliverDay,parseDeliveryRequest,verifiedHost,QA_BRANCH,QA_ENDPOINT,LIVE_ENDPOINT} from './rehearsalDeliveryGuard';
 test('request allows only preflight or a normalized address and exact historical day, no user-supplied subject/body',()=>{
   assert.deepEqual(parseDeliveryRequest({action:'preflight'}),{action:'preflight'});
   const input={action:'deliver',day:'2026-04-01',email:'test@example.invalid'};
@@ -26,4 +26,11 @@ test('database host guard never permits production as QA or QA as live',()=>{
   assert.match(verifiedHost('postgres://user:password@'+QA_ENDPOINT+'-pooler.example.invalid/db',QA_ENDPOINT),new RegExp(QA_ENDPOINT+'\\.'));
   assert.throws(()=>verifiedHost('postgres://user:password@'+LIVE_ENDPOINT+'.example.invalid/db',QA_ENDPOINT));
   assert.throws(()=>verifiedHost('postgres://user:password@'+QA_ENDPOINT+'.example.invalid/db',LIVE_ENDPOINT));
+});
+
+test('owner-approved simulation counts are exactly 16 and 23; stale or changed lists fail closed',()=>{
+  assert.equal(hasApprovedRecipientCounts({approved:16,excluded:23}),true);
+  for(const counts of [undefined,{approved:30,excluded:9},{approved:17,excluded:22},{approved:15,excluded:24},{approved:16,excluded:9}]) {
+    assert.equal(hasApprovedRecipientCounts(counts),false);
+  }
 });
