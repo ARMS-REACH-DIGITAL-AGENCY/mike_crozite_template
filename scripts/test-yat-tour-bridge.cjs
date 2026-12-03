@@ -10,8 +10,8 @@ assert.match(bridge, /window\.location\.assign\(href\)/, 'Player-profile tour ac
 assert.match(bridge, /YAT_TOUR_ACTION_RESULT/, 'Tour bridge must acknowledge tour actions');
 assert.match(bridge, /requestId: data\.requestId \|\| null/, 'Tour action acknowledgments must preserve request IDs');
 assert.match(bridge, /ok: ok/, 'Tour action result must report success/failure');
-assert.match(bridge, /a\[href="#ppTab-stats"\]/, 'Profile tab selectors must remain available to the tour');
-assert.match(bridge, /#playerCareerImages/, 'Golden Timeline selector must remain available to the tour');
-assert.match(bridge, /a\[href="#ppTab-upload"\]/, 'Stories/Contribute selector must remain available to the tour');
+assert.match(bridge, /function sameDocumentTarget\(href\)/, 'Tour bridge must resolve same-document hash targets');
+assert.match(bridge, /targetPath !== currentPath/, 'Tour bridge must navigate when a tour action targets another route');
+assert.match(bridge, /window\.location\.hash = target\.hash/, 'Tour bridge must activate same-page hash targets');
 
 console.log('PASS YAT guided-tour bridge regression contract');
