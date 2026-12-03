@@ -28,6 +28,8 @@ const TRUSTED_PARENT_HOSTS = [
   /^(www\.)?yatstats\.com$/i,
   /^armsreach-[a-z0-9]+-arms-reach-digital-agency\.vercel\.app$/i,
   /^armsreach-git-[a-z0-9-]+-arms-reach-digital-agency\.vercel\.app$/i,
+  /^armsreach-yatstats-[a-z0-9]+-arms-reach-digital-agency\.vercel\.app$/i,
+  /^armsreach-yatstats-git-[a-z0-9-]+-arms-reach-digital-agency\.vercel\.app$/i,
 ];
 
 export default function YatTourBridge() {
@@ -164,8 +166,28 @@ export default function YatTourBridge() {
     } catch (e) { return null; }
   }
 
+  function closeTourDrawers(exceptAction){
+    try {
+      var body = document.body;
+      if (!body) return;
+      if (exceptAction !== 'openSearch') body.classList.remove('drawer-left-open', 'yat-left-search-mode');
+      if (exceptAction !== 'openLogin') body.classList.remove('drawer-account-open');
+      if (exceptAction !== 'openFavorites') body.classList.remove('drawer-favorites-open');
+      body.classList.remove('drawer-sort-open', 'drawer-right-open', 'drawer-contribute-open', 'drawer-story-open');
+      var anyOpen = body.classList.contains('drawer-left-open')
+        || body.classList.contains('drawer-account-open')
+        || body.classList.contains('drawer-favorites-open')
+        || body.classList.contains('drawer-sort-open')
+        || body.classList.contains('drawer-right-open')
+        || body.classList.contains('drawer-contribute-open')
+        || body.classList.contains('drawer-story-open');
+      if (!anyOpen) body.classList.remove('drawer-open');
+    } catch (e) {}
+  }
+
   function runTourAction(action, selector, href){
     try {
+      closeTourDrawers(action);
       var el = firstMatchingElement(selector);
       if (el && (el.tagName === 'BUTTON' || el.tagName === 'A' || el.getAttribute('role') === 'button')) {
         el.click();
@@ -176,6 +198,14 @@ export default function YatTourBridge() {
       // click behavior flips the card. The corporate tour's profile stop needs
       // deterministic navigation to the profile instead.
       if (action === 'openPlayerProfile' && href) {
+        try {
+          var profileTarget = new URL(href, window.location.href);
+          var currentPath = window.location.pathname.replace(/\/$/, '');
+          var profilePath = profileTarget.pathname.replace(/\/$/, '');
+          if (profileTarget.origin === window.location.origin
+              && profilePath === currentPath
+              && profileTarget.search === window.location.search) return true;
+        } catch (e) {}
         window.location.assign(href);
         return true;
       }
