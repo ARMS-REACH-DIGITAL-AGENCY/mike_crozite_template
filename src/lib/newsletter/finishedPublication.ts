@@ -50,7 +50,7 @@ export type FinishedEdition = {
   rows: {
     daily_stat_lines: Row[]; daily_game_stories: Row[]; daily_game_scores: Row[];
     weekly_player_lines: Row[]; weekly_box_scores: Row[];
-    /** The fan's Superfan favorites' week (shared rows; optional for older facts). */
+    /** The fan's Superfan favorites' week, with ledger_stats copied from the matching frozen tournament row (if any). */
     weekly_player_totals?: Row[];
     /** The fan's favorites' transactions in the period (MLB's own words). */
     newsletter_transactions?: Row[];
@@ -180,8 +180,12 @@ export async function readFinishedEdition(db: ReadDatabase, request: EditionRequ
   } else {
     rows.weekly_player_lines = (await db.query('SELECT * FROM weekly_player_lines WHERE period_start=$1 AND hsid=$2 AND season_key=$3 ORDER BY sort_key, yatid', [request.date, Number(recipient.home_hsid), request.seasonKey])).rows;
     rows.weekly_player_lines.forEach(row => yat(row.yatid));
-    // The Gazette's Superfan favorites: shared weekly rows, read for this fan's YAT IDs.
-    rows.weekly_player_totals = favorites.length ? (await db.query('SELECT * FROM weekly_player_totals WHERE period_start=$1 AND yatid=ANY($2::text[]) ORDER BY yatid', [request.date, favorites])).rows : [];
+    // Pete, Dec 3 2026: favorites in the 1,024 field read the same finished Stat Ledger as the home alumni.
+    // Outside the field retain the saved counting stats; no adjusted metrics or club W-L are invented.
+    // DISTINCT permits identical school copies, but conflicting frozen stats fail instead of choosing one.
+    rows.weekly_player_totals = favorites.length ? (await db.query(`SELECT t.*, (SELECT DISTINCT l.stats FROM weekly_player_lines l
+      WHERE l.period_start=t.period_start AND l.season_key=t.season_key AND l.yatid=t.yatid) AS ledger_stats
+      FROM weekly_player_totals t WHERE t.period_start=$1 AND t.yatid=ANY($2::text[]) AND t.season_key=$3 ORDER BY t.yatid`, [request.date, favorites, request.seasonKey])).rows : [];
     const boxes = (await db.query('SELECT * FROM weekly_box_scores WHERE period_start=$1 AND season_key=$2 AND week=$3 ORDER BY region, game_id', [request.date, request.seasonKey, ready.week])).rows;
     selected = homeGames(boxes, Number(recipient.home_hsid), request.region);
     const region = selected[0]?.region ?? request.region ?? null;
@@ -478,10 +482,20 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
     const favRows = (rows.weekly_player_totals || []).filter(row => favoriteIds.has(yat(row.yatid)) && !alumniIds.has(yat(row.yatid)));
     const nameFav = shortNames(favRows.map(row => String(row.player_name || '')));
     const favSchool = (yatid: unknown) => facts.links?.playerSchools?.[String(yatid)];
-    const fBat = sortRows(favRows.filter(row => !row.pitcher).map(row => ({ full: String(row.player_name || ''), name: nameFav(String(row.player_name || '')), logo: logo(row.teamid), bold: true, url: profile(row.yatid, favSchool(row.yatid), row.player_name),
-      opsPlus: null, wl: null, b: Array.isArray(row.bat) ? row.bat.map(Number) : zero } as GazetteBatRow & { full: string })));
-    const fPit = sortRows(favRows.filter(row => row.pitcher).map(row => ({ full: String(row.player_name || ''), name: nameFav(String(row.player_name || '')), logo: logo(row.teamid), bold: true, url: profile(row.yatid, favSchool(row.yatid), row.player_name),
-      fipMinus: null, wl: null, ...pitchFrom(row.pit, null) } as GazettePitchRow & { full: string })));
+    // The saved ledger is authoritative when present, including the counting stats and real 0-0 club records.
+    // For non-tournament favorites the weekly totals are still shown, but never manufacture an adjusted value.
+    const fBat = sortRows(favRows.filter(row => row.ledger_stats
+      ? Array.isArray(row.ledger_stats.bat) || !Array.isArray(row.ledger_stats.pit) : !row.pitcher).map(row => {
+      const st = row.ledger_stats;
+      const b = st ? st.bat : row.bat;
+      return { full: String(row.player_name || ''), name: nameFav(String(row.player_name || '')), logo: logo(row.teamid), bold: true, url: profile(row.yatid, favSchool(row.yatid), row.player_name),
+        opsPlus: st?.ops_plus ?? null, wl: wlOf(st?.club_wl), b: Array.isArray(b) ? b.map(Number) : zero } as GazetteBatRow & { full: string };
+    }));
+    const fPit = sortRows(favRows.filter(row => row.ledger_stats ? Array.isArray(row.ledger_stats.pit) : row.pitcher).map(row => {
+      const st = row.ledger_stats;
+      return { full: String(row.player_name || ''), name: nameFav(String(row.player_name || '')), logo: logo(row.teamid), bold: true, url: profile(row.yatid, favSchool(row.yatid), row.player_name),
+        fipMinus: st?.fip_minus ?? null, wl: wlOf(st?.club_wl), ...pitchFrom(st ? st.pit : row.pit, typeof st?.pit?.[8] === 'number' ? st.pit[8] : null) } as GazettePitchRow & { full: string };
+    }));
     fBat.sort((a,b)=>b.b[0]-a.b[0]); fPit.sort((a,b)=>b.outs-a.outs);
     const place = (facts.presentation?.schoolLocation || String(recipient.home_school_name || '').split(' — ').slice(1).join(' — ') || '').replace(/,\s*([A-Z]{2})$/, (_m: string, st: string) => ', ' + (STATE_NAMES[st] || st));
     const base = facts.presentation?.baseUrl;
@@ -497,7 +511,7 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
       promo: GAZETTE_PROMO_TEXT,
       sponsor: { name: 'American Solutions for Business', text: GAZETTE_SPONSOR_TEXT, link: { label: 'peteismyagent.com', url: 'https://peteismyagent.com' } },
       // SuperFans only (Pete, Nov 25 2026): their favorites from outside the home school.
-      favorites: recipient.is_superfan && favRows.length ? { count: favRows.length, tables: { batters: fBat, pitchers: fPit, teamOpsPlus: null, teamFipMinus: null, totalWl: [0, 0] } } : undefined,
+      favorites: recipient.is_superfan && favRows.length ? { count: favRows.length, tables: { batters: fBat, pitchers: fPit, teamOpsPlus: null, teamFipMinus: null, totalWl: null } } : undefined,
       linkBook: book, chrome,
       // Every scoreboard picture is one link, to the fan's school's tournament section (Pete, Dec 1 2026).
       links: { statDrawer: drawer, boards: drawer, hub, unsubscribe, readMore: (options.assetBaseUrl || base) ? blogUrl('tournament', TOURNAMENT, new URL('/', options.assetBaseUrl || base).toString()) : undefined },
