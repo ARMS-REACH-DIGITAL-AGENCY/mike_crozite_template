@@ -9,7 +9,7 @@ import { deliverNewsletterEdition, newsletterPeriods, readNewsletterReview } fro
 import { getGHLLocationId, lookupGHLContactByEmail } from '@/lib/gohighlevel';
 import { sendDailyPilotEmail } from '@/lib/alumniEmailSender';
 import { FINISHED_LAYOUT_VERSION, WEEKLY_LAYOUT_VERSION } from '@/lib/newsletter/finishedPublication';
-import { canDeliverDay, parseDeliveryRequest, verifiedHost, QA_ENDPOINT, LIVE_ENDPOINT, SEASON, REVIEW_BASE, REHEARSAL_IMAGE_ENV } from '@/lib/newsletter/rehearsalDeliveryGuard';
+import { hasApprovedRecipientCounts, canDeliverDay, parseDeliveryRequest, verifiedHost, QA_ENDPOINT, LIVE_ENDPOINT, SEASON, REVIEW_BASE, REHEARSAL_IMAGE_ENV } from '@/lib/newsletter/rehearsalDeliveryGuard';
 
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
@@ -48,7 +48,7 @@ export async function POST(request:NextRequest) {
     if(!control)return configError('missing_simulation_approval');
     const {rows:[counts]}=await qa.query<{approved:number;excluded:number}>(`SELECT count(*) FILTER(WHERE approved)::int AS approved,
       count(*) FILTER(WHERE NOT approved)::int AS excluded FROM public.rehearsal_email_recipient_policy`);
-    if(counts?.approved!==30||counts.excluded!==9)return configError('recipient_approval_count_changed');
+    if(!hasApprovedRecipientCounts(counts))return configError('recipient_approval_count_changed');
     if(input.action==='preflight'){
       // Check access without sending or disclosing a contact, credential or email.
       const {rows:[priv]}=await qa.query(`SELECT bool_and(has_table_privilege(current_user,relation,'SELECT')
