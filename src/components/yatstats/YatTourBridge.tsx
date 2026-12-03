@@ -143,21 +143,78 @@ export default function YatTourBridge() {
   // possible way a hash or path can change, so a light poll backstops it.
   setInterval(checkHref, 600);
 
-  function runTourAction(selector){
-    if (!selector) return;
+  function firstMatchingElement(selector){
+    if (!selector) return null;
+    var candidates = String(selector).split(',').map(function(value){ return value.trim(); }).filter(Boolean);
+    for (var i = 0; i < candidates.length; i++) {
+      try {
+        var found = document.querySelector(candidates[i]);
+        if (found) return found;
+      } catch (e) {}
+    }
+    return null;
+  }
+
+  function sameDocumentTarget(href){
+    if (!href) return null;
     try {
-      var first = String(selector).split(',')[0].trim();
-      var el = document.querySelector(first);
+      var target = new URL(href, window.location.href);
+      if (target.origin !== window.location.origin) return null;
+      return target;
+    } catch (e) { return null; }
+  }
+
+  function runTourAction(action, selector, href){
+    try {
+      var el = firstMatchingElement(selector);
       if (el && (el.tagName === 'BUTTON' || el.tagName === 'A' || el.getAttribute('role') === 'button')) {
         el.click();
-        return;
+        return true;
       }
-      var id = first.replace(/^#/, '');
-      if (id && id.indexOf(' ') === -1 && id.indexOf('[') === -1) {
-        window.location.hash = id;
+
+      // Player-card containers are intentionally not clicked here: their normal
+      // click behavior flips the card. The corporate tour's profile stop needs
+      // deterministic navigation to the profile instead.
+      if (action === 'openPlayerProfile' && href) {
+        window.location.assign(href);
+        return true;
+      }
+
+      var target = sameDocumentTarget(href);
+      if (target) {
+        var currentPath = window.location.pathname.replace(/\/$/, '');
+        var targetPath = target.pathname.replace(/\/$/, '');
+        if (targetPath !== currentPath || target.search !== window.location.search) {
+          window.location.assign(target.href);
+          return true;
+        }
+        if (target.hash) {
+          window.location.hash = target.hash;
+          checkHref();
+          return true;
+        }
+      }
+
+      if (el && el.id) {
+        window.location.hash = el.id;
         checkHref();
+        return true;
+      }
+
+      // Last-resort hash fallback for selectors such as #sec-alltime or
+      // #playerCareerImages when the element mounts after the first message.
+      if (selector) {
+        var simple = String(selector).split(',').map(function(value){ return value.trim(); }).find(function(value){
+          return /^#[A-Za-z][A-Za-z0-9_:-]*$/.test(value);
+        });
+        if (simple) {
+          window.location.hash = simple.slice(1);
+          checkHref();
+          return true;
+        }
       }
     } catch (e) {}
+    return false;
   }
 
   window.addEventListener('message', function(event){
@@ -173,7 +230,16 @@ export default function YatTourBridge() {
       return;
     }
     if (data.type === 'YAT_REQUEST_LOCATION') { reportLocation(); return; }
-    if (data.type === 'YAT_TOUR_ACTION') { runTourAction(data.selector); return; }
+    if (data.type === 'YAT_TOUR_ACTION') {
+      var ok = runTourAction(data.action, data.selector, data.href);
+      report('YAT_TOUR_ACTION_RESULT', {
+        requestId: data.requestId || null,
+        action: data.action || null,
+        topic: data.topic || null,
+        ok: ok
+      });
+      return;
+    }
     if (data.type === 'YAT_EMBED_ZOOM_STATE') {
       var z = Number(data.zoom);
       if (isFinite(z) && z > 0) parentZoom = z;
