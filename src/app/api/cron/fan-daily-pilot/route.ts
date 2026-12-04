@@ -8,6 +8,7 @@ import { lookupGHLContactByEmail } from '@/lib/gohighlevel';
 import { sendDailyPilotEmail } from '@/lib/alumniEmailSender';
 import { publishNewsletterPictures, type PictureRun } from '@/lib/newsletter/newsletterImagesServer';
 import { normalizeNewsletterRecipients } from '@/lib/newsletter/recipientDirectory';
+import { readDailyRunsSnapshot, type DailyRunsSnapshot } from '@/lib/newsletter/dailyRunsLeaderboard';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 export const maxDuration=300;
@@ -41,9 +42,14 @@ export async function GET(request:NextRequest){
   const {rows:fans}=await pool.query<{email:string;home_hsid:number|null}>("SELECT email,home_hsid FROM public.newsletter_recipients WHERE btrim(coalesce(email,''))<>'' ORDER BY email");
   const directory=normalizeNewsletterRecipients(fans);
   const recipients=directory.map(fan=>fan.email);
+  // Prepare one date-specific projection for all school pictures and recipients.
+  let dailyRunsSnapshot: DailyRunsSnapshot | null = null;
+  try { dailyRunsSnapshot = await readDailyRunsSnapshot(pool,date,seasons[0].season_key); }
+  catch (error) { console.warn('[fan-daily-pilot] daily leaderboard unavailable', error instanceof Error ? error.message : String(error)); }
+  if (!dailyRunsSnapshot) console.warn('[fan-daily-pilot] daily leaderboard snapshot unavailable or incomplete',date);
   let pictures:PictureRun|{error:string};
   try {
-   pictures=await publishNewsletterPictures(pool,{season:seasons[0].season_key,hsids:[...new Set(directory.flatMap(fan=>fan.homeHsids))],periods:publication.periods,base:request.nextUrl.origin});
+   pictures=await publishNewsletterPictures(pool,{season:seasons[0].season_key,hsids:[...new Set(directory.flatMap(fan=>fan.homeHsids))],periods:publication.periods,base:request.nextUrl.origin,dailyRunsSnapshot});
   } catch(error) {
    pictures={error:error instanceof Error?error.message:String(error)};
   }
@@ -51,7 +57,7 @@ export async function GET(request:NextRequest){
   const result=[];
   for(const period of publication.periods) for(const email of recipients){
    try {
-    const edition=await readNewsletterReview(pool,{cadence:period.cadence,date:period.date,email,seasonKey:seasons[0].season_key});
+    const edition=await readNewsletterReview(pool,{cadence:period.cadence,date:period.date,email,seasonKey:seasons[0].season_key,dailyRunsSnapshot,drawnPictures:'drawn' in pictures ? pictures.drawn : []});
     result.push(await deliverNewsletterEdition(pool,edition,{
      lookupContact:lookupGHLContactByEmail,
      send:(contact,rendered,format)=>sendDailyPilotEmail(contact,rendered.subject,rendered.html,{format,text:rendered.text}),

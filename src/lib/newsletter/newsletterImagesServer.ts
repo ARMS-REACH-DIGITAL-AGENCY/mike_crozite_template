@@ -11,6 +11,7 @@ import { readFile } from 'node:fs/promises';
 import { HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { S3_BUCKET, S3_REGION } from '../storyAssets';
 import { dailyDouble } from './dailyDouble';
+import type { DailyRunsSnapshot } from './dailyRunsLeaderboard';
 import {
   ASSET_PATHS, NEWSLETTER_IMAGE_DIRS, bracketMadnessPictures, dailyBoardPictures, gazetteBannerPicture, digestMastheadPicture, dailyDoubleDefaultPictures, dailyDoubleDefaultFile, schoolRow2, currentDigestMasthead, DIGEST_MASTHEAD_VERSION, gazetteTeamIds, imageDataUrl,
   currentGazetteBanner, GAZETTE_BANNER_ART_VERSION, loadAssets, runsLeaderboardPictures, schoolLogoUrl, teamArt, teamLogoPicture, type ImageDatabase, type Picture,
@@ -62,6 +63,7 @@ export type PictureRun = { drawn: string[]; failed: { key: string; error: string
  */
 export async function publishNewsletterPictures(db: ImageDatabase, o: {
   season: string; hsids: number[]; periods: { cadence: 'daily' | 'weekly'; date: string }[];
+  dailyRunsSnapshot?: DailyRunsSnapshot | null;
   /** Caller context; approved artwork is bundled locally, never fetched from this URL. */
   base: string;
 }): Promise<PictureRun> {
@@ -72,7 +74,7 @@ export async function publishNewsletterPictures(db: ImageDatabase, o: {
   const pictures: Picture[] = [];
   for (const period of o.periods) {
     if (period.cadence === 'daily') {
-      const boards = await dailyBoardPictures(db, { date: period.date, season: o.season, hsids, assets });
+      const boards = await dailyBoardPictures(db, { date: period.date, season: o.season, hsids, assets, dailyRunsSnapshot: o.dailyRunsSnapshot });
       pictures.push(...boards.pictures);
       run.skipped.push(...boards.skipped.map(h => `board ${period.date}/${h}: no game that day`));
     } else {

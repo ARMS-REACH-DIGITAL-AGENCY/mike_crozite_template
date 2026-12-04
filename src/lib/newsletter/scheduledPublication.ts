@@ -3,6 +3,8 @@ import {
   publishDaily, publishWeekly, verifyPublicationDatabase, type PublishOptions,
 } from '../../../scripts/newsletter-publish';
 import { readFinishedEdition, renderFinishedEdition, type Cadence, type RenderedEdition, type NewsletterPreferenceLoader } from './finishedPublication';
+import { dailyRunsFile, type DailyRunsSnapshot } from './dailyRunsLeaderboard';
+import { newsletterImageBase } from './newsletterImages';
 
 const DAY = 86400000;
 export const publicationDayAfter = (day: string, offset = 1) =>
@@ -68,12 +70,12 @@ export async function publishNewsletterDay(pool: Pool, opts: NewsletterDayOption
 
 /** The live sender and rehearsal archive use the same finished-row reader. */
 export async function readNewsletterReview(pool: Pool, request: {
-  cadence: Cadence; date: string; email: string; seasonKey: string; baseUrl?: string; firebaseUid?: string; reviewBaseUrl?: string; simulation?: boolean; imageEnv?: Record<string,string|undefined>;
+  cadence: Cadence; date: string; email: string; seasonKey: string; baseUrl?: string; firebaseUid?: string; reviewBaseUrl?: string; simulation?: boolean; imageEnv?: Record<string,string|undefined>; dailyRunsSnapshot?: DailyRunsSnapshot | null; drawnPictures?: string[];
 }, loadPreferences?: NewsletterPreferenceLoader) {
   const db = await pool.connect();
   try {
     await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
-    const facts = await readFinishedEdition(db, request, loadPreferences);
+    const facts = await readFinishedEdition(db, request, loadPreferences, request.dailyRunsSnapshot);
     let baseUrl = request.baseUrl, assetBaseUrl: string | undefined;
     if (!baseUrl) {
       const { rows: [school] } = await db.query<{ microsite_url: string | null }>(
@@ -88,8 +90,21 @@ export async function readNewsletterReview(pool: Pool, request: {
         baseUrl = url.toString();
       } else baseUrl = assetBaseUrl;
     }
-    const rendered = renderFinishedEdition(facts, { baseUrl, assetBaseUrl, simulation: request.simulation, imageEnv: request.imageEnv });
     await db.query('COMMIT');
+    // New daily art must exist. The production job provides successful uploads;
+    // rehearsal references its own published picture base, checked by HEAD.
+    const file = dailyRunsFile(request.date, Number(facts.recipient.home_hsid));
+    let dailyRunsImageReady = false;
+    if (facts.rows.daily_runs_leaderboard) {
+      if (request.drawnPictures !== undefined) dailyRunsImageReady = request.drawnPictures.includes('newsletter/digest/' + file);
+      else if (request.simulation) {
+        const base = newsletterImageBase('board', request.imageEnv);
+        if (base) try { const result = await fetch(base + '/' + file, { method: 'HEAD', signal: AbortSignal.timeout(3000), cache: 'no-store' });
+          dailyRunsImageReady = result.ok && (result.headers.get('content-type') || '').startsWith('image/');
+        } catch { /* same stored rows render in a table if the picture is unavailable */ }
+      }
+    }
+    const rendered = renderFinishedEdition(facts, { baseUrl, assetBaseUrl, simulation: request.simulation, imageEnv: request.imageEnv, dailyRunsImageReady });
     return rendered;
   } catch (error) {
     await db.query('ROLLBACK');
