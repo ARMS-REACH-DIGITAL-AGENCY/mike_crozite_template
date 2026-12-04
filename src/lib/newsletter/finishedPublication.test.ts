@@ -59,7 +59,7 @@ function database(facts = fixture()) {
       assert.equal(values[2], facts.ready.season_key);
       return { rows: (facts.rows.weekly_player_totals || []).filter(row => values[1].includes(row.yatid)) };
     }
-    for (const [name, rows] of Object.entries(facts.rows)) if (sql.includes(' FROM ' + name + ' ')) {
+    for (const [name, rows] of Object.entries(facts.rows)) if (Array.isArray(rows) && sql.includes(' FROM ' + name + ' ')) {
       if (name === 'daily_stat_lines') return { rows: rows.filter(row => values[1].includes(row.yatid)) };
       return { rows };
     }

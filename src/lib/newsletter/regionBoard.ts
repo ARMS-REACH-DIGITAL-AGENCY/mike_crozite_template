@@ -306,6 +306,8 @@ export function runsLeaderboardHtml(input: LeaderboardInput): string {
 }
 
 export type RunStand = { hsid: number; region: number; seed: number; rf: number; ra: number; w: number };
+export const compareRunStands = (x: RunStand, y: RunStand) => y.rf - x.rf || (y.rf - y.ra) - (x.rf - x.ra) || y.w - x.w || x.seed - y.seed;
+export const LEADERBOARD_NOTE = '* After Round 10 (Week 30), the team with the most runs in each of the 8 regions advances for the right to play the eventual 1,024-team bracket champion.';
 /**
  * A region's leaderboard rows, the site's order (src/components/bracket/gallery.tsx
  * rankRegion: most runs, then run differential, wins, seed). Places are shared by
@@ -315,7 +317,7 @@ export type RunStand = { hsid: number; region: number; seed: number; rf: number;
  */
 export function regionLeaders(stands: RunStand[], region: number, home: number | null, show = 10): { rows: (RunStand & { place: number })[]; summary: string } {
   const ranked = stands.filter(s => s.region === region)
-    .sort((x, y) => y.rf - x.rf || (y.rf - y.ra) - (x.rf - x.ra) || y.w - x.w || x.seed - y.seed);
+    .sort(compareRunStands);
   const placed = ranked.map((s, i) => ({ ...s, place: 0, i }));
   placed.forEach((s, i) => { s.place = i > 0 && s.rf === placed[i - 1].rf ? placed[i - 1].place : i + 1; });
   const top = placed.slice(0, show);
@@ -343,7 +345,13 @@ export function seasonStands(games: Record<string, any>[], throughWeek: number, 
     const hsid = Number(g[s + '_hsid']);
     if (hsid && !stands.has(hsid)) stands.set(hsid, { hsid, region: Number(g.region), seed: Number(g[s + '_seed']), rf: 0, ra: 0, w: 0 });
   }
-  for (const g of games.filter(g => counted(g) && Number(g.week) <= throughWeek)) {
+  return addStoredRunResults([...stands.values()], games.filter(g => counted(g) && Number(g.week) <= throughWeek));
+}
+
+/** Shared projection of already-posted scoreboard runs; it never scores an inning. */
+export function addStoredRunResults(field: RunStand[], games: Record<string, any>[]): RunStand[] {
+  const stands = new Map(field.map(s => [s.hsid, { ...s }]));
+  for (const g of games) {
     const h = stands.get(Number(g.home_hsid)), a = stands.get(Number(g.away_hsid));
     if (h) { h.rf += Number(g.home_runs) || 0; h.ra += Number(g.away_runs) || 0; if (Number(g.winner_hsid) === h.hsid) h.w++; }
     if (a) { a.rf += Number(g.away_runs) || 0; a.ra += Number(g.home_runs) || 0; if (Number(g.winner_hsid) === a.hsid) a.w++; }
