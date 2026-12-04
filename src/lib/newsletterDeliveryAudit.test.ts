@@ -26,6 +26,7 @@ test('exact email provider receipt must match outbound email, location and id',a
  const base={id,locationId:'8eYj1Uj7Ugt0PDUGHblx',direction:'outbound',to:[email],status:'delivered'};
  const stub=(value:unknown):typeof fetch=>async()=>new Response(JSON.stringify({emailMessage:value}),{status:200});
  assert.equal(await readProviderStatus(id,email,'test-key',stub(base)),'delivered');
+ assert.equal(await readProviderStatus(id,email,'test-key',async()=>new Response(JSON.stringify(base),{status:200})),'delivered');
  for(const invalid of [{...base,to:['other@example.invalid']},{...base,direction:'inbound'},{...base,id:'anotherid'},{...base,locationId:'wrong'}]){
   assert.equal(await readProviderStatus(id,email,'test-key',stub(invalid)),'unverified');
  }

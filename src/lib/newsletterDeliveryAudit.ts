@@ -23,7 +23,7 @@ export async function readProviderStatus(id:string,email:string,key=process.env.
   const r=await request('https://services.leadconnectorhq.com/conversations/messages/email/'+encodeURIComponent(id),
    {headers:{Authorization:'Bearer '+key,Accept:'application/json',Version:'2021-04-15'},cache:'no-store',signal:AbortSignal.timeout(3500)});
   if(!r.ok)return 'unverified';
-  const b=await r.json(),m=b?.emailMessage;
+  const b=await r.json(),m=b?.emailMessage ?? b; // legacy envelope and documented root response
   if(m?.id!==id||m.locationId!==location||m.direction!=='outbound'||!Array.isArray(m.to)||!m.to.some((x:unknown)=>typeof x==='string'&&x.trim().toLowerCase()===email))return 'unverified';
   const status=safeStatus(m.status);
   return ['delivered','opened','read','clicked','failed','undelivered','pending','scheduled','sent','opt_out'].includes(status)?status:'unverified';
@@ -59,7 +59,7 @@ export function renderDeliveryAudit(day:string,rows:AuditRow[],optOuts:AuditOptO
  for(const row of classified)counts[row.category]++;
  const problems=classified.filter(r=>!['delivered','opted_out'].includes(r.category));
  const prefix=mode==='simulation'?'[SIMULATION TEST] ':'';
- const subject=prefix+'YAT?STATS Newsletter Delivery Audit | '+day+' | '+(counts.failed+counts.not_built+counts.missing)+' issues';
+ const subject=prefix+'YAT?STATS Newsletter Delivery Audit | '+day+' | '+(counts.failed+counts.not_built+counts.missing+counts.not_registered)+' issues / '+counts.accepted_pending+' unconfirmed';
  const table=(heads:string[],body:string[][])=>'<table border="1" cellpadding="5" cellspacing="0" style="border-collapse:collapse;width:100%;font-size:13px;border-color:#ddd"><thead><tr>'+heads.map(v=>'<th align="left">'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+body.map(r=>'<tr>'+r.map(v=>'<td valign="top">'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
  const summary=table(['Expected editions','Provider delivered','Accepted / unconfirmed','Failed','Not built','Missing / blocked','Opted out','Not registered'],[[...Object.values(counts)].map(String)]);
  const details=problems.length?table(['Recipient / membership','School','Edition','Proof','Status / reason','Suggested action'],problems.map(r=>[r.email+' — '+r.membership,r.school,(r.cadence==='daily'?'Digest':'Gazette')+' '+r.period,r.proof,r.reason,r.action])):'<p>No unresolved delivery issues in this reporting day.</p>';

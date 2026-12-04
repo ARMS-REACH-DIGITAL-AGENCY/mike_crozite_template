@@ -28,6 +28,8 @@ export async function POST(request:NextRequest){
   live=await verifiedPool((process.env.PLAYERS_DATABASE_URL||process.env.DATABASE_URL)!,LIVE_ENDPOINT);
   const {rows:[cp]}=await qa.query("SELECT report_date::text,phase,branch_id,evidence->'audit'->>'status' AS audit_status,effective_at::text FROM public.bracket_rehearsal_days WHERE season_key=$1 ORDER BY report_date DESC LIMIT 1",[SEASON]);
   if(cp?.report_date!==day||cp.phase!=='awaiting_review'||cp.branch_id!==QA_BRANCH||cp.audit_status!=='passed'||Date.parse(cp.effective_at)!==Date.parse(day+'T11:00:00Z')+86400000)return reply({ok:false,error:'not_latest_audited_qa_day'},409);
+  const {rows:[counts]}=await qa.query<{approved:number;excluded:number}>("SELECT count(*) FILTER(WHERE approved)::int AS approved,count(*) FILTER(WHERE NOT approved)::int AS excluded FROM public.rehearsal_email_recipient_policy");
+  if(counts?.approved!==16||counts.excluded!==23)return reply({ok:false,error:'recipient_approval_count_changed'},503);
   const {rows:[prior]}=await qa.query('SELECT status FROM public.newsletter_admin_audit_delivery WHERE report_date=$1::date',[day]);
   if(prior)return reply({ok:prior.status==='queued',status:prior.status==='queued'?'previously_queued':'blocked_prior_attempt'},prior.status==='queued'?200:409);
   // Read current production registration/preference data only. No writes to live.
