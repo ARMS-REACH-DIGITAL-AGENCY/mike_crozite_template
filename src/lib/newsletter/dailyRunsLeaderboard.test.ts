@@ -43,12 +43,12 @@ test('home and neighbors overlapping top ranks never produce duplicates or short
   assert.doesNotMatch(art,/SCHOOL 129/);
 });
 test('daily report captions advance with the saved inning and omit innings after the final',()=>{
-  assert.equal(dailyRunsThrough(14,3),'(ROUND 5 - GAME 2 - INNING 3)');
-  assert.equal(dailyRunsThrough(14,5),'(ROUND 5 - GAME 2 - INNING 5)');
-  assert.equal(dailyRunsThrough(14,6),'(ROUND 5 - GAME 2 - INNING 6)');
-  assert.equal(dailyRunsThrough(14,null),'(ROUND 5 - GAME 2)');
-  assert.equal(dailyRunsThrough(15,null),'(ROUND 5 - GAME 3)');
-  assert.equal(dailyRunsThrough(16,1),'(ROUND 6 - GAME 1 - INNING 1)');
+  assert.equal(dailyRunsThrough(14,3),'ROUND 5 - GAME 2 - INNING 3');
+  assert.equal(dailyRunsThrough(14,5),'ROUND 5 - GAME 2 - INNING 5');
+  assert.equal(dailyRunsThrough(14,6),'ROUND 5 - GAME 2 - INNING 6');
+  assert.equal(dailyRunsThrough(14,null),'ROUND 5 - GAME 2');
+  assert.equal(dailyRunsThrough(15,null),'ROUND 5 - GAME 3');
+  assert.equal(dailyRunsThrough(16,1),'ROUND 6 - GAME 1 - INNING 1');
 });
 test('daily snapshot uses only posted cumulative day and earlier frozen final games',async()=>{
   const week=2, date='2026-04-01';
@@ -87,9 +87,9 @@ test('Digest inserts leaderboard between Daily Double and bulletin board, same r
   const image=renderDailyDigestLayout({...input,runsLeaderboardImage:'https://example.invalid/digest/leaders/2026-07-01/35.png'});
   const pos=[image.html.indexOf('class="section daily-double"'),image.html.indexOf('class="total-runs-leaderboard"'),image.html.indexOf('class="more-reads"')];
   assert.ok(pos[0]>=0 && pos[0]<pos[1] && pos[1]<pos[2]);
-  assert.match(image.html,/padding:0 8px"><h2/);
-  assert.match(image.html,/TOTAL RUNS THROUGH JULY 1, 2026<\/div><div[^>]*>\(ROUND 5 - GAME 3 - INNING 3\)/);
-  assert.match(image.text,/TOTAL RUNS THROUGH JULY 1, 2026\n\(ROUND 5 - GAME 3 - INNING 3\)/);
+  assert.match(image.html,/class="total-runs-copy" style="width:100%;margin:0;padding:0"/);
+  assert.match(image.html,/IT AIN&#39;T OVER UNTIL IT&#39;S OVER!<\/h2><div class="total-runs-through"[^>]*white-space:nowrap[^>]*>TOTALS THROUGH JULY 1 \| ROUND 5 - GAME 3 - INNING 3<\/div><div class="total-runs-copy"/);
+  assert.match(image.text,/TOTALS THROUGH JULY 1 \| ROUND 5 - GAME 3 - INNING 3\nRegardless/);
   assert.doesNotMatch(image.html,/The leaderboard below reflects/);
   assert.match(image.html,/leaders\/2026-07-01\/35\.png/);
   const fallback=renderDailyDigestLayout(input);
@@ -98,10 +98,10 @@ test('Digest inserts leaderboard between Daily Double and bulletin board, same r
   assert.doesNotMatch(fallback.html,/leaders\/2026-07-01\/35\.png/);
   assert.equal(image.text,fallback.text);
   const final=renderDailyDigestLayout({...input,runsLeaderboard:{...board,throughInning:null}});
-  assert.match(final.text,/TOTAL RUNS THROUGH JULY 1, 2026\n\(ROUND 5 - GAME 3\)/);
-  assert.doesNotMatch(final.text,/\(ROUND 5 - GAME 3 - INNING/);
+  assert.match(final.text,/TOTALS THROUGH JULY 1 \| ROUND 5 - GAME 3\n/);
+  assert.doesNotMatch(final.text,/ROUND 5 - GAME 3 - INNING/);
   const exactExample=renderDailyDigestLayout({...input,statsDateISO:'2027-07-06',issueDateISO:'2027-07-07',runsLeaderboard:{...board,date:'2027-07-06',week:16,throughInning:1}});
-  assert.match(exactExample.text,/TOTAL RUNS THROUGH JULY 6, 2027\n\(ROUND 6 - GAME 1 - INNING 1\)/);
+  assert.match(exactExample.text,/TOTALS THROUGH JULY 6 \| ROUND 6 - GAME 1 - INNING 1/);
   assert.match(fallback.text,/\[HOME\] \(#35\) School 35 \| 166/);
   assert.doesNotMatch(renderDailyDigestLayout({...input,runsLeaderboard:undefined}).html,/class="total-runs-leaderboard"/);
 });
@@ -124,20 +124,33 @@ test('browser proof: leaderboard renders at phone and desktop widths using the a
     const imageUrl='data:image/png;base64,'+png.toString('base64');
     const input={subject:'Digest',schoolName:'School 35',schoolLocation:'City, AZ',issueDateISO:'2026-07-02',statsDateISO:date,firstName:'Fan',isSuperfan:true,favoriteCount:0,favoriteRows:[],slots:[],runsLeaderboard:board,
       presentation:{dailyDouble:{imageUrl,alt:'Announcement'},connect:{title:'Connect story',body:'',url:'https://example.invalid/story'}}};
-    for (const width of [320,390,1280]) {
+    // Longest month plus a two-digit round, and the requested July 6 example.
+    const longest = {...input,statsDateISO:'2027-09-30',issueDateISO:'2027-10-01',runsLeaderboard:{...board,date:'2027-09-30',week:30,throughInning:6}};
+    for (const width of [280,320,375,390,600,1280]) {
       await page.setViewport({width,height:900,deviceScaleFactor:1});
       for(const art of [imageUrl,undefined]) {
-        await page.setContent(renderDailyDigestLayout({...input,runsLeaderboardImage:art}).html,{waitUntil:'load'});
+        await page.setContent(renderDailyDigestLayout({...longest,runsLeaderboardImage:art}).html,{waitUntil:'load'});
         const box=await page.evaluate(()=>{
           const section=document.querySelector('.total-runs-leaderboard')!;
           const table=section.querySelector('table');
           const img=section.querySelector('img');
+          const caption=section.querySelector('.total-runs-through')!;
+          const copy=section.querySelector('.total-runs-copy')!;
+          const heading=section.querySelector('h2')!;
+          const range=document.createRange(); range.selectNodeContents(caption);
+          const captionRect=caption.getBoundingClientRect(), textRect=range.getBoundingClientRect();
+          const copyRect=copy.getBoundingClientRect(), artRect=(table||img)!.getBoundingClientRect();
+          const headerRect=heading.getBoundingClientRect();
+          const headerCheck={lines:range.getClientRects().length, fits:textRect.left>=captionRect.left-1&&textRect.right<=captionRect.right+1,
+            nowrap:getComputedStyle(caption).whiteSpace==='nowrap', immediate:heading.nextElementSibling===caption&&caption.nextElementSibling===copy,
+            gap:captionRect.top-headerRect.bottom, copyFullWidth:Math.abs(copyRect.width-artRect.width)<=1&&Math.abs(copyRect.left-artRect.left)<=1};
           return {width:document.documentElement.scrollWidth, section:section.getBoundingClientRect().width,
-            content:(table||img)!.getBoundingClientRect().width, imageOk:!img||img.naturalWidth>0,
+            content:(table||img)!.getBoundingClientRect().width, imageOk:!img||img.naturalWidth>0, headerCheck,
             correctOrder:!!section.previousElementSibling?.classList.contains('daily-double')&&!!section.nextElementSibling?.classList.contains('more-reads')};
         });
         assert.ok(box.width<=width,'Digest overflow at '+width+': '+JSON.stringify(box));
         assert.ok(box.content<=box.section+1 && box.imageOk && box.correctOrder,JSON.stringify(box));
+        assert.ok(box.headerCheck.lines===1&&box.headerCheck.fits&&box.headerCheck.nowrap&&box.headerCheck.immediate&&box.headerCheck.gap<=3&&box.headerCheck.copyFullWidth,JSON.stringify(box.headerCheck));
         const section=await page.$('.total-runs-leaderboard'); assert.ok(section);
         const proof=Buffer.from(await section.screenshot({type:'png'}));
         assert.ok(proof.length>1000);

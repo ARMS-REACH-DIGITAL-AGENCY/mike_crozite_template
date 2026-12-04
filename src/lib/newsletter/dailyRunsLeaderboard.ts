@@ -89,5 +89,5 @@ export function dailyRunsBoard(snapshot: DailyRunsSnapshot | null, homeHsid: num
  */
 export function dailyRunsThrough(week: number, throughInning: number | null): string {
   const round = Math.ceil(week / 3), game = ((week - 1) % 3) + 1;
-  return '(ROUND ' + round + ' - GAME ' + game + (throughInning === null ? '' : ' - INNING ' + throughInning) + ')';
+  return 'ROUND ' + round + ' - GAME ' + game + (throughInning === null ? '' : ' - INNING ' + throughInning);
 }
