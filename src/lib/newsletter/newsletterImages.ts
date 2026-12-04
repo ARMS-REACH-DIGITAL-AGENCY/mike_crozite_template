@@ -17,6 +17,7 @@ import {
   LEADERBOARD_NOTE, type BoardGame, type BoardSide, type RunStand,
 } from './regionBoard';
 import { dailyRunsBoard, dailyRunsFile, readDailyRunsSnapshot, type DailyRunsSnapshot } from './dailyRunsLeaderboard';
+import { gazetteEditionBannerFile, gazetteEditionBannerHtml, GAZETTE_EDITION_WIDTH, GAZETTE_EDITION_HEIGHT } from './gazetteEditionMasthead';
 
 type Row = Record<string, any>;
 export type ImageDatabase = { query(sql: string, values?: unknown[]): Promise<{ rows: Row[] }> };
@@ -189,6 +190,12 @@ export function gazetteBannerPicture(hsid: number, logo: string | null, assets: 
   return { kind: 'banner', file: `${hsid}.png`, selector: '#banner', width: 1200, height: 279, transparent: false,
     html: ready(`<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:#fff}</style></head><body><div id="banner" style="position:relative;width:1200px;height:279px;overflow:hidden">`
       + `<img data-required-art="Gazette masthead" src="${assets.bannerArt}" width="1200" height="279" style="display:block">${img}</div></body></html>`) };
+}
+/** The new dated Gazette masthead. The undated banner above stays as a compatibility fallback. */
+export function gazetteEditionBannerPicture(hsid: number, logo: string | null, start: string, issue: string): Picture {
+  return {kind:'banner',file:gazetteEditionBannerFile(hsid,start,issue),selector:'#banner',
+    width:GAZETTE_EDITION_WIDTH,height:GAZETTE_EDITION_HEIGHT,transparent:false,
+    html:ready(gazetteEditionBannerHtml(logo,start,issue))};
 }
 /**
  * The Digest's masthead (Pete, Nov 30 2026: "use the same Row 2 treatment that the subdomains

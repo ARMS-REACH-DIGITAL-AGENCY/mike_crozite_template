@@ -5,6 +5,7 @@ import {
 import { readFinishedEdition, renderFinishedEdition, type Cadence, type RenderedEdition, type NewsletterPreferenceLoader } from './finishedPublication';
 import { dailyRunsFile, type DailyRunsSnapshot } from './dailyRunsLeaderboard';
 import { newsletterImageBase } from './newsletterImages';
+import { gazetteEditionBannerFile, gazetteIssueDate, gazetteEditionBannerAvailable } from './gazetteEditionMasthead';
 
 const DAY = 86400000;
 export const publicationDayAfter = (day: string, offset = 1) =>
@@ -104,7 +105,16 @@ export async function readNewsletterReview(pool: Pool, request: {
         } catch { /* same stored rows render in a table if the picture is unavailable */ }
       }
     }
-    const rendered = renderFinishedEdition(facts, { baseUrl, assetBaseUrl, simulation: request.simulation, imageEnv: request.imageEnv, dailyRunsImageReady });
+    // A new dated masthead may be already cached, freshly drawn, or absent in
+    // an old rehearsal. Never point a delivered edition to a nonexistent new image.
+    let gazetteEditionBannerReady: boolean | undefined;
+    if (request.cadence === 'weekly') {
+      const start = request.date, file = gazetteEditionBannerFile(Number(facts.recipient.home_hsid),start,gazetteIssueDate(start));
+      gazetteEditionBannerReady = request.drawnPictures?.includes('newsletter/gazette/banner/' + file) || false;
+      const base = newsletterImageBase('banner',request.imageEnv);
+      if (!gazetteEditionBannerReady) gazetteEditionBannerReady = await gazetteEditionBannerAvailable(base,file);
+    }
+    const rendered = renderFinishedEdition(facts, { baseUrl, assetBaseUrl, simulation: request.simulation, imageEnv: request.imageEnv, dailyRunsImageReady, gazetteEditionBannerReady });
     return rendered;
   } catch (error) {
     await db.query('ROLLBACK');
