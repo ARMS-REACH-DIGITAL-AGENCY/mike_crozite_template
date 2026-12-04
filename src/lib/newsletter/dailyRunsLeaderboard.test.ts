@@ -39,7 +39,7 @@ test('home and neighbors overlapping top ranks never produce duplicates or short
   assert.equal(dailyRunsBoard(snapshot,35,[1,1,2,3,4,5,6]),null);
   assert.equal(dailyRunsBoard(snapshot,99999,near2),null);
   const art=runsLeaderboardHtml({left:second.left,right:second.right,note:second.note,fontCss:''});
-  assert.match(art,/REGION 1 \\(CONT\\.\\)/); assert.match(art,/SCHOOL 35/);
+  assert.ok(art.includes('REGION 1 (CONT.)'), 'leaderboard picture must label the continuation of the same region'); assert.match(art,/SCHOOL 35/);
   assert.doesNotMatch(art,/SCHOOL 129/);
 });
 test('daily report captions advance with the saved inning and omit innings after the final',()=>{
