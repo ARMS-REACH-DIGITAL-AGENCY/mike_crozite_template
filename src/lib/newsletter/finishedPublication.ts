@@ -5,6 +5,7 @@
 // No raw feeds, scorer, sender, sponsor lookup or database writes belong here.
 import { createHash } from 'node:crypto';
 import { newsletterImageBase, schoolLogoUrl, dailyDoubleDefaultFile } from './newsletterImages';
+import { gazetteEditionBannerFile } from './gazetteEditionMasthead';
 import { tagsIn, schoolUrl, type LinkBook } from './newsletterLinks';
 import { chromeAssets } from './newsletterChrome';
 import { unsubscribeUrl } from './unsubscribe';
@@ -304,7 +305,7 @@ function nextGame(row: Row): string | undefined {
 }
 
 /** Deterministic layout of an immutable edition. Never reads or writes data. */
-export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl?: string; assetBaseUrl?: string; simulation?: boolean; imageEnv?: Record<string,string|undefined>; dailyRunsImageReady?: boolean } = {}): RenderedEdition {
+export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl?: string; assetBaseUrl?: string; simulation?: boolean; imageEnv?: Record<string,string|undefined>; dailyRunsImageReady?: boolean; gazetteEditionBannerReady?: boolean } = {}): RenderedEdition {
   const facts = clone(input), { ready, recipient, rows } = facts;
   if (options.baseUrl) {
     const url = new URL(options.baseUrl);
@@ -443,7 +444,7 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
     const madnessBase = newsletterImageBase('bracket', options.imageEnv);
     const leadersBase = newsletterImageBase('leaders', options.imageEnv);
     const gz: NonNullable<NonNullable<FinishedEdition['presentation']>['gazette']> = {
-      mastheadUrl: bannerBase ? `${bannerBase}/${homeHsid}.png` : undefined,
+      mastheadUrl: bannerBase ? `${bannerBase}/${options.gazetteEditionBannerReady === false ? `${homeHsid}.png` : gazetteEditionBannerFile(homeHsid,iso(ready.period_start),dayAfter(iso(ready.period_end)))}` : undefined,
       scoreboardUrl: boardBase ? `${boardBase}/${iso(ready.period_end)}/${homeHsid}.png` : undefined,
       scoreboardAlt: `${publicText(school.split(' — ')[0], 'school')} and its 7 closest schools: final scores for the week`,
       ...(facts.presentation?.gazette || {}),

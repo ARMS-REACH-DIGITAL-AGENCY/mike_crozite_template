@@ -41,3 +41,47 @@ test('unversioned banners from the defective renderer are not accepted as curren
   assert.equal(currentGazetteBanner({ 'gazette-render-version': 'old' }), false);
   assert.equal(currentGazetteBanner({ 'gazette-render-version': GAZETTE_BANNER_ART_VERSION }), true);
 });
+
+import { gazetteEditionBannerPicture } from './newsletterImages';
+import { gazetteEditionBannerFile, gazetteIssueDate, gazetteWeekLabel } from './gazetteEditionMasthead';
+
+test('approved dated Gazette masthead has frozen Didot paths and an edition-specific key',()=>{
+  const p=gazetteEditionBannerPicture(5004,null,'2026-06-29','2026-07-06');
+  assert.equal(p.width,1800);assert.equal(p.height,508);
+  assert.equal(p.file,'masthead-v3/2026-06-29/2026-07-06/5004.png');
+  assert.equal(gazetteIssueDate('2026-06-29'),'2026-07-06');
+  assert.equal(gazetteWeekLabel('2026-06-29','2026-07-06'),'WEEK OF JUNE 29 - JULY 6');
+  assert.match(p.html,/WEEK OF JUNE 29 - JULY 6/);
+  assert.match(p.html,/GFS Didot Regular/);
+  assert.equal((p.html.match(/<path /g)||[]).length,7);
+  assert.match(p.html,/YAT-A-BOY/);assert.match(p.html,/ALUMNI WEEKLY STATS &amp; MORE/);
+  assert.doesNotMatch(p.html,/data:image\/jpeg/);
+  assert.notEqual(p.file,gazetteEditionBannerFile(5004,'2026-07-06','2026-07-13'));
+  assert.notEqual(p.file,gazetteEditionBannerFile(5005,'2026-06-29','2026-07-06'));
+  assert.throws(()=>gazetteIssueDate('2027-02-30'));
+  assert.throws(()=>gazetteEditionBannerFile(5004,'2026-07-06','2026-06-29'));
+});
+test('Chromium renders the approved masthead at 1800px; the longest dates fit without overlaps',{timeout:60000},async()=>{
+  const {default:chromium}=await import('@sparticuz/chromium');
+  const {default:puppeteer}=await import('puppeteer-core');
+  const browser=await puppeteer.launch({args:chromium.args,executablePath:await chromium.executablePath(),headless:true});
+  try {
+    const page=await browser.newPage();
+    for(const start of ['2026-06-29','2027-09-23','2027-12-27']){
+      const p=gazetteEditionBannerPicture(5004,null,start,gazetteIssueDate(start));
+      await page.setViewport({width:p.width,height:p.height,deviceScaleFactor:1});
+      await page.setContent(p.html,{waitUntil:'load'});
+      await page.waitForFunction('window.__ready === true');
+      const metrics=await page.evaluate(()=>{
+        const box=(s:string)=>document.querySelector(s)!.getBoundingClientRect();
+        const date=document.querySelector('.date')!;
+        return {width:box('#banner').width,height:box('#banner').height,dateFits:date.scrollWidth<=date.clientWidth+1,
+          dateBeforeMotto:box('.date').right<box('.motto').left,svgPaths:document.querySelectorAll('.wordmark path').length};
+      });
+      assert.deepEqual(metrics,{width:1800,height:508,dateFits:true,dateBeforeMotto:true,svgPaths:7});
+      const el=await page.$('#banner');assert.ok(el);
+      const png=Buffer.from(await el.screenshot({type:'png'}));
+      assert.equal(png.readUInt32BE(16),1800);assert.equal(png.readUInt32BE(20),508);
+    }
+  } finally {await browser.close();}
+});
