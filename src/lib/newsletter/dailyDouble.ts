@@ -27,7 +27,8 @@ const IN_THE_NEWS: Record<number, DailyDoubleCard> = {
   5004: {
     path: 'img/newsletter/daily-double-hamilton-woods-field-2026.jpg',
     alt: 'Hamilton Baseball Field Dedication & Alumni Game, Saturday, December 12th: Dedication of Coach Mike Woods Field 1:00 PM; Hamilton Baseball Alumni Game, game begins after the dedication.',
-    url: 'https://hamilton.az.yatstats.com/?utm_source=daily_digest&utm_medium=email&utm_campaign=hamilton_alumni_2026',
+    // The card opens the school's ACTIVE ALUMNI NEWS (Pete, Dec 2 2026), like the default card.
+    url: 'https://hamilton.az.yatstats.com/?utm_source=daily_digest&utm_medium=email&utm_campaign=hamilton_alumni_2026#sec-news',
   },
 };
 
