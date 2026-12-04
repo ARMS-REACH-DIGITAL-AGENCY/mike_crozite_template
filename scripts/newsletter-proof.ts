@@ -29,6 +29,8 @@ import {
   FINISHED_LAYOUT_VERSION, WEEKLY_LAYOUT_VERSION, readFinishedEdition, readNewsletterPreferences, renderFinishedEdition,
 } from '../src/lib/newsletter/finishedPublication';
 import { prepareNewsletterPublication } from './newsletter-publish';
+import { newsletterImageBase } from '../src/lib/newsletter/newsletterImages';
+import { gazetteEditionBannerFile, gazetteIssueDate, gazetteEditionBannerAvailable } from '../src/lib/newsletter/gazetteEditionMasthead';
 
 const argv = process.argv.slice(2);
 const arg = (name: string) => { const i = argv.indexOf('--' + name); return i < 0 ? undefined : argv[i + 1]; };
@@ -102,7 +104,9 @@ async function main() {
       editorialNote = 'stored story used (publish step could not rerun this day: ' + String((err as Error).message || err) + ')';
     } finally { await db.query('ROLLBACK').catch(() => {}); db.release(); await pool.end(); }
   }
-  const rendered = renderFinishedEdition(facts, { baseUrl: arg('base') || 'https://mike-crozite-template.vercel.app', imageEnv: process.env });
+  const gazetteEditionBannerReady = edition === 'weekly' && await gazetteEditionBannerAvailable(
+    newsletterImageBase('banner',process.env),gazetteEditionBannerFile(hsid,date,gazetteIssueDate(date)));
+  const rendered = renderFinishedEdition(facts, { baseUrl: arg('base') || 'https://mike-crozite-template.vercel.app', imageEnv: process.env, gazetteEditionBannerReady });
   if (rendered.layoutVersion !== layout) throw new Error(`Rendered layout ${rendered.layoutVersion} differs from ${layout}`);
 
   const name = arg('name') || (edition === 'daily' ? 'Daily-Digest' : 'Weekly-Gazette');

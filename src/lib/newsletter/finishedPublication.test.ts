@@ -386,9 +386,13 @@ test('the Gazette shows the school\'s banner and its final board of the week (Pe
   process.env.NEWSLETTER_GAZETTE_BANNER_BASE = 'https://img.example.invalid/nl/gazette/banner/';
   process.env.NEWSLETTER_BOARD_IMAGE_BASE = 'https://img.example.invalid/nl/digest';
   try {
-    const html = renderFinishedEdition(facts).html;
+    const html = renderFinishedEdition(facts,{gazetteEditionBannerReady:true}).html;
     const banner = html.indexOf('src="https://img.example.invalid/nl/gazette/banner/masthead-v3/2026-03-23/2026-03-30/5004.png"');
-    assert.match(renderFinishedEdition(facts,{gazetteEditionBannerReady:false}).html,/gazette\/banner\/5004\.png/);
+    for (const options of [{}, {gazetteEditionBannerReady:false}]) {
+      const oldProof=renderFinishedEdition(facts,options).html;
+      assert.match(oldProof,/gazette\/banner\/5004\.png/);
+      assert.doesNotMatch(oldProof,/gazette\/banner\/masthead-v3\//);
+    }
     const board = html.indexOf('src="https://img.example.invalid/nl/digest/2026-03-29/5004.png"');
     assert.ok(banner >= 0 && banner < html.indexOf('WEEKLY EDITION'), 'banner first');
     // The article, its close (promo, sponsor, See you online!), then the local board (Pete, Nov 29 2026).

@@ -43,7 +43,7 @@ test('unversioned banners from the defective renderer are not accepted as curren
 });
 
 import { gazetteEditionBannerPicture } from './newsletterImages';
-import { gazetteEditionBannerFile, gazetteIssueDate, gazetteWeekLabel } from './gazetteEditionMasthead';
+import { gazetteEditionBannerFile, gazetteIssueDate, gazetteWeekLabel, gazetteEditionBannerAvailable } from './gazetteEditionMasthead';
 
 test('approved dated Gazette masthead has frozen Didot paths and an edition-specific key',()=>{
   const p=gazetteEditionBannerPicture(5004,null,'2026-06-29','2026-07-06');
@@ -84,4 +84,18 @@ test('Chromium renders the approved masthead at 1800px; the longest dates fit wi
       assert.equal(png.readUInt32BE(16),1800);assert.equal(png.readUInt32BE(20),508);
     }
   } finally {await browser.close();}
+});
+
+test('new masthead is selected only when its edition-specific image is available',async()=>{
+  const base='https://images.example.invalid/banner';
+  const file=gazetteEditionBannerFile(5004,'2026-06-29','2026-07-06');
+  const stub=(status:number,type:string):typeof fetch=>async (url,init)=>{
+    assert.equal(url,base+'/'+file);assert.equal(init?.method,'HEAD');
+    return new Response(null,{status,headers:{'content-type':type}});
+  };
+  assert.equal(await gazetteEditionBannerAvailable(base,file,stub(200,'image/png')),true);
+  assert.equal(await gazetteEditionBannerAvailable(base,file,stub(404,'image/png')),false);
+  assert.equal(await gazetteEditionBannerAvailable(base,file,stub(200,'text/html')),false);
+  assert.equal(await gazetteEditionBannerAvailable(base,file,async()=>{throw Error('network unavailable')}),false);
+  assert.equal(await gazetteEditionBannerAvailable('',file,async()=>{assert.fail('disabled image base must not fetch')}),false);
 });

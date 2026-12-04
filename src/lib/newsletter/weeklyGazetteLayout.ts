@@ -283,7 +283,7 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
   const footer = sharedFooter({ schoolName: school, hub: input.links.hub, assets: input.chrome, unsubscribeUrl: input.links.unsubscribe });
   const html = [
     `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="x-apple-disable-message-reformatting"><title>${esc(input.subject)}</title><style>${STYLE}</style></head><body style="margin:0;background:#ffffff;-webkit-text-size-adjust:100%;text-size-adjust:100%"><div style="width:100%;max-width:600px;margin:0 auto;background:#ffffff;border-top:5px solid #19583f;color:#202820;font-family:Arial,Helvetica,sans-serif">`,
-    masthead ? `<div style="padding:14px 12px 4px"><img src="${esc(masthead)}" width="600" alt="${esc(`YAT-A-BOY Gazette — ${weekOf}`)}" style="display:block;width:100%;max-width:600px;height:auto;margin:0 auto"></div>` : '',
+    masthead ? `<div style="padding:14px 12px 4px"><img src="${esc(masthead)}" width="600" alt="Yataboy Gazette" style="display:block;width:100%;max-width:600px;height:auto;margin:0 auto"></div>` : '',
     `<div style="padding:0 22px"><table width="100%" cellpadding="0" cellspacing="0" style="border-bottom:1px solid #202820">`,
     `<tr><td style="padding:8px 0;font:bold 11px Arial,Helvetica,sans-serif">${esc(school.toUpperCase())}<br><span style="font-weight:normal;color:#666">${esc(input.schoolPlace)}</span></td><td align=right style="padding:8px 0;font:bold 11px Arial,Helvetica,sans-serif">WEEKLY EDITION · WEEK ${input.week}<br><span style="font-weight:normal;color:#666">${esc(issue)}</span></td></tr></table>`,
     `</div>`,

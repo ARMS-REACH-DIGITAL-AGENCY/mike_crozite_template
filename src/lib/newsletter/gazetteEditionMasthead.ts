@@ -43,3 +43,13 @@ export function gazetteEditionBannerHtml(logo: string | null, start: string, iss
     + '</div><div class="motto">CONNECT<br>CONTRIBUTE<br>REMEMBER</div>' + crest
     + '<div class="lower"></div><span class="tagline">ALUMNI WEEKLY STATS &amp; MORE</span></header></main></div></body></html>';
 }
+
+/** Shared by the sender and the read-only proof CLI. A missing, inaccessible,
+ * or non-image response must never replace the existing undated banner. */
+export async function gazetteEditionBannerAvailable(base: string, file: string, request: typeof fetch = fetch): Promise<boolean> {
+  if (!base) return false;
+  try {
+    const result = await request(base + '/' + file, {method:'HEAD',signal:AbortSignal.timeout(3000),cache:'no-store'});
+    return result.ok && (result.headers.get('content-type') || '').startsWith('image/');
+  } catch { return false; }
+}

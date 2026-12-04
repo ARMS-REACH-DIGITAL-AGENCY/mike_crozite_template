@@ -5,7 +5,7 @@ import {
 import { readFinishedEdition, renderFinishedEdition, type Cadence, type RenderedEdition, type NewsletterPreferenceLoader } from './finishedPublication';
 import { dailyRunsFile, type DailyRunsSnapshot } from './dailyRunsLeaderboard';
 import { newsletterImageBase } from './newsletterImages';
-import { gazetteEditionBannerFile, gazetteIssueDate } from './gazetteEditionMasthead';
+import { gazetteEditionBannerFile, gazetteIssueDate, gazetteEditionBannerAvailable } from './gazetteEditionMasthead';
 
 const DAY = 86400000;
 export const publicationDayAfter = (day: string, offset = 1) =>
@@ -112,10 +112,7 @@ export async function readNewsletterReview(pool: Pool, request: {
       const start = request.date, file = gazetteEditionBannerFile(Number(facts.recipient.home_hsid),start,gazetteIssueDate(start));
       gazetteEditionBannerReady = request.drawnPictures?.includes('newsletter/gazette/banner/' + file) || false;
       const base = newsletterImageBase('banner',request.imageEnv);
-      if (!gazetteEditionBannerReady && base) try {
-        const result = await fetch(base + '/' + file,{method:'HEAD',signal:AbortSignal.timeout(3000),cache:'no-store'});
-        gazetteEditionBannerReady = result.ok && (result.headers.get('content-type')||'').startsWith('image/');
-      } catch { /* Keep the previous undated banner and the existing visible weekly date. */ }
+      if (!gazetteEditionBannerReady) gazetteEditionBannerReady = await gazetteEditionBannerAvailable(base,file);
     }
     const rendered = renderFinishedEdition(facts, { baseUrl, assetBaseUrl, simulation: request.simulation, imageEnv: request.imageEnv, dailyRunsImageReady, gazetteEditionBannerReady });
     return rendered;

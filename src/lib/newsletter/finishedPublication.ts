@@ -444,7 +444,7 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
     const madnessBase = newsletterImageBase('bracket', options.imageEnv);
     const leadersBase = newsletterImageBase('leaders', options.imageEnv);
     const gz: NonNullable<NonNullable<FinishedEdition['presentation']>['gazette']> = {
-      mastheadUrl: bannerBase ? `${bannerBase}/${options.gazetteEditionBannerReady === false ? `${homeHsid}.png` : gazetteEditionBannerFile(homeHsid,iso(ready.period_start),dayAfter(iso(ready.period_end)))}` : undefined,
+      mastheadUrl: bannerBase ? `${bannerBase}/${options.gazetteEditionBannerReady === true ? gazetteEditionBannerFile(homeHsid,iso(ready.period_start),dayAfter(iso(ready.period_end))) : `${homeHsid}.png`}` : undefined,
       scoreboardUrl: boardBase ? `${boardBase}/${iso(ready.period_end)}/${homeHsid}.png` : undefined,
       scoreboardAlt: `${publicText(school.split(' — ')[0], 'school')} and its 7 closest schools: final scores for the week`,
       ...(facts.presentation?.gazette || {}),
