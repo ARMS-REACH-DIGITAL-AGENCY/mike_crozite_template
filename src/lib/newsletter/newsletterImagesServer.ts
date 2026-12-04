@@ -11,8 +11,10 @@ import { readFile } from 'node:fs/promises';
 import { HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { S3_BUCKET, S3_REGION } from '../storyAssets';
 import { dailyDouble } from './dailyDouble';
+import type { DailyRunsSnapshot } from './dailyRunsLeaderboard';
+import { gazetteEditionBannerFile, gazetteIssueDate } from './gazetteEditionMasthead';
 import {
-  ASSET_PATHS, NEWSLETTER_IMAGE_DIRS, bracketMadnessPictures, dailyBoardPictures, gazetteBannerPicture, digestMastheadPicture, dailyDoubleDefaultPictures, dailyDoubleDefaultFile, schoolRow2, currentDigestMasthead, DIGEST_MASTHEAD_VERSION, gazetteTeamIds, imageDataUrl,
+  ASSET_PATHS, NEWSLETTER_IMAGE_DIRS, bracketMadnessPictures, dailyBoardPictures, gazetteBannerPicture, gazetteEditionBannerPicture, digestMastheadPicture, dailyDoubleDefaultPictures, dailyDoubleDefaultFile, schoolRow2, currentDigestMasthead, DIGEST_MASTHEAD_VERSION, gazetteTeamIds, imageDataUrl,
   currentGazetteBanner, GAZETTE_BANNER_ART_VERSION, loadAssets, runsLeaderboardPictures, schoolLogoUrl, teamArt, teamLogoPicture, type ImageDatabase, type Picture,
 } from './newsletterImages';
 
@@ -62,6 +64,7 @@ export type PictureRun = { drawn: string[]; failed: { key: string; error: string
  */
 export async function publishNewsletterPictures(db: ImageDatabase, o: {
   season: string; hsids: number[]; periods: { cadence: 'daily' | 'weekly'; date: string }[];
+  dailyRunsSnapshot?: DailyRunsSnapshot | null;
   /** Caller context; approved artwork is bundled locally, never fetched from this URL. */
   base: string;
 }): Promise<PictureRun> {
@@ -72,14 +75,15 @@ export async function publishNewsletterPictures(db: ImageDatabase, o: {
   const pictures: Picture[] = [];
   for (const period of o.periods) {
     if (period.cadence === 'daily') {
-      const boards = await dailyBoardPictures(db, { date: period.date, season: o.season, hsids, assets });
+      const boards = await dailyBoardPictures(db, { date: period.date, season: o.season, hsids, assets, dailyRunsSnapshot: o.dailyRunsSnapshot });
       pictures.push(...boards.pictures);
       run.skipped.push(...boards.skipped.map(h => `board ${period.date}/${h}: no game that day`));
     } else {
       const sunday = new Date(Date.parse(period.date + 'T12:00:00Z') + 6 * 86400000).toISOString().slice(0, 10);
+      const issue = gazetteIssueDate(period.date);
       for (const hsid of hsids) {
-        const key = keyOf({ kind: 'banner', file: `${hsid}.png` });
-        if (!(await stored(key, true))) pictures.push(gazetteBannerPicture(hsid, await imageDataUrl(schoolLogoUrl(hsid)), assets));
+        const key = keyOf({ kind:'banner', file:gazetteEditionBannerFile(hsid,period.date,issue) });
+        if (!(await stored(key))) pictures.push(gazetteEditionBannerPicture(hsid, await imageDataUrl(schoolLogoUrl(hsid)),period.date,issue));
       }
       for (const teamid of await gazetteTeamIds(db, { periodStart: period.date, season: o.season, hsids })) {
         if (!(await stored(keyOf({ kind: 'logo', file: `${teamid}.png` })))) pictures.push(teamLogoPicture(teamid, await teamArt(teamid)));
@@ -117,10 +121,9 @@ async function captureNewsletterPicture(page: import('puppeteer-core').Page, p: 
   return Buffer.from(await el.screenshot({ type: 'png', omitBackground: p.transparent }));
 }
 /** Read-only visual proof. Does not use the recipient database, S3 writes or email. */
-export async function previewSchoolBanner(hsid: number): Promise<Buffer> {
-  const assets = await siteAssets();
+export async function previewSchoolBanner(hsid: number, start = '2026-06-29', issue = gazetteIssueDate(start)): Promise<Buffer> {
   const logo = await imageDataUrl(schoolLogoUrl(hsid));
-  const picture = gazetteBannerPicture(hsid, logo, assets);
+  const picture = gazetteEditionBannerPicture(hsid, logo, start, issue);
   const browser = await openNewsletterBrowser();
   try { return await captureNewsletterPicture(await browser.newPage(), picture); }
   finally { await browser.close(); }

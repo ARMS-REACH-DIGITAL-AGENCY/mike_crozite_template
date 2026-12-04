@@ -208,3 +208,11 @@ Calendar note: in 2026, Round 1 ends **Sunday April 12**; the next editions are 
 - Never commit credentials, secret-bearing connection files, private fan data, raw private exports, build caches, generated local artifacts or logs containing secrets. Record secure configuration names and reproducible recovery commands instead. A generated build artifact is not an intentional source change.
 
 The "Run rehearsal day" GitHub Actions entry point is still a follow-up, only after the daily run and audit are working. Do not claim it exists. Keep QA credentials in a protected secret, not Git. The original shared scorer and publisher remain the execution path.
+
+
+## December 4, 2026 — newsletter production parity
+
+- Production PRs #964 (Daily Digest regional total-runs leaderboard) and #965 (approved font-locked 1800px dated Gazette masthead) are merged. Production reference: `a69187ea3eb02c9fbbd9879b0aa4686b942dbec5` (Vercel production READY).
+- Copy only the changed shared newsletter files, publishing route, picture/proof scripts and the preview banner route from that production reference. Preserve the rehearsal-specific archive, workflow, test runner additions and configuration. The rehearsal test runner also loads the new daily-runs regression tests.
+- Read-only QA checkpoint verified: July 5, 2026, `awaiting_review`. `rehearsal/RUN_THROUGH` remains July 5; this is a code-only synchronization, not authorization to replay, recalculate, advance, resend or alter the QA database. No new scoring audit or delivery was run in this sync.
+- Future authorized weekly rehearsal editions generate dated mastheads under `gazette/banner/masthead-v3/<period-start>/<issue-date>/<hsid>.png`. Existing historical images and archived editions remain unchanged. Verify the next actual proof against saved results before claiming delivery parity.

@@ -14,8 +14,10 @@ import { normalizeTeamLogoId, teamLogoAssetUrls, TEAM_LOGO_S3_BASE } from '../te
 import { formatSchoolName } from '../playerUtils';
 import {
   bracketMadnessGames, seasonStands, doubleRegionBoardHtml, nearbyGames, regionBoardHeight, regionBoardHtml, regionLeaders, regionTopGames, runsLeaderboardHtml,
-  type BoardGame, type BoardSide, type RunStand,
+  LEADERBOARD_NOTE, type BoardGame, type BoardSide, type RunStand,
 } from './regionBoard';
+import { dailyRunsBoard, dailyRunsFile, readDailyRunsSnapshot, type DailyRunsSnapshot } from './dailyRunsLeaderboard';
+import { gazetteEditionBannerFile, gazetteEditionBannerHtml, GAZETTE_EDITION_WIDTH, GAZETTE_EDITION_HEIGHT } from './gazetteEditionMasthead';
 
 type Row = Record<string, any>;
 export type ImageDatabase = { query(sql: string, values?: unknown[]): Promise<{ rows: Row[] }> };
@@ -134,7 +136,7 @@ export function seriesStatus(bracket: Row[], g: Row, asOf: string, homeName: str
 }
 
 /** The Digest's board for each school (Pete, Nov 24-25 2026): its game, then the 7 closest schools' games. */
-export async function dailyBoardPictures(db: ImageDatabase, o: { date: string; season: string; hsids: number[]; assets: Assets }): Promise<{ pictures: Picture[]; skipped: number[] }> {
+export async function dailyBoardPictures(db: ImageDatabase, o: { date: string; season: string; hsids: number[]; assets: Assets; dailyRunsSnapshot?: DailyRunsSnapshot | null }): Promise<{ pictures: Picture[]; skipped: number[] }> {
   const scores = (await db.query('SELECT * FROM public.daily_game_scores WHERE stats_date=$1 AND season_key=$2 ORDER BY region, game_id', [o.date, o.season])).rows;
   if (!scores.length) return { pictures: [], skipped: o.hsids };
   const bracket = await bracketRows(db, o.season);
@@ -155,6 +157,7 @@ export async function dailyBoardPictures(db: ImageDatabase, o: { date: string; s
     (nearbyOf.get(Number(r.home_hsid)) || nearbyOf.set(Number(r.home_hsid), []).get(Number(r.home_hsid))!).push(Number(r.neighbor_hsid));
   }
   const pictures: Picture[] = [], skipped: number[] = [];
+  const snapshot = o.dailyRunsSnapshot === undefined ? await readDailyRunsSnapshot(db, o.date, o.season, scores) : o.dailyRunsSnapshot;
   for (const hsid of o.hsids) {
     const home = scores.find(g => Number(g.home_hsid) === hsid || Number(g.away_hsid) === hsid);
     if (!home) { skipped.push(hsid); continue; }
@@ -171,6 +174,10 @@ export async function dailyBoardPictures(db: ImageDatabase, o: { date: string; s
     const heading = own && Number(own.round) > 0 && Number(own.game_no) > 0 ? `ROUND ${Number(own.round)} - GAME ${Number(own.game_no)}` : undefined;
     pictures.push({ kind: 'board', file: `${o.date}/${hsid}.png`, html: ready(regionBoardHtml({ label: 'Region ' + region, heading, games, medallion: o.assets.medallion, bracketIcon: o.assets.bracketIcon, fontCss: o.assets.fontCss })),
       selector: '#board', width: 1200, height: 2000, transparent: true });
+    // Same ASB art, independent daily filename; never replaces the Gazette image.
+    const leaders = dailyRunsBoard(snapshot, hsid, near);
+    if (leaders) pictures.push({ kind: 'board', file: dailyRunsFile(o.date, hsid), selector: '#board', width: 1200, height: 1200, transparent: true,
+      html: ready(runsLeaderboardHtml({ left: leaders.left, right: leaders.right, note: leaders.note, medallion: o.assets.medallion, fontCss: o.assets.fontCss })) });
   }
   return { pictures, skipped };
 }
@@ -183,6 +190,12 @@ export function gazetteBannerPicture(hsid: number, logo: string | null, assets: 
   return { kind: 'banner', file: `${hsid}.png`, selector: '#banner', width: 1200, height: 279, transparent: false,
     html: ready(`<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:#fff}</style></head><body><div id="banner" style="position:relative;width:1200px;height:279px;overflow:hidden">`
       + `<img data-required-art="Gazette masthead" src="${assets.bannerArt}" width="1200" height="279" style="display:block">${img}</div></body></html>`) };
+}
+/** The new dated Gazette masthead. The undated banner above stays as a compatibility fallback. */
+export function gazetteEditionBannerPicture(hsid: number, logo: string | null, start: string, issue: string): Picture {
+  return {kind:'banner',file:gazetteEditionBannerFile(hsid,start,issue),selector:'#banner',
+    width:GAZETTE_EDITION_WIDTH,height:GAZETTE_EDITION_HEIGHT,transparent:false,
+    html:ready(gazetteEditionBannerHtml(logo,start,issue))};
 }
 /**
  * The Digest's masthead (Pete, Nov 30 2026: "use the same Row 2 treatment that the subdomains
@@ -313,7 +326,7 @@ export async function bracketMadnessPictures(db: ImageDatabase, o: { date: strin
 }
 
 // The proof's note (Pete, Nov 2026).
-export const LEADERBOARD_NOTE = '* After Round 10 (Week 30), the team with the most runs in each of the 8 regions advances for the right to play the eventual 1,024-team bracket champion.';
+export { LEADERBOARD_NOTE } from './regionBoard';
 /**
  * The Total Runs Leaderboards through the week ending `date`: four two-region boards
  * (shared), and each school's own pair with its row between the red rules. Season runs

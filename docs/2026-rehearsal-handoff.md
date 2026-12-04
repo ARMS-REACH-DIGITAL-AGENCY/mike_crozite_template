@@ -226,3 +226,11 @@ done
 ```
 
 Before starting this example, verify the live checkpoint is April 6 and the April 6 audit has passed; if later progress exists, start at the next unprocessed date instead. No send step is present. Verify archive content and Round 2 results at April 12. Update the permanent handoff and commit/push after each fix and at the end of the session, reporting branch names and exact SHAs.
+
+
+## December 4, 2026 — newsletter production parity
+
+- Production PRs #964 (Daily Digest regional total-runs leaderboard) and #965 (approved font-locked 1800px dated Gazette masthead) are merged. Production reference: `a69187ea3eb02c9fbbd9879b0aa4686b942dbec5` (Vercel production READY).
+- Copy only the changed shared newsletter files, publishing route, picture/proof scripts and the preview banner route from that production reference. Preserve the rehearsal-specific archive, workflow, test runner additions and configuration. The rehearsal test runner also loads the new daily-runs regression tests.
+- Read-only QA checkpoint verified: July 5, 2026, `awaiting_review`. `rehearsal/RUN_THROUGH` remains July 5; this is a code-only synchronization, not authorization to replay, recalculate, advance, resend or alter the QA database. No new scoring audit or delivery was run in this sync.
+- Future authorized weekly rehearsal editions generate dated mastheads under `gazette/banner/masthead-v3/<period-start>/<issue-date>/<hsid>.png`. Existing historical images and archived editions remain unchanged. Verify the next actual proof against saved results before claiming delivery parity.

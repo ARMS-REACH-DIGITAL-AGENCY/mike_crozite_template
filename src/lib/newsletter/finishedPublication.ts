@@ -5,6 +5,7 @@
 // No raw feeds, scorer, sender, sponsor lookup or database writes belong here.
 import { createHash } from 'node:crypto';
 import { newsletterImageBase, schoolLogoUrl, dailyDoubleDefaultFile } from './newsletterImages';
+import { gazetteEditionBannerFile } from './gazetteEditionMasthead';
 import { tagsIn, schoolUrl, type LinkBook } from './newsletterLinks';
 import { chromeAssets } from './newsletterChrome';
 import { unsubscribeUrl } from './unsubscribe';
@@ -12,6 +13,7 @@ import { gazetteFeatures, blogUrl, TOURNAMENT, defaultRemember, featureHref, ros
 import { dailyDouble, DAILY_DOUBLE_LOGO, type DailyDoubleSlices } from './dailyDouble';
 import { renderWeeklyGazetteLayout, type GazetteBatRow, type GazetteFeature, type GazettePitchRow, type GazetteTables } from './weeklyGazetteLayout';
 import { nearbyGames, regionTopGames } from './regionBoard';
+import { dailyRunsBoard, dailyRunsFile, readDailyRunsSnapshot, type DailyRunsBoard, type DailyRunsSnapshot } from './dailyRunsLeaderboard';
 import { renderDailyDigestLayout, type DailyDigestPresentation, type DailyDigestSlot } from './dailyDigestLayout';
 
 export type Row = Record<string, any>;
@@ -49,6 +51,7 @@ export type FinishedEdition = {
   selection: { seasonKey: string; region: number | null; favorites: string[]; picks: Row[]; nearby?: number[] };
   rows: {
     daily_stat_lines: Row[]; daily_game_stories: Row[]; daily_game_scores: Row[];
+    daily_runs_leaderboard?: DailyRunsBoard;
     weekly_player_lines: Row[]; weekly_box_scores: Row[];
     /** The fan's Superfan favorites' week, with ledger_stats copied from the matching frozen tournament row (if any). */
     weekly_player_totals?: Row[];
@@ -140,7 +143,7 @@ function checkedPreferences(value: NewsletterPreferences, request: NewsletterPre
  * Production reads preferences from that transaction. The rehearsal supplies
  * the authenticated live source; the finished scores stay in its QA DB. */
 export async function readFinishedEdition(db: ReadDatabase, request: EditionRequest,
-  loadPreferences: NewsletterPreferenceLoader = r => readNewsletterPreferences(db,r)): Promise<FinishedEdition> {
+  loadPreferences: NewsletterPreferenceLoader = r => readNewsletterPreferences(db,r), runsSnapshot?: DailyRunsSnapshot | null): Promise<FinishedEdition> {
   dateOnly(request.date);
   if (!['daily', 'weekly'].includes(request.cadence) || !request.email || !request.seasonKey) throw new Error('Cadence, recipient and season are required');
   const readyRows = (await db.query('SELECT cadence, period_start::text, period_end::text, season_key, week, cutoff_at, ready_at, row_counts FROM edition_ready WHERE cadence=$1 AND period_start=$2', [request.cadence, request.date])).rows;
@@ -171,6 +174,13 @@ export async function readFinishedEdition(db: ReadDatabase, request: EditionRequ
     // that list exists for a season, the region's top scores.
     nearby = (await db.query("SELECT neighbor_hsid FROM school_nearest_schools WHERE season_key=$1 AND home_hsid=$2 ORDER BY rank", [request.seasonKey, Number(recipient.home_hsid)])
       .catch((err: { code?: string }) => { if (err?.code === '42P01') return { rows: [] as Row[] }; throw err; })).rows.map(row => Number(row.neighbor_hsid));
+    if (selected.length && nearby.length === 7 && scores.length === 512) {
+      const snapshot = runsSnapshot === undefined ? await readDailyRunsSnapshot(db, request.date, request.seasonKey, scores) : runsSnapshot;
+      if (snapshot && snapshot.date === request.date && snapshot.season === request.seasonKey) {
+        const board = dailyRunsBoard(snapshot, Number(recipient.home_hsid), nearby);
+        if (board) rows.daily_runs_leaderboard = board;
+      }
+    }
     const near = new Set(nearby);
     rows.daily_game_scores = nearby.length
       ? scores.filter(row => selected.includes(row) || near.has(Number(row.home_hsid)) || near.has(Number(row.away_hsid)))
@@ -295,7 +305,7 @@ function nextGame(row: Row): string | undefined {
 }
 
 /** Deterministic layout of an immutable edition. Never reads or writes data. */
-export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl?: string; assetBaseUrl?: string; simulation?: boolean; imageEnv?: Record<string,string|undefined> } = {}): RenderedEdition {
+export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl?: string; assetBaseUrl?: string; simulation?: boolean; imageEnv?: Record<string,string|undefined>; dailyRunsImageReady?: boolean; gazetteEditionBannerReady?: boolean } = {}): RenderedEdition {
   const facts = clone(input), { ready, recipient, rows } = facts;
   if (options.baseUrl) {
     const url = new URL(options.baseUrl);
@@ -399,6 +409,9 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
       story: story ? { title: publicText(story.title, 'story title'), story: publicText(story.story, 'story'),
         seriesNote: publicText(story.series_note, 'series note'), shoutouts: (story.shout_outs || []).map((row: Row) => publicText(row.line, 'shout-out')) } : undefined,
       slots: scores.slots,
+      runsLeaderboard: rows.daily_runs_leaderboard,
+      runsLeaderboardImage: rows.daily_runs_leaderboard && options.dailyRunsImageReady === true && newsletterImageBase('board', options.imageEnv)
+        ? `${newsletterImageBase('board', options.imageEnv)}/${dailyRunsFile(iso(ready.period_start), Number(recipient.home_hsid))}` : undefined,
       // The board picture, drawn once per school per day by
       // src/lib/newsletter/newsletterImages.ts (the 4 a.m. job; scripts/newsletter-draw-pictures.ts locally) (Pete's Nov 13 Gazette design).
       // The live asset bucket unless the environment names another copy (newsletterImageBase).
@@ -431,7 +444,7 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
     const madnessBase = newsletterImageBase('bracket', options.imageEnv);
     const leadersBase = newsletterImageBase('leaders', options.imageEnv);
     const gz: NonNullable<NonNullable<FinishedEdition['presentation']>['gazette']> = {
-      mastheadUrl: bannerBase ? `${bannerBase}/${homeHsid}.png` : undefined,
+      mastheadUrl: bannerBase ? `${bannerBase}/${options.gazetteEditionBannerReady === true ? gazetteEditionBannerFile(homeHsid,iso(ready.period_start),dayAfter(iso(ready.period_end))) : `${homeHsid}.png`}` : undefined,
       scoreboardUrl: boardBase ? `${boardBase}/${iso(ready.period_end)}/${homeHsid}.png` : undefined,
       scoreboardAlt: `${publicText(school.split(' — ')[0], 'school')} and its 7 closest schools: final scores for the week`,
       ...(facts.presentation?.gazette || {}),
