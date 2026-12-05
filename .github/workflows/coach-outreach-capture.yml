@@ -4,41 +4,35 @@ on:
     branches: [coach-outreach-screenshots-20261204]
     paths: ['.github/workflows/coach-outreach-capture.yml']
   workflow_dispatch:
-    inputs:
-      hsids:
-        description: 'Comma-separated tournament HSIDs, or all'
-        default: '5004'
-        required: true
-        type: string
-      upload:
-        description: 'Upload verified images to existing S3 asset bucket'
-        default: false
-        type: boolean
 permissions:
   contents: read
 jobs:
-  capture:
-    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Run approved 85-school coach outreach screenshot batch'
+  hamilton-proof:
+    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Run Hamilton-only coach outreach screenshot proof'
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 15
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-      HSIDS: ${{ github.event_name == 'push' && '23,42,46,89,97,108,140,169,173,196,237,262,449,473,544,549,641,717,1059,1151,1189,1450,1454,1472,1514,1556,1561,1588,1656,1668,1772,1787,1801,1920,1959,1981,2186,2196,2197,2397,2436,2490,2566,2594,2738,2749,2879,2933,2936,3032,3048,3085,3161,3498,3665,3726,3823,3998,4154,4248,4280,4636,5065,5099,5610,5623,5973,6544,7660,7761,8749,8805,9272,9504,9660,10274,10306,10523,10675,12675,12824,13779,16159,16376,16552' || inputs.hsids }}
-      UPLOAD: ${{ github.event_name == 'push' && 'true' || inputs.upload }}
+      HSIDS: '5004'
+      UPLOAD: 'true'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm ci
-      - run: npm install --no-save --package-lock=false playwright
-      - run: npx playwright install --with-deps chromium
-      - run: node scripts/coach-outreach-capture.mjs
+      - name: Install isolated capture dependencies (do not install application)
+        run: |
+          mkdir -p "$RUNNER_TEMP/coach-outreach"
+          npm install --prefix "$RUNNER_TEMP/coach-outreach" --no-package-lock --no-audit --no-fund playwright@1.58.2 @aws-sdk/client-s3@3.955.0 pg@8.20.0 sharp@0.34.5
+          cp scripts/coach-outreach-capture.mjs "$RUNNER_TEMP/coach-outreach/"
+          "$RUNNER_TEMP/coach-outreach/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Capture only Hamilton and verify S3 image URLs
+        run: node "$RUNNER_TEMP/coach-outreach/coach-outreach-capture.mjs"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: coach-outreach-proof
+          name: hamilton-outreach-proof
           path: outreach-proof/
           if-no-files-found: warn
