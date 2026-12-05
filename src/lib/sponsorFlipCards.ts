@@ -26,7 +26,6 @@ export type SponsorFlipCard = {
   /** Full 5x7 artwork (any size with a 5:7 ratio). */
   frontImage: string;
   backImage: string;
-  mascotCutoutUrl?: string;
   frontAlt: string;
   backAlt: string;
   /** Where the back's call to action goes. Empty: the card only flips. */
@@ -38,16 +37,16 @@ export type SponsorFlipCard = {
   endsAt?: string;
   demo?: boolean;
   demoMessage?: string;
-  cardFormat?: 'artwork' | 'player';
-  mlbTeamId?: number;
-  teamName?: string;
-  levelLabel?: 'MLB';
-  flipLabel?: string;
-  nextGame?: { dateLine: string; opponentLine: string; timeLine: string };
-  divisionPlace?: string;
-  standingsSeason?: number;
-  establishedYear?: number;
-  worldSeriesYears?: number[];
+  /** Optional MLB sponsor presentation data. Never a player identity. */
+  mlb?: {
+    teamId: number;
+    teamName: string;
+    establishedYear?: number;
+    championshipYears: number[];
+    divisionPlace?: string;
+    standingsSeason?: number;
+    nextGame?: { dateLine: string; opponentLine: string; timeLine: string };
+  };
 };
 
 export const sponsorFlipCards: SponsorFlipCard[] = [
@@ -77,14 +76,6 @@ export function sponsorCardsFor(hsid: string, section: SponsorSection, now = new
     && card.sections.includes(section)
     && (card.schoolIds === '*'
       || (card.schoolIds === 'fantasy-bracket' ? FANTASY_FIELD.has(String(hsid)) : card.schoolIds.includes(String(hsid)))));
-}
-
-// A gallery has exactly one available sponsor slot. The previous founding
-// partner is a transitional fallback only, never a second sponsor.
-export function selectGallerySponsor(hsid: string, section: SponsorSection, assigned: SponsorFlipCard[]): SponsorFlipCard[] {
-  const selected = assigned.find(card => card.sections.includes(section) &&
-    (card.schoolIds === '*' || Array.isArray(card.schoolIds) && card.schoolIds.includes(hsid)));
-  return selected ? [selected] : sponsorCardsFor(hsid, section).slice(0, 1);
 }
 
 // Level order used by the galleries (src/lib/playerUtils.ts LEVEL_RANK):

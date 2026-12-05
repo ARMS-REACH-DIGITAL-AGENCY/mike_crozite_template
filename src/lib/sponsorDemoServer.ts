@@ -3,28 +3,87 @@ import { unstable_cache } from 'next/cache';
 import { query } from '@/lib/db';
 import type { Contributor } from '@/lib/contributeServer';
 import { storyAssetUrl } from '@/lib/storyAssets';
-import type { SponsorFlipCard, SponsorSection } from '@/lib/sponsorFlipCards';
-import {getMlbSponsorDetails} from '@/lib/mlbSponsorTeams';
-export const sponsorDemoTag=(hsid:string)=>'sponsor-demo:'+hsid;
-export const sponsorPlatformTag='sponsor-demo-platform';
+import type { SponsorFlipCard } from '@/lib/sponsorFlipCards';
+import { cardNextGameLines } from '@/lib/nextGameLine';
+
+export const sponsorDemoTag = (hsid: string) => 'sponsor-demo:' + hsid;
 export const isSponsorDemoAdmin = (who: Contributor | null) => Boolean(who?.publishingRoles?.some(
   role => role.role === 'publisher' && role.hsid === null && role.playerid === null
 ));
-export const validSponsorHsid=(hsid:string)=>/^\d{1,10}$/.test(hsid);
+export const validSponsorHsid = (hsid: string) => /^\d{1,10}$/.test(hsid);
 export const sponsorDemoId = (id: string) => 'SPR' + String(id).padStart(6, '0');
-export const validSponsorGallery=(value:string):value is SponsorSection=>['active','current','alltime'].includes(value);
-type DemoRow={id:string;sponsor_name:string;message:string;destination_url:string|null;front_key:string|null;back_key:string|null;gallery?:SponsorSection;scope?:'school'|'platform';card_format?:'artwork'|'player';mlb_team_id?:number|null;flip_label?:string|null;mascot_cutout_key?:string|null;established_year?:number|null;world_series_years?:number[]|null};
-export async function getSponsorDemosForSchool(hsid:string):Promise<SponsorFlipCard[]>{
-  if(!validSponsorHsid(hsid))return [];
-  return unstable_cache(async()=>{
-    const legacy=`SELECT id::text,sponsor_name,message,destination_url,front_key,back_key FROM public.sponsor_gallery_demos WHERE hsid=$1 AND active LIMIT 1`;
-    const {rows}=await query<DemoRow>(`SELECT id::text,sponsor_name,message,destination_url,front_key,back_key,gallery,scope,card_format,mlb_team_id,flip_label,mascot_cutout_key,established_year,world_series_years FROM public.sponsor_gallery_demos WHERE active AND ((scope='school' AND hsid=$1) OR (scope='platform' AND gallery='alltime')) ORDER BY id DESC`,[hsid]).catch(error=>{
-      if(process.env.VERCEL_ENV==='preview'&&error?.code==='42703')return query<DemoRow>(legacy,[hsid]);
-      throw error;
-    });
-    return Promise.all(rows.map(async(row):Promise<SponsorFlipCard>=>{
-      const details=row.gallery==='active'&&row.mlb_team_id?await getMlbSponsorDetails(row.mlb_team_id,hsid):null;
-      return {id:sponsorDemoId(row.id),sponsorName:row.sponsor_name,frontImage:storyAssetUrl(row.front_key)||'',backImage:storyAssetUrl(row.back_key)||'',mascotCutoutUrl:storyAssetUrl(row.mascot_cutout_key)||undefined,frontAlt:row.sponsor_name+' demo sponsor card',backAlt:row.message||row.sponsor_name+' demo message',destinationUrl:row.destination_url||undefined,schoolIds:row.scope==='platform'?'*':[hsid],sections:[row.gallery||'active'],demo:true,demoMessage:row.message,cardFormat:row.card_format||'artwork',flipLabel:row.flip_label||undefined,establishedYear:row.established_year||undefined,worldSeriesYears:row.world_series_years||[],...details};
-    }));
-  },['sponsor-gallery-slots-v2',hsid],{revalidate:60,tags:[sponsorDemoTag(hsid),sponsorPlatformTag]})();
+type DemoRow = { id: string; sponsor_name: string; message: string; destination_url: string | null; front_key: string | null; back_key: string | null; mlb_team_id: number | null; team_name: string | null; established_year: number | null; world_series_years: number[] | null; game_date: string | null; game_time_utc: string | null; home_away: string | null; opponent: string | null; school_timezone: string | null };
+type Standing = { team?: { id?: number }; divisionRank?: string; gamesPlayed?: number; leagueRecord?: { wins?: number; losses?: number } };
+const readStandings = (season: number) => unstable_cache(async () => {
+  const response = await fetch('https://statsapi.mlb.com/api/v1/standings?leagueId=103,104&standingsTypes=regularSeason&season=' + season, { signal: AbortSignal.timeout(2000) });
+  if (!response.ok) throw new Error('MLB standings unavailable');
+  const body = await response.json() as { records?: { teamRecords?: Standing[] }[] };
+  return (body.records || []).flatMap(r => r.teamRecords || []);
+}, ['mlb-sponsor-standings', String(season)], { revalidate: 900 })();
+
+async function clubStanding(teamId: number) {
+  const year = new Date().getUTCFullYear();
+  const places = ['', 'FIRST', 'SECOND', 'THIRD', 'FOURTH', 'FIFTH', 'SIXTH'];
+  for (const season of [year, year - 1]) {
+    try {
+      const row = (await readStandings(season)).find(r => r.team?.id === teamId);
+      const played = row?.gamesPlayed ?? ((row?.leagueRecord?.wins || 0) + (row?.leagueRecord?.losses || 0));
+      const rank = Number(row?.divisionRank);
+      if (played > 0 && Number.isInteger(rank) && rank > 0 && rank < places.length) return { divisionPlace: places[rank] + ' PLACE', standingsSeason: season };
+    } catch { /* Standings failure must never hide the card. */ }
+  }
+  return {};
+}
+
+export async function getSponsorDemoForSchool(hsid: string): Promise<SponsorFlipCard | null> {
+  if (!validSponsorHsid(hsid)) return null;
+  return unstable_cache(async () => {
+    const { rows } = await query<DemoRow>(`SELECT d.id::text, d.sponsor_name, d.message, d.destination_url, d.front_key, d.back_key,
+        d.mlb_team_id, club.team_name, m.established_year, m.world_series_years,
+        g.game_date, g.game_time_utc, g.home_away, g.opponent, tz.school_timezone
+      FROM public.sponsor_gallery_demos d
+      LEFT JOIN public.mlb_sponsor_mascots m ON m.mlb_team_id=d.mlb_team_id
+      LEFT JOIN LATERAL (
+        SELECT u.current_team_name AS team_name
+        FROM public.team_id_map t JOIN public.teamid_universe_mapping u ON u.teamid=t.tbc_teamid
+        WHERE t.mlb_stats_api_id=d.mlb_team_id AND upper(u.level_label)='MLB'
+        ORDER BY u.teamid LIMIT 1
+      ) club ON true
+      LEFT JOIN LATERAL (
+        SELECT game_date::text, game_time_utc::text,
+          CASE WHEN home_team_id=d.mlb_team_id THEN 'home' ELSE 'away' END AS home_away,
+          CASE WHEN home_team_id=d.mlb_team_id THEN away_team_name ELSE home_team_name END AS opponent
+        FROM public.team_schedules WHERE sport_id=1 AND (home_team_id=d.mlb_team_id OR away_team_id=d.mlb_team_id)
+          AND game_time_utc>=now() AND lower(trim(status)) IN ('scheduled','pre-game','warmup')
+        ORDER BY game_time_utc,game_pk LIMIT 1
+      ) g ON true
+      LEFT JOIN LATERAL (
+        SELECT school_timezone FROM public.flip_card_front_stage
+        WHERE hsid=d.hsid AND d.mlb_team_id IS NOT NULL AND nullif(trim(school_timezone),'') IS NOT NULL
+        GROUP BY school_timezone ORDER BY count(*) DESC,school_timezone LIMIT 1
+      ) tz ON true
+      WHERE d.hsid=$1 AND d.active LIMIT 1`, [hsid]);
+    const row = rows[0];
+    let mlb: SponsorFlipCard['mlb'];
+    if (row?.mlb_team_id && row.team_name) {
+      mlb = { teamId: row.mlb_team_id, teamName: row.team_name, establishedYear: row.established_year || undefined,
+        championshipYears: [...new Set(row.world_series_years || [])].sort((a,b) => a-b),
+        ...await clubStanding(row.mlb_team_id) };
+      if (row.game_date && row.game_time_utc && row.opponent) {
+        try {
+          const timeZone = row.school_timezone || 'UTC';
+          const time = new Date(row.game_time_utc);
+          const lines = cardNextGameLines(row.game_date, time.toISOString(), timeZone, row.home_away || '', row.opponent);
+          if (lines) mlb.nextGame = { ...lines, timeLine: new Intl.DateTimeFormat('en-US', { timeZone, hour:'numeric', minute:'2-digit', timeZoneName:'short' }).format(time) };
+        } catch { /* Invalid schedule data must never hide a sponsor. */ }
+      }
+    }
+    return row ? {
+      id: sponsorDemoId(row.id), sponsorName: row.sponsor_name,
+      frontImage: storyAssetUrl(row.front_key) || '', backImage: storyAssetUrl(row.back_key) || '',
+      frontAlt: row.sponsor_name + ' demo sponsor card', backAlt: row.message || row.sponsor_name + ' demo message',
+      destinationUrl: row.destination_url || undefined, schoolIds: [hsid],
+      sections: mlb ? ['active'] : ['active', 'current', 'alltime'], demo: true, demoMessage: row.message, mlb,
+    } satisfies SponsorFlipCard : null;
+  }, ['sponsor-gallery-demo-v2', hsid], { revalidate: 60, tags: [sponsorDemoTag(hsid)] })();
 }

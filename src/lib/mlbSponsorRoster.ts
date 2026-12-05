@@ -4,7 +4,7 @@ import {query} from '@/lib/db';
 import {ROSTER_STATUSES} from '@/lib/galleryStatuses';
 import {toPlayerSlug} from '@/lib/slug';
 import {schoolHostnamePattern} from '@/lib/schoolDirectoryRouting';
-import {getMlbSponsorTeams} from '@/lib/mlbSponsorTeams';
+
 import type {SponsorRoster,SponsorRosterLevel,SponsorFunFact,SponsorHomeSeries,SponsorRosterPayload} from '@/lib/sponsorRosterTypes';
 import {getBatchPlayerHeadshots} from '@/lib/playerHeadshots';
 import {getPlayerHeadshotSources,playerPhotoId} from '@/lib/playerImage';
@@ -13,7 +13,11 @@ import {getSchoolCrestUrl} from '@/lib/schoolAssets';
 const levels:Record<string,SponsorRosterLevel>={'MLB':'MLB','TRIPLE-A':'AAA','DOUBLE-A':'AA','HIGH-A':'A+','SINGLE-A':'A','ROOKIE':'ROOKIE'};
 type Row={playerid:string;yatid:string|null;hsid:string;display_name:string|null;first_name:string|null;last_name:string|null;level:string;team_name:string;hsname:string;hslocation:string|null;microsite_url:string;status:string};
 export async function getMlbSponsorRoster(id:number):Promise<SponsorRosterPayload|null>{
-  const club=(await getMlbSponsorTeams()).find(team=>team.id===id);
+  const {rows: clubs}=await query<{name:string}>(`SELECT u.current_team_name AS name
+    FROM public.mlb_sponsor_mascots m JOIN public.team_id_map t ON t.mlb_stats_api_id=m.mlb_team_id
+    JOIN public.teamid_universe_mapping u ON u.teamid=t.tbc_teamid
+    WHERE m.mlb_team_id=$1 AND upper(u.level_label)='MLB' ORDER BY u.teamid LIMIT 1`,[id]);
+  const club=clubs[0];
   if(!club)return null;
   return unstable_cache(async()=>{
     // Current, verified organization affiliation, not historical or college stats.
@@ -49,7 +53,7 @@ export async function getMlbSponsorRoster(id:number):Promise<SponsorRosterPayloa
       const [city,...state]=String(row.hslocation||'').split(',');
       roster[level].push({id:playerId,name,team:row.team_name||club.name,school:row.hsname||'',href:site.origin+prefix+'/player/'+encodeURIComponent(playerId)+'/'+slug,playerId:row.playerid,yatId:row.yatid||'',schoolId:row.hsid,displayName:name,firstName:row.first_name||first,lastName:row.last_name||rest.join(' '),slug,schoolName:row.hsname||'',city:city.trim(),state:state.join(',').trim(),micrositeUrl:site.origin+prefix,currentTeamName:row.team_name||club.name,statusLabel:row.status,crestUrl:getSchoolCrestUrl(row.hsid),headshotSources:getPlayerHeadshotSources(playerPhotoId(row.yatid,row.playerid),headshots.get(row.playerid)?.image_url)});
     }
-    for(const list of Object.values(roster))list.sort((a,b)=>a.team.localeCompare(b.team)||a.name.localeCompare(b.name));
+    for(const list of Object.values(roster))list.sort((a,b)=>a.lastName.localeCompare(b.lastName)||a.firstName.localeCompare(b.firstName));
     // Pick a real shared HSID, never a generated or same-name school match.
     // Prefer another active MLB player outside this organization; rotate daily.
     const facts=await query<{player:string;other:string;hsid:string}>(`WITH members AS (

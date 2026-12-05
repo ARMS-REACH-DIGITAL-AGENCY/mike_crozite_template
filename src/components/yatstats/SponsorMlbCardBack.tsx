@@ -5,28 +5,30 @@ import type {SponsorFlipCard as Sponsor} from '@/lib/sponsorFlipCards';
 import {SPONSOR_ROSTER_LEVELS,type SponsorRosterPayload,type SponsorRosterLevel} from '@/lib/sponsorRosterTypes';
 
 export default function SponsorMlbCardBack({sponsor,visible,onFlipBack}:{sponsor:Sponsor;visible:boolean;onFlipBack:()=>void}){
+  const teamId=sponsor.mlb?.teamId;
+  const teamName=sponsor.mlb?.teamName||sponsor.sponsorName;
   const [level,setLevel]=useState<SponsorRosterLevel>('MLB');
   const [payload,setPayload]=useState<SponsorRosterPayload|null>(null);
   const roster=payload?.roster||null;
   const resultRef=useRef<HTMLDivElement>(null);
   const resultHtml=useMemo(()=>roster?renderPlayerRows(roster[level],'No current players at this level on YAT?STATS.'):null,[roster,level]);
-  useEffect(()=>{const el=resultRef.current;if(!el)return;el.scrollTop=0;const refresh=()=>{void hydrateFavoriteButtons(el);};refresh();for(const event of ['yat-favorites-changed','yat-auth-success','yat-sign-out'])window.addEventListener(event,refresh);return()=>{for(const event of ['yat-favorites-changed','yat-auth-success','yat-sign-out'])window.removeEventListener(event,refresh);};},[resultHtml,visible]);
+  useEffect(()=>{const el=resultRef.current;if(!el)return;if(el.parentElement)el.parentElement.scrollTop=0;const refresh=()=>{void hydrateFavoriteButtons(el);};refresh();for(const event of ['yat-favorites-changed','yat-auth-success','yat-sign-out'])window.addEventListener(event,refresh);return()=>{for(const event of ['yat-favorites-changed','yat-auth-success','yat-sign-out'])window.removeEventListener(event,refresh);};},[resultHtml,visible]);
   const [error,setError]=useState(false);
   const [retry,setRetry]=useState(0);
-  useEffect(()=>{if(!visible||!sponsor.mlbTeamId||roster)return;let alive=true;setError(false);
-    (async()=>{try{const response=await fetch('/api/sponsors/mlb-roster?teamId='+sponsor.mlbTeamId);if(!response.ok)throw new Error('Unavailable');const data=await response.json();if(alive)setPayload(data);}catch{if(alive)setError(true);}})();
+  useEffect(()=>{if(!visible||!teamId||roster)return;let alive=true;setError(false);
+    (async()=>{try{const response=await fetch('/api/sponsors/mlb-roster?teamId='+teamId);if(!response.ok)throw new Error('Unavailable');const data=await response.json();if(alive)setPayload(data);}catch{if(alive)setError(true);}})();
     return()=>{alive=false;};
-  },[visible,sponsor.mlbTeamId,roster,retry]);
+  },[visible,teamId,roster,retry]);
   const url=sponsor.destinationUrl;
   const date=(value:string)=>new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZone:'UTC'}).format(new Date(value+'T12:00:00Z'));
   const fact=payload?.fact;
   const schoolLink=fact?(typeof window!=='undefined'&&window.location.hostname.endsWith('.vercel.app')?'/'+fact.schoolId:fact.schoolUrl)+'?view=alltime#sec-alltime':null;
-  const hero=sponsor.backImage?<img className="yat-back-img" src={sponsor.backImage} alt={'Buy '+(sponsor.teamName||sponsor.sponsorName)+' tickets'} loading="lazy" decoding="async"/>:<div className="mlb-homestand"><strong>{sponsor.teamName||sponsor.sponsorName}</strong>{payload?.homeSeries.length?<><b>NEXT HOMESTAND</b>{payload.homeSeries.map(s=><span key={s.start}>{date(s.start)}{s.end!==s.start?' – '+date(s.end):''} vs. {s.opponent}</span>)}</>:<span>HOME GAME TICKETS</span>}{url&&<b>BUY TICKETS</b>}</div>;
+  const hero=<div className="mlb-homestand"><strong>{teamName}</strong>{payload?.homeSeries.length?<><b>NEXT HOMESTAND</b>{payload.homeSeries.map(s=><span key={s.start}>{date(s.start)}{s.end!==s.start?' – '+date(s.end):''} vs. {s.opponent}</span>)}</>:<span>HOME GAME TICKETS</span>}{url&&<b>BUY TICKETS</b>}</div>;
   return <div className="yat-face yat-back yat-back-cq yat-mlb-sponsor-back" inert={!visible}>
     <div className="yat-back-texture"><div className="yat-back-inner">
-      {url?<a className="yat-back-hero mlb-ticket-hero" href={url} target="_blank" rel="noopener sponsored" aria-label={'Buy '+(sponsor.teamName||sponsor.sponsorName)+' tickets'}>{hero}</a>:<div className="yat-back-hero mlb-ticket-hero">{hero}</div>}
+      {url?<a className="yat-back-hero mlb-ticket-hero" href={url} target="_blank" rel="noopener sponsored" aria-label={'Buy '+teamName+' tickets'}>{hero}</a>:<div className="yat-back-hero mlb-ticket-hero">{hero}</div>}
       <div className="fz-root mlb-sponsor-fz" data-sponsor-interactive="true" onClick={e=>e.stopPropagation()}>
-        {fact&&schoolLink&&<div className="mlb-fact-strip">{sponsor.mascotCutoutUrl&&<img className="mlb-fact-mascot" src={sponsor.mascotCutoutUrl} alt="" loading="lazy"/>}<a className="mlb-fact-bubble" href={schoolLink}><strong>Fun Fact:</strong> Did you know {fact.player} went to the same high school as {fact.other}? Who else went to {fact.school}?</a></div>}
+        {fact&&schoolLink&&<div className="mlb-fact-strip">{sponsor.frontImage&&<img className="mlb-fact-mascot" src={sponsor.frontImage} alt="" loading="lazy"/>}<a className="mlb-fact-bubble" href={schoolLink}><strong>Fun Fact:</strong> Did you know {fact.player} went to the same high school as {fact.other}? Who else went to {fact.school}?</a></div>}
         <div className="mlb-roster-heading"><strong>ORGANIZATION ALUMNI</strong><button type="button" className="mlb-flip-back" onClick={onFlipBack}>FLIP BACK</button></div>
         <div className="mlb-roster-panel" role="tabpanel" aria-label={level+' players'} tabIndex={0}>
           {error?<div className="mlb-roster-note">Roster temporarily unavailable. <button type="button" onClick={()=>setRetry(v=>v+1)}>Retry</button></div>:!resultHtml?<div className="mlb-roster-note">Loading roster…</div>:<div ref={resultRef} onClick={e=>{const button=(e.target as HTMLElement).closest<HTMLElement>('.yat-search-fav-btn');if(button){e.preventDefault();e.stopPropagation();if(button.getAttribute('aria-disabled')!=='true')void handleFavoriteButtonClick(button);}}} dangerouslySetInnerHTML={{__html:resultHtml}}/>}
@@ -57,7 +59,7 @@ export default function SponsorMlbCardBack({sponsor,visible,onFlipBack}:{sponsor
         .mlb-roster-player strong{font:700 clamp(9px,3.7cqi,16px)/1.15 Oswald,sans-serif}
         .mlb-roster-player span{font:400 clamp(7px,2.5cqi,11px)/1.2 Arial,sans-serif;overflow-wrap:anywhere}
         .mlb-fact-strip{display:flex;align-items:center;gap:clamp(3px,1.8cqi,9px);padding:2px 4px;background:rgba(30,22,14,.06);flex-shrink:0}
-        .mlb-fact-mascot{height:clamp(24px,12cqi,60px);width:auto;max-width:16%;object-fit:contain;align-self:flex-end}
+        .mlb-fact-mascot{height:clamp(24px,12cqi,60px);width:auto;max-width:16%;object-fit:contain;border-radius:3px;align-self:flex-end}
         .mlb-fact-bubble{display:block;flex:1;border:1px solid rgba(30,22,14,.18);border-radius:clamp(4px,2cqi,10px);background:rgba(255,255,255,.9);padding:clamp(3px,1.5cqi,8px);font:700 clamp(7px,2.8cqi,13px)/1.18 Arial,sans-serif;color:#18130c;text-decoration:none}
         .mlb-roster-panel{background:rgba(255,255,255,.65);padding:clamp(2px,1cqi,5px);--fg:#181818;--muted:#555;--line:rgba(30,22,14,.17)}
         .mlb-roster-panel .yat-search-section-label{display:none}
@@ -120,6 +122,8 @@ export default function SponsorMlbCardBack({sponsor,visible,onFlipBack}:{sponsor
         .mlb-sponsor-fz .fz-tab-strip{flex-shrink:0}
         .mlb-sponsor-fz .fz-tab-btn{min-height:clamp(25px,10cqi,44px)}
         .mlb-sponsor-fz .fz-tab-label{font-size:clamp(8px,3.1cqi,12px)}
+        .mlb-sponsor-fz .fz-tab-btn{min-width:0;overflow:hidden}
+        .mlb-sponsor-fz .fz-tab-label{font-size:clamp(6px,3cqi,12px)}
         .mlb-roster-count{font:600 clamp(6px,2.4cqi,10px)/1 Arial,sans-serif}
     `}</style>
   </div>;
