@@ -1,10 +1,10 @@
 // Run: npx tsx --test scripts/master-bracket-national-seeding.test.ts
 // Focused chronological fixture: the regional winners are known after Week
-// 20, but their tied original seeds depend on runs through all of Week 21.
+// 20, but national seeding depends on all finalized runs through Week 21.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Live } from '../src/components/bracket/liveSeason';
-import { computeSeason, ROUND_8, type Row, type Season } from './master-bracket-results';
+import { computeSeason, reseed, ROUND_8, ROUNDS_9_10, type Row, type Season } from './master-bracket-results';
 
 const season: Season = {
   season_key: '2027', is_test: false, opening_day: '2026-03-23', last_day: '2026-11-15',
@@ -26,7 +26,7 @@ function fixture() {
       const week = 18 + game;
       rows.push({
         stage: 'bracket', region, round: 7, series_no: 1, game_no: game, game_id: region * 100 + week, week,
-        home_hsid: home, away_hsid: away, home_seed: region <= 2 ? 1 : region - 1, away_seed: 128,
+        home_hsid: home, away_hsid: away, home_seed: region === 2 ? 42 : region - 1 || 1, away_seed: 128,
         home_school_name: `Winner ${region}`, away_school_name: `Runner-up ${region}`,
         status: 'scheduled', innings: null, winner_hsid: null, decided_by: null, locked_at: null,
       });
@@ -58,11 +58,11 @@ test('Round 8 waits for Week 21 totals even when all regional winners clinch in 
   const out = score(rows, live, date(20 * 7)); // Monday beginning Week 21
   assert.equal(out.results.filter((r) => r.lock).length, 16, 'all eight regional winners have two final wins');
   const fills = out.fills.filter((f) => f.game_id >= 8000);
-  assert.equal(fills.length, 0, 'Week 21 can still change the runs tiebreak; Round 8 must not be stored yet');
+  assert.equal(fills.length, 0, 'Week 21 can still change national seeding; Round 8 must not be stored yet');
   assert.deepEqual(out.decisions.filter((d) => d.kind === 'reseed_tie' || d.ref.startsWith('2027:bracket:8:')), []);
 });
 
-test('the last final Game 3 completes Round 7 and ranks tied seeds using every Week 21 run', () => {
+test('the last final Game 3 completes Round 7 and ranks different original seeds by every Week 21 run', () => {
   const { rows, live } = fixture();
   const asof = date(21 * 7); // Monday beginning Week 22
   const finals = score(rows, live, asof).results;
@@ -76,7 +76,7 @@ test('the last final Game 3 completes Round 7 and ranks tied seeds using every W
   assert.equal(out.results[0].lock, true);
   assert.equal(out.fills.length, 12);
   const first = out.fills.find((f) => f.game_id === 8011);
-  assert.equal(first?.home_hsid, 2, 'Winner 2 overtakes Winner 1 on the full Round 7 runs tiebreak');
+  assert.equal(first?.home_hsid, 2, 'Winner 2 overtakes Winner 1 despite its worse original seed, using all finalized Round 7 runs');
   assert.equal(first?.home_seed, 1);
   assert.equal(out.decisions.length, 0);
 });
@@ -105,5 +105,55 @@ test('chronological scoring reaches Week 22 without changing already-stored Roun
   for (const fill of early.fills) Object.assign(rows.find((r) => r.region === fill.region && r.game_id === fill.game_id)!, fill, { status: 'scheduled' });
   const after = score(rows, live, date(21 * 7));
   const changed = after.decisions.filter((d) => d.kind === 'pairing_changed' && d.ref.startsWith('2027:bracket:8:'));
-  assert.deepEqual(changed.map((d) => d.details), [], 'the Week 21 tiebreak must not invalidate stored national pairings');
+  assert.deepEqual(changed.map((d) => d.details), [], 'the Week 21 cutoff must not invalidate stored national pairings');
+});
+
+test('national reseed uses runs first, then run differential, then original regional seed', () => {
+  const champs = [
+    { id: 1, seed: 1, runs: 90, runDiff: 80 },
+    { id: 2, seed: 128, runs: 120, runDiff: -3 },
+    { id: 3, seed: 4, runs: 100, runDiff: 20 },
+    { id: 4, seed: 2, runs: 100, runDiff: 19 },
+    { id: 5, seed: 9, runs: 100, runDiff: 20 },
+    { id: 6, seed: 3, runs: 70, runDiff: 30 },
+    { id: 7, seed: 50, runs: 60, runDiff: 5 },
+    { id: 8, seed: 8, runs: 80, runDiff: 5 },
+  ];
+  const { ranked, tie } = reseed(champs);
+  assert.deepEqual(ranked.map(t => t.id), [2, 3, 5, 4, 1, 8, 6, 7]);
+  assert.equal(tie, -1);
+  assert.deepEqual(ROUND_8.map(([h,a]) => [ranked[h-1].id, ranked[a-1].id]), [[2,7],[4,1],[5,8],[3,6]]);
+  assert.deepEqual(champs.map(t => t.id), [1,2,3,4,5,6,7,8], 'input is not mutated');
+  assert.equal(reseed([champs[0], {...champs[0], id: 9}]).tie, 1, 'exact tie remains a commissioner decision');
+});
+
+test('keep the existing eight-champion consolation structure and championship feeders', () => {
+  assert.deepEqual(ROUNDS_9_10, [
+    [9,5,[8,1,'W'],[8,2,'W']], [9,6,[8,3,'W'],[8,4,'W']],
+    [9,7,[8,1,'L'],[8,2,'L']], [9,8,[8,3,'L'],[8,4,'L']],
+    [10,9,[9,5,'W'],[9,6,'W']], [10,10,[9,5,'L'],[9,8,'W']],
+    [10,11,[9,6,'L'],[9,7,'W']], [10,12,[9,7,'L'],[9,8,'L']],
+  ]);
+});
+
+test('national seeds include previously locked season runs, not just the regional final', () => {
+  const { rows, live } = fixture();
+  const asof = date(21 * 7);
+  const finals = score(rows, live, asof).results;
+  // Freeze the regional final's results exactly as the scorer returned them.
+  for (const result of finals) {
+    Object.assign(rows.find(r => r.game_id === result.game_id)!, result, { locked_at: asof+'T11:00:00Z' });
+  }
+  // A completed earlier game contributes to the season ledger; its score is
+  // already locked and must never be recomputed from the live fixture.
+  rows.push({
+    ...rows.find(r => r.region === 1 && r.round === 7)!,
+    round: 1, series_no: 1, game_no: 1, week: 1, game_id: 901,
+    status: 'final', home_runs: 100, away_runs: 0, winner_hsid: 1,
+    decided_by: 'runs', innings: [100,0], locked_at: date(7)+'T11:00:00Z',
+  });
+  const out = score(rows, live, asof);
+  assert.equal(out.results.some(r => r.game_id === 901), false);
+  assert.equal(out.fills.find(f => f.game_id === 8011)?.home_hsid, 1);
+  assert.equal(out.fills.find(f => f.game_id === 8011)?.home_seed, 1);
 });
