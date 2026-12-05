@@ -238,6 +238,19 @@ const featureText = (heading: string, f: GazetteFeature) => [heading.toUpperCase
 // Names in the text link to their pages (Pete, Dec 1 2026); without addresses, just the words.
 export { titleCase } from './newsletterTitle';
 const LINK = 'color:#0645ad;font-weight:normal;font-size:inherit;text-decoration:underline';
+const SPOTLIGHT_FONT = 'font:bold 18px/1.3 Arial,Helvetica,sans-serif';
+const HEADLINE_LINK = SPOTLIGHT_FONT + ';color:#0645ad;text-decoration:none';
+/** Two centered phrases at a colon, not a break inside a team name.
+ * Very long phrases may wrap naturally on narrow phones rather than overflow.
+ * The link has the exact same font as the rest of the headline; body links are unchanged.
+ */
+export function gazetteSpotlightHeadline(title: string, book?: LinkBook): string {
+  const t=titleCase(title);
+  const split=/^([^:\[\]]+):\s+(.+)$/.exec(t);
+  const phrases=split ? [split[1]+':',split[2]] : [t];
+  return '<h3 class="gazette-spotlight-title" style="margin:0 0 8px;'+SPOTLIGHT_FONT+';color:#19583f;text-align:center">'
+    +phrases.map(phrase=>'<span style="display:block;max-width:100%">'+linkTags(esc(phrase),book,HEADLINE_LINK)+'</span>').join('')+'</h3>';
+}
 // A section headline (Pete, Dec 2 2026): bold, centered, all capitals, in at most two lines.
 const H2 = 'font:bold 19px/1.3 Arial,Helvetica,sans-serif;text-align:center;text-transform:uppercase;color:#111';
 const P = (text: string, extra = '', book?: LinkBook, font = '14px/1.45', seen?: Set<string>) => `<p style="margin:0 0 12px;font:${font} Arial,Helvetica,sans-serif;text-align:left${extra}">${linkTags(esc(text), book, LINK, seen)}</p>`;
@@ -264,7 +277,7 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
   const book = input.linkBook, seen = input.linkEveryMention ? undefined : new Set<string>();
   const L = (t: string, _color = '#19583f') => linkTags(esc(t), book, LINK, seen);
   const boardsLink = safeUrl(input.links.boards);
-  const items = (list: { title: string; text: string }[]) => list.length ? `<div style="padding:0 22px">` + list.map((m) => `<p style="margin:0 0 4px;font:bold 18px/1.3 Arial,Helvetica,sans-serif;color:#19583f">${L(titleCase(m.title), '#19583f')}</p>${P(m.text, '', book, undefined, seen)}`).join('') + `</div>` : '';
+  const items = (list: { title: string; text: string }[]) => list.length ? `<div style="padding:0 22px">` + list.map((m) => `${gazetteSpotlightHeadline(m.title, book)}${P(m.text, '', book, undefined, seen)}`).join('') + `</div>` : '';
   // The header over a board's write-ups (Pete, Dec 2 2026 markup): "UPCOMING MATCHUPS" bold and
   // centered, "Round 5 | June 15 – July 5" under it, then the region's name over its matchups.
   // Reads "Region 1 · Title — detail"; an older stored heading without those parts still shows.

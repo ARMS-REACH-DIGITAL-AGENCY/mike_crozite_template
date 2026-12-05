@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
-import { touchLoadDrawerClassesToClear } from '@/lib/touchDrawerReset';
+import { touchLoadDrawerClassesToClear, linkedTeamSearchId } from '@/lib/touchDrawerReset';
 
 const RAIL_MIN_WIDTH = 780;
 // Two 360px rails must leave a practical, centered reading surface.
@@ -139,6 +139,8 @@ function restoreDrawerState() {
     document.body.classList.remove(...touchLoadDrawerClassesToClear(window.location.search));
     return;
   }
+  // The explicit newsletter handoff takes precedence over a previous desktop rail.
+  if (linkedTeamSearchId(window.location.search)) return;
   const saved = readSavedDrawerState();
   if (!saved) return;
 

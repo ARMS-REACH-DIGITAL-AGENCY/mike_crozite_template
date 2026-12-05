@@ -112,7 +112,7 @@ test('browser proof: leaderboard renders at phone and desktop widths using the a
   const { default: chromium } = await import('@sparticuz/chromium');
   const { default: puppeteer } = await import('puppeteer-core');
   const assets = await loadAssets(p=>readFile('public/'+p));
-  const board=dailyRunsBoard(snapshot,35,[1,3,10,40,50,129,80])!;
+  const board=dailyRunsBoard({...snapshot,standings:snapshot.standings.map(x=>({...x,bracketAlive:x.hsid===1}))},35,[1,3,10,40,50,129,80])!;
   const browser=await puppeteer.launch({args:chromium.args,executablePath:await chromium.executablePath(),headless:true});
   try {
     const page=await browser.newPage();
@@ -120,6 +120,13 @@ test('browser proof: leaderboard renders at phone and desktop widths using the a
     await page.setContent(runsLeaderboardHtml({left:board.left,right:board.right,note:board.note,medallion:assets.medallion,fontCss:assets.fontCss}));
     await page.evaluate(()=>document.fonts.ready);
     const el=await page.$('#board'); assert.ok(el);
+    // Exercise the actual shared PNG renderer, not only the HTML string.
+    const mark=await page.$('[data-bracket-alive="true"]'); assert.ok(mark);
+    assert.equal(await mark.evaluate(e=>getComputedStyle(e.querySelector('path')!).stroke),'rgb(243, 207, 85)');
+    const {default:sharp}=await import('sharp');
+    const {data,info}=await sharp(Buffer.from(await mark.screenshot({type:'png'}))).removeAlpha().raw().toBuffer({resolveWithObject:true});
+    let gold=0;for(let i=0;i<data.length;i+=info.channels)if(data[i]>180&&data[i+1]>140&&data[i+2]<140&&data[i]>data[i+2]+60)gold++;
+    assert.ok(gold>5,'Rendered bracket marker must contain visible gold pixels');
     const png=Buffer.from(await el.screenshot({type:'png',omitBackground:true}));
     const imageUrl='data:image/png;base64,'+png.toString('base64');
     const input={subject:'Digest',schoolName:'School 35',schoolLocation:'City, AZ',issueDateISO:'2026-07-02',statsDateISO:date,firstName:'Fan',isSuperfan:true,favoriteCount:0,favoriteRows:[],slots:[],runsLeaderboard:board,
