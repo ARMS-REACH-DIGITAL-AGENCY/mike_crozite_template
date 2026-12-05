@@ -386,11 +386,11 @@ test('the Gazette shows the school\'s banner and its final board of the week (Pe
   process.env.NEWSLETTER_BOARD_IMAGE_BASE = 'https://img.example.invalid/nl/digest';
   try {
     const html = renderFinishedEdition(facts,{gazetteEditionBannerReady:true}).html;
-    const banner = html.indexOf('src="https://img.example.invalid/nl/gazette/banner/masthead-v4/2026-03-23/2026-03-30/5004.png"');
+    const banner = html.indexOf('src="https://img.example.invalid/nl/gazette/banner/masthead-v5/2026-03-23/2026-03-30/5004.png"');
     for (const options of [{}, {gazetteEditionBannerReady:false}]) {
       const oldProof=renderFinishedEdition(facts,options).html;
       assert.match(oldProof,/class="gazette-masthead" aria-label="YAT\?STATS Gazette"/);
-      assert.doesNotMatch(oldProof,/gazette\/banner\/5004\.png|gazette\/banner\/masthead-v4\//);
+      assert.doesNotMatch(oldProof,/gazette\/banner\/5004\.png|gazette\/banner\/masthead-v5\//);
     }
     const board = html.indexOf('src="https://img.example.invalid/nl/digest/2026-03-29/5004.png"');
     assert.ok(banner >= 0 && banner < html.indexOf('>BATTERS<'), 'banner immediately precedes stats');

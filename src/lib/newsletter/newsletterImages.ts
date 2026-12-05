@@ -276,11 +276,9 @@ export async function gazetteSchoolIdentity(db:ImageDatabase,hsid:number):Promis
   const fallback=await schoolRow2(db,hsid);
   return {name:fallback.name,location:gazettePlace(fallback.location)};
 }
-/** The exact top-right hub logo, fetched once per weekly picture run and embedded.
- * An unavailable asset is reported and the sender uses its new text fallback.
- */
-export async function gazetteHubWordmark(request:typeof fetch=fetch):Promise<string|null>{
-  try{return await imageDataUrl(GAZETTE_HUB_WORDMARK,(url,init)=>request(url,{...init,signal:AbortSignal.timeout(5000)}));}catch{return null;}
+/** Approved Gazette-specific wordmark is embedded, not fetched. */
+export async function gazetteHubWordmark():Promise<string>{
+  return GAZETTE_HUB_WORDMARK;
 }
 export const schoolLogoUrl = (hsid: number) => `${TEAM_LOGO_S3_BASE}/schools/${hsid}.png`;
 

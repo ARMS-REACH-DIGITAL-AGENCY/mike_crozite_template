@@ -42,15 +42,15 @@ test('unversioned banners from the defective renderer are not accepted as curren
   assert.equal(currentGazetteBanner({ 'gazette-render-version': GAZETTE_BANNER_ART_VERSION }), true);
 });
 
-import { gazetteEditionBannerPicture } from './newsletterImages';
+import { gazetteEditionBannerPicture, gazetteHubWordmark } from './newsletterImages';
 import { gazetteEditionBannerFile, gazetteIssueDate, gazetteWeekLabel, gazetteEditionBannerAvailable, gazettePlace, GAZETTE_HUB_WORDMARK } from './gazetteEditionMasthead';
 
 const crest='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a1ZkAAAAASUVORK5CYII=';
 const mira={name:'Mira Costa',location:'Manhattan Beach, California'};
-test('v4 Gazette masthead has original Didot paths, logo and edition-specific key',()=>{
+test('v5 Gazette masthead has original Didot paths, logo and edition-specific key',async()=>{
   const p=gazetteEditionBannerPicture(1546,crest,'2026-07-13','2026-07-20',mira,crest);
   assert.equal(p.width,1800);assert.equal(p.height,493);
-  assert.equal(p.file,'masthead-v4/2026-07-13/2026-07-20/1546.png');
+  assert.equal(p.file,'masthead-v5/2026-07-13/2026-07-20/1546.png');
   assert.equal(gazetteIssueDate('2026-07-13'),'2026-07-20');
   assert.equal(gazetteWeekLabel('2026-07-13','2026-07-20'),'WEEK OF JULY 13 - JULY 20');
   assert.match(p.html,/WEEK OF JULY 13 - JULY 20/);
@@ -60,7 +60,10 @@ test('v4 Gazette masthead has original Didot paths, logo and edition-specific ke
   assert.match(p.html,/MIRA COSTA<\/span> <span class="school-place">\(Manhattan Beach, CA\)/);
   assert.match(p.html,/ALUMNI WEEKLY STATS &amp; MORE/);
   assert.doesNotMatch(p.html,/YAT-A-BOY|data:image\/jpeg|California/);
-  assert.equal(GAZETTE_HUB_WORDMARK,'https://yatstats-assets.s3.us-west-2.amazonaws.com/yatstats/yslogo.png');
+  assert.match(GAZETTE_HUB_WORDMARK,/^data:image\/png;base64,/);
+  assert.equal(await gazetteHubWordmark(),GAZETTE_HUB_WORDMARK);
+  assert.ok(p.html.includes(GAZETTE_HUB_WORDMARK),'The supplied high-contrast wordmark is embedded even when old art is supplied');
+  assert.doesNotMatch(p.html,/https:\/\/yatstats-assets\.s3\.us-west-2\.amazonaws\.com\/yatstats\/yslogo\.png/);
   assert.equal(gazettePlace('Madison, Mississippi'),'Madison, MS');
   assert.equal(gazettePlace('Chandler,AZ'),'Chandler, AZ');
   assert.notEqual(p.file,gazetteEditionBannerFile(1546,'2026-07-20','2026-07-27'));
@@ -90,11 +93,16 @@ test('Chromium measures masthead: matching black bars and no collisions or overf
           dateClear:box('.date').right<box('.motto').left,
           equalBars:Math.abs(box('.label').height-box('.tagline').height)<.5,
           gridGap:box('#banner').bottom-box('.tagline').bottom,
-          paths:document.querySelectorAll('.wordmark path').length};
+          paths:document.querySelectorAll('.wordmark path').length,
+          brandLoaded:(el('.label img') as HTMLImageElement).naturalWidth===640&&(el('.label img') as HTMLImageElement).naturalHeight===107,
+          schoolFont:parseFloat(getComputedStyle(el('.school')).fontSize),dateFont:parseFloat(getComputedStyle(el('.date')).fontSize),
+          schoolBelowDate:box('.school').top>=box('.date').bottom,
+          schoolAligned:Math.abs(box('.school').left-box('.date').left)<8};
       });
       assert.equal(metrics.width,1800);assert.equal(metrics.height,493);assert.equal(metrics.paths,7);
       assert.ok(metrics.dateFits&&metrics.identityFits&&metrics.identityClear&&metrics.dateClear&&metrics.equalBars,JSON.stringify(metrics));
       assert.ok(metrics.gridGap>=0&&metrics.gridGap<4);
+      assert.ok(metrics.brandLoaded&&metrics.schoolFont<=15&&metrics.schoolFont<metrics.dateFont&&metrics.schoolBelowDate&&metrics.schoolAligned,JSON.stringify(metrics));
       const el=await page.$('#banner');assert.ok(el);
       const png=Buffer.from(await el.screenshot({type:'png'}));
       assert.equal(png.readUInt32BE(16),1800);assert.equal(png.readUInt32BE(20),493);

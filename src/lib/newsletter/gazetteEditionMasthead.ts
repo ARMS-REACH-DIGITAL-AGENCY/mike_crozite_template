@@ -13,18 +13,19 @@ main{width:709px;margin:0;transform:scale(2.538787023977433);transform-origin:to
 .upper,.lower{position:absolute;background:#171a18;border-radius:1.3px;height:5px}
 .upper{left:11px;top:25px;width:415px}.lower{left:33px;top:172px;width:657px}
 .label,.tagline{position:absolute;display:flex;align-items:center;justify-content:center;white-space:nowrap;color:#fff;background:#171a18;height:24px;line-height:1}
-.label{left:11px;top:7px;width:124px;padding:3px 5px;font:bold 16px Arial,Helvetica,sans-serif}
+.label{left:11px;top:7px;width:124px;padding:0;background:#000;font:bold 16px Arial,Helvetica,sans-serif}
 .label img{display:block;width:100%;height:100%;object-fit:contain}
 .wordmark{position:absolute;top:0;left:0;width:100%;height:155px;display:block;pointer-events:none}
 .date{position:absolute;left:112px;top:119px;font:400 18px/1.12 Arial,Helvetica,sans-serif;letter-spacing:-.012em;white-space:nowrap;overflow:hidden}
-.school{position:absolute;left:112px;top:147px;width:462px;white-space:nowrap;line-height:1;overflow:hidden}
+.school{position:absolute;left:114px;top:145px;width:460px;font-size:15px;white-space:nowrap;line-height:1;overflow:hidden}
 .school-name{font-weight:700}.school-place{font-weight:400;font-size:.84em}
 .motto{position:absolute;right:132px;top:70px;font:bold 18px/1.38 Arial,Helvetica,sans-serif;text-align:right;letter-spacing:-.035em;white-space:nowrap}
 .crest{position:absolute;left:584px;top:58px;width:112px;height:96px;object-fit:contain}
 .tagline{left:419px;top:169px;width:271px;font-size:17px;letter-spacing:-.02em;font-weight:400}
 `;
 export const GAZETTE_TITLE = 'YAT?STATS Gazette';
-export const GAZETTE_HUB_WORDMARK = 'https://yatstats-assets.s3.us-west-2.amazonaws.com/yatstats/yslogo.png';
+// Owner-supplied Dec 4 white YAT? / outlined STATS logo (92140.jpg), optimized to a 640px grayscale PNG. Embedded to eliminate any network dependency.
+export const GAZETTE_HUB_WORDMARK = 'data:image/png;base64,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';
 export type GazetteSchool = {name:string;location:string};
 const STATES:Record<string,string> = {AL:'Alabama',AK:'Alaska',AZ:'Arizona',AR:'Arkansas',CA:'California',CO:'Colorado',CT:'Connecticut',DE:'Delaware',DC:'District of Columbia',FL:'Florida',GA:'Georgia',HI:'Hawaii',ID:'Idaho',IL:'Illinois',IN:'Indiana',IA:'Iowa',KS:'Kansas',KY:'Kentucky',LA:'Louisiana',ME:'Maine',MD:'Maryland',MA:'Massachusetts',MI:'Michigan',MN:'Minnesota',MS:'Mississippi',MO:'Missouri',MT:'Montana',NE:'Nebraska',NV:'Nevada',NH:'New Hampshire',NJ:'New Jersey',NM:'New Mexico',NY:'New York',NC:'North Carolina',ND:'North Dakota',OH:'Ohio',OK:'Oklahoma',OR:'Oregon',PA:'Pennsylvania',RI:'Rhode Island',SC:'South Carolina',SD:'South Dakota',TN:'Tennessee',TX:'Texas',UT:'Utah',VT:'Vermont',VA:'Virginia',WA:'Washington',WV:'West Virginia',WI:'Wisconsin',WY:'Wyoming',PR:'Puerto Rico',VI:'Virgin Islands',GU:'Guam',AS:'American Samoa',MP:'Northern Mariana Islands'};
 export function gazettePlace(value:string):string {
@@ -39,7 +40,7 @@ const esc=(value:string)=>value.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','
 const dataImage=(v:string|null)=>v&&/^data:image\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+$/i.test(v)?v:null;
 export const GAZETTE_EDITION_WIDTH = 1800;
 export const GAZETTE_EDITION_HEIGHT = 493;
-export const GAZETTE_EDITION_ART_VERSION = 'masthead-v4';
+export const GAZETTE_EDITION_ART_VERSION = 'masthead-v5';
 function validDate(iso: string): Date {
   const d = new Date(iso + 'T12:00:00Z');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(iso) || !Number.isFinite(d.getTime()) || d.toISOString().slice(0,10)!==iso) throw new Error('Gazette masthead needs a valid ISO date');
@@ -62,19 +63,19 @@ export function gazetteEditionBannerFile(hsid: number, start: string, issue: str
   if (!Number.isSafeInteger(hsid) || hsid<=0) throw new Error('Invalid masthead HSID');
   return GAZETTE_EDITION_ART_VERSION + '/' + start + '/' + issue + '/' + hsid + '.png';
 }
-export function gazetteEditionBannerHtml(logo: string | null, start: string, issue: string, school: GazetteSchool, brand: string | null): string {
+export function gazetteEditionBannerHtml(logo: string | null, start: string, issue: string, school: GazetteSchool, _brand: string | null): string {
   const date=gazetteWeekLabel(start,issue), place=gazettePlace(school.location);
   const crest=dataImage(logo)?'<img class="crest" alt="" src="'+logo+'">':'';
-  const wordmark=dataImage(brand)?'<img data-required-art="YAT?STATS hub wordmark" alt="YAT?STATS" src="'+brand+'">':'YAT?STATS';
+  const wordmark='<img data-required-art="YAT?STATS hub wordmark" alt="YAT?STATS" src="'+GAZETTE_HUB_WORDMARK+'">';
   // Fit the date and the *whole* school+place row, not just the school. The row
   // runs below REMEMBER but ends 10 units before the crest. No truncation.
   return '<!doctype html><html><head><meta charset="utf-8"><style>'+CSS
     +'#banner{width:1800px;height:493px;overflow:hidden;background:#fff}</style></head><body><div id="banner"><main><header class="masthead" aria-label="YAT?STATS Gazette"><div class="upper"></div><span class="label">'+wordmark+'</span>'
     +WORDMARK+'<div class="date nm" style="max-width:310px">'+esc(date)+'</div>'
     +'<div class="motto">CONNECT<br>CONTRIBUTE<br>REMEMBER</div>'+crest
-    +'<div class="school" style="font-size:18px"><span class="school-name">'+esc(school.name.toUpperCase())+'</span>'+(place?' <span class="school-place">('+esc(place)+')</span>':'')+'</div>'
+    +'<div class="school"><span class="school-name">'+esc(school.name.toUpperCase())+'</span>'+(place?' <span class="school-place">('+esc(place)+')</span>':'')+'</div>'
     +'<div class="lower"></div><span class="tagline">ALUMNI WEEKLY STATS &amp; MORE</span></header></main></div>'
-    +'<script>(()=>{const e=document.querySelector(".school");let size=18;while(e.scrollWidth>e.clientWidth&&size>7){size-=.25;e.style.fontSize=size+"px";}if(e.scrollWidth>e.clientWidth){e.style.whiteSpace="normal";e.style.overflowWrap="anywhere";e.style.fontSize="7px";}})()</script></body></html>';
+    +'<script>(()=>{const e=document.querySelector(".school");let size=15;while(e.scrollWidth>e.clientWidth&&size>7){size-=.25;e.style.fontSize=size+"px";}if(e.scrollWidth>e.clientWidth){e.style.whiteSpace="normal";e.style.overflowWrap="anywhere";e.style.fontSize="7px";}})()</script></body></html>';
 }
 /** Shared by the sender and the read-only proof CLI. A missing, inaccessible,
  * or non-image response selects the asset-free HTML fallback, never old branding. */
