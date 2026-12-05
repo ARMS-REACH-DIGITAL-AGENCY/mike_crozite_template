@@ -37,12 +37,12 @@ function fixture(): FinishedEdition {
     } };
 }
 const request = { cadence: 'daily' as const, date: '2026-03-25', email: 'fixture@example.invalid', seasonKey: '2027' };
-function database(facts = fixture()) {
+function database(facts = fixture(), favoriteCards?: Row[]) {
   const queries: string[] = [];
   return { queries, async query(sql: string, values: any[] = []) {
     queries.push(sql);
     assert.match(sql, /^SELECT /, 'publication helper must be read-only');
-    assert.doesNotMatch(sql, /\b(?:master_bracket|player_game_logs|stat_lines|flip_card_front_stage)\b/i, 'publication reader must not access raw or scoring data');
+    assert.doesNotMatch(sql, /\b(?:master_bracket|player_game_logs|stat_lines)\b/i, 'publication reader must not access raw or scoring data');
     if (sql.includes(' FROM edition_ready ')) return { rows: [facts.ready] };
     if (sql.startsWith('SELECT count(*)')) { const name = sql.match(/ FROM (\w+)/)![1]; return { rows: [{ count: facts.ready.row_counts[name] }] }; }
     if (sql.includes(' FROM newsletter_recipients ')) return { rows: [facts.recipient] };
@@ -53,6 +53,14 @@ function database(facts = fixture()) {
     // Where names link (Pete, Dec 1 2026): saved school addresses, and favorites' schools.
     if (sql.includes(' FROM school_success ')) return { rows: values[0].map((hsid: number) => ({ hsid, microsite_url: `https://school-${hsid}.example.invalid` })) };
     if (sql.includes(' FROM yat_school_links ')) return { rows: [] };
+    // Read-only canonical card metadata, never raw or scoring data.
+    if (sql.includes('FROM public.flip_card_front_stage f')) {
+      assert.match(sql,/^SELECT DISTINCT ON \(f\.yatid\) f\.yatid,/);
+      assert.match(sql,/f\.yatid=ANY\(\$1::text\[\]\)/);
+      if (sql.includes('f.status_label,')) return {rows:(favoriteCards || values[0].map((yatid:string)=>({yatid,status_label:'ACTIVE',level_label:'MLB'}))).filter((r:Row)=>values[0].includes(r.yatid))};
+      assert.match(sql,/f\.highest_level_label/);
+      return {rows:[{yatid:'YAT110830',highest_level_label:'MLB'},{yatid:'YAT113675',highest_level_label:'TRIPLE-A'}]};
+    }
     if (sql.includes('FROM weekly_player_totals t ')) {
       assert.match(sql, /l\.period_start=t\.period_start AND l\.season_key=t\.season_key AND l\.yatid=t\.yatid/);
       assert.equal(values[0], facts.ready.period_start);
@@ -302,7 +310,32 @@ test('the Gazette follows the approved TEST 3 proof (Pete, Nov 24 2026; docs/new
     assert.equal(read.rows.weekly_player_totals?.length, 5);
     assert.equal(read.rows.weekly_player_totals?.find(row=>row.yatid==='YAT000010')?.ledger_stats.ops_plus,93);
     assert.equal(read.rows.weekly_player_totals?.find(row=>row.yatid==='YAT000009')?.ledger_stats,null);
+    assert.deepEqual(read.rows.remember_highest_levels,[{yatid:'YAT110830',highest_level_label:'MLB'},{yatid:'YAT113675',highest_level_label:'TRIPLE-A'}]);
   });
+});
+
+test('SuperFan weekly reader removes retired, coaches, high school and unverified zero rows; favorites are preserved',async()=>{
+  const facts=fixture();
+  facts.ready={...facts.ready,cadence:'weekly',period_start:'2026-03-23',period_end:'2026-03-29',cutoff_at:'2026-03-30T11:00:00Z',row_counts:{weekly_player_lines:0,weekly_box_scores:0}};
+  facts.recipient={...facts.recipient,is_superfan:true};
+  facts.rows.daily_stat_lines=[];facts.rows.daily_game_stories=[];facts.rows.daily_game_scores=[];
+  const cards=[
+    {yatid:'YAT900001',status_label:'ACTIVE',level_label:'TRIPLE-A'},
+    {yatid:'YAT900002',status_label:'RETIRED',level_label:'MLB'},
+    {yatid:'YAT900003',status_label:'RETIRED - COACH',level_label:'HIGH SCHOOL'},
+    {yatid:'YAT900004',status_label:'COACH',level_label:'HIGH SCHOOL'},
+    {yatid:'YAT900005',status_label:'COMMIT',level_label:'HIGH SCHOOL'},
+    {yatid:'YAT900006',status_label:'ACTIVE',level_label:'HIGH SCHOOL'},
+    {yatid:'YAT900007',status_label:'UNKNOWN',level_label:null},
+    {yatid:'YAT900008',status_label:'ACTIVE',level_label:'NCAA-D1'},
+    {yatid:'YAT900009',status_label:'FREE AGENT',level_label:null,highest_level_label:'SINGLE-A'},
+    {yatid:'YAT900010',status_label:'RED SHIRT',level_label:'NCAA-D2'},
+  ];
+  facts.selection.favorites=cards.map(c=>c.yatid);
+  facts.rows.weekly_player_totals=cards.map(c=>({yatid:c.yatid,games:0,bat:[0,0,0,0,0,0,0,0,0]}));
+  const read=await readFinishedEdition(database(facts,cards),{...request,cadence:'weekly',date:'2026-03-23'});
+  assert.deepEqual(read.selection.favorites,cards.map(c=>c.yatid),'saved favorites remain unchanged');
+  assert.deepEqual(read.rows.weekly_player_totals?.map(r=>r.yatid),['YAT900001','YAT900008','YAT900009','YAT900010']);
 });
 
 test('the Digest lists the favorites\' transactions under My Favorites (Pete, Nov 24 2026)', () => {
@@ -476,6 +509,7 @@ test('live weekly review selects updated favorites from the same production quer
   saved.ready={...saved.ready,cadence:'weekly',period_start:'2026-03-23',period_end:'2026-03-29',cutoff_at:'2026-03-30T11:00:00Z',row_counts:{weekly_player_lines:0,weekly_box_scores:0}};
   saved.rows.weekly_player_totals=[{yatid:'YAT000002'}];
   live.selection.favorites=['YAT000002'];
+  live.recipient={...live.recipient,is_superfan:true};
   const qa=database(saved),prod=database(live);
   const weekly=await readFinishedEdition(qa,{...request,cadence:'weekly',date:'2026-03-23'},r=>readNewsletterPreferences(prod,r));
   assert.deepEqual(weekly.selection.favorites,['YAT000002']);

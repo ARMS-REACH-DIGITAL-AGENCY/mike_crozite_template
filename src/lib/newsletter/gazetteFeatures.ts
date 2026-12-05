@@ -1,4 +1,5 @@
 import { toSlugFromDisplay } from '@/lib/slug';
+import { OFFICIAL_LEVELS } from '../officialLevels';
 /**
  * The Gazette's three feature stories (Pete, Nov 30 2026), word for word as Pete wrote them.
  * Connect and Contribute are national: every fan gets them (Connect is about a player on the
@@ -105,10 +106,10 @@ const REMEMBER: Record<number, FeatureStory> = {
     // The 23 (Pete, Dec 1 2026): the same players the site's 2017 team filter shows (on the 2017
     // varsity roster, played past high school, coaches not counted), highest level first.
     roster: { heading: 'They played at the next level', site: 'https://hamilton.az.yatstats.com/', hsid: 5004, players: [
+      { name: 'Dom Hamel', yatid: 'YAT110830', level: 'MLB' },
       { name: 'Drew Swift', yatid: 'YAT103290', level: 'TRIPLE-A' },
       { name: 'Shane Murphy', yatid: 'YAT109588', level: 'TRIPLE-A' },
-      { name: 'Dom Hamel', yatid: 'YAT110830', level: 'DOUBLE-A' },
-      { name: 'J.D. McLaughlin', yatid: 'YAT113675', level: 'INDY' },
+      { name: 'J.D. McLaughlin', yatid: 'YAT113675', level: 'TRIPLE-A' },
       { name: 'Nick Brueser', yatid: 'YAT101844', level: 'SINGLE-A' },
       { name: 'Cole Bellinger', yatid: 'YAT100884', level: 'SINGLE-A' },
       { name: 'Chaz DeLuca', yatid: 'YAT113192', level: 'NCAA-D1' },
@@ -135,6 +136,33 @@ const REMEMBER: Record<number, FeatureStory> = {
   },
 };
 
+/** Career-high labels are different from current assignments. The approved
+ * 23-member roster is editorial membership; only its levels refresh. The
+ * embedded levels are verified career-high fallbacks for legacy/manual cards
+ * that do not yet have highest_level_label, and for older archived editions.
+ */
+export type RememberCareerHigh = { yatid: string; highest_level_label: unknown };
+const careerLevels: readonly string[] = OFFICIAL_LEVELS.filter(l=>l !== 'HIGH SCHOOL');
+export function withRememberCareerHighs(story: FeatureStory, rows: readonly RememberCareerHigh[] = []): FeatureStory {
+  if (!story.roster) return story;
+  const known = new Map<string,string>();
+  for (const row of rows) {
+    const label=String(row.highest_level_label ?? '').trim().toUpperCase();
+    if (careerLevels.includes(label)) known.set(row.yatid,label);
+  }
+  const rank=(level:string)=>{const i=careerLevels.indexOf(level);return i<0?careerLevels.length:i;};
+  const players=story.roster.players.map(p=>({...p,level:known.get(p.yatid)||p.level})).sort((a,b)=>rank(a.level)-rank(b.level));
+  return {...story,roster:{...story.roster,players}};
+}
+export async function readRememberCareerHighs(db:{query(sql:string,values?:any[]):Promise<{rows:Record<string,any>[]}>},story?:FeatureStory):Promise<RememberCareerHigh[]> {
+  const ids=story?.roster?.players.map(p=>p.yatid)||[];
+  if(!ids.length)return [];
+  const {rows}=await db.query(`SELECT DISTINCT ON (f.yatid) f.yatid,f.highest_level_label
+    FROM public.flip_card_front_stage f WHERE f.yatid=ANY($1::text[])
+    ORDER BY f.yatid,f.stage_updated_at DESC NULLS LAST,f.hsid`,[ids]);
+  return rows.map(r=>({yatid:String(r.yatid),highest_level_label:r.highest_level_label}));
+}
+
 /** Coach Mike Woods' profile (Pete, Dec 1 2026). */
 export const WOODS_PROFILE = 'https://hamilton.az.yatstats.com/5004/player/YAT000072/mike-woods';
 /** A feature link's address; school: the fan's school's saved address, ending in '/'. */
@@ -150,10 +178,9 @@ export function featureHref(href: FeatureHref, school: string, hash?: string, te
  * link right to the all-time list... generic"). The words are a draft for Pete.
  */
 export function defaultRemember(schoolName: string): FeatureStory {
-  return { slug: 'next-level', kicker: 'YAT?STATS NEWS | REMEMBER', title: 'Every Player Who Went On to the Next Level',
-    paragraphs: [`Every ${schoolName} player who went on to play college or professional baseball is on YAT?STATS, and every one of them started on your field.`,
-      `Look back at them all, class by class, on ${schoolName}'s All-Time Next-Level List. Know one of them? Share a photo or a story.`],
-    link: { label: `See ${schoolName}'s All-Time Next-Level List →`, href: 'alltime' } };
+  return { slug: 'next-level', kicker: 'YAT?STATS NEWS', title: 'All-Time Next-Level List',
+    paragraphs: [],
+    link: { label: `View ${schoolName}'s All-Time Next-Level List →`, href: 'alltime' } };
 }
 
 export function gazetteFeatures(hsid: number): FeatureSet {
