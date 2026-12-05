@@ -6,7 +6,7 @@ import sharp from 'sharp';
 import { mkdir, writeFile } from 'node:fs/promises';
 const bucket=process.env.YATSTATS_S3_BUCKET||process.env.S3_BUCKET||'yatstats-assets';
 const region=process.env.YATSTATS_AWS_REGION||'us-west-2';
-const prefix='coach-outreach/v2/';
+const prefix='coach-outreach/v3/';
 const upload=process.env.UPLOAD==='true';
 const selection=(process.env.HSIDS||'5004').trim();
 if(selection!=='all'&&!/^\d+(,\d+)*$/.test(selection)) throw Error('HSIDS must be all or comma-separated numeric IDs');
@@ -30,12 +30,12 @@ async function publicCheck(key){
  if(!r.ok||!r.headers.get('content-type')?.startsWith('image/')) throw Error('Public asset unavailable: '+r.status);
 }
 async function exists(key){
- try{const r=await s3.send(new HeadObjectCommand({Bucket:bucket,Key:key}));if(r.Metadata?.captureversion!=='v2')return false;await publicCheck(key);return true;}catch{return false;}
+ try{const r=await s3.send(new HeadObjectCommand({Bucket:bucket,Key:key}));if(r.Metadata?.captureversion!=='v3')return false;await publicCheck(key);return true;}catch{return false;}
 }
 async function capture(s,kind){
  const key=prefix+s.hsid+'/'+kind+'.jpg';
  if(upload&&await exists(key))return {kind,url:publicUrl(key),status:'skipped'};
- const context=await browser.newContext({viewport:{width:kind==='bracket'?1920:1440,height:1080},deviceScaleFactor:1,colorScheme:'light',locale:'en-US',reducedMotion:'reduce'});
+ const context=await browser.newContext({viewport:{width:1920,height:1080},deviceScaleFactor:1,colorScheme:'light',locale:'en-US',reducedMotion:'reduce'});
  try{
  await context.addInitScript(()=>{try{localStorage.setItem('yat-theme','light');}catch{}});
  const page=await context.newPage();
@@ -66,10 +66,10 @@ async function capture(s,kind){
  if(!await page.evaluate(()=>document.documentElement.classList.contains('light-theme')&&document.body.classList.contains('light-theme')))throw Error('Light theme not active at capture');
  if(kind==='bracket'&&await page.locator('.yfp-stat-ledger[role="dialog"]:visible').count()!==2)throw Error('Expected two visible ledgers at capture');
  const raw=await page.screenshot({animations:'disabled',fullPage:false,timeout:30000});
- const jpg=await sharp(raw).resize({width:kind==='bracket'?1920:1200,withoutEnlargement:true}).jpeg({quality:88,mozjpeg:true}).toBuffer();
+ const jpg=await sharp(raw).resize({width:1920,withoutEnlargement:true}).jpeg({quality:88,mozjpeg:true}).toBuffer();
  if(jpg.length<15000)throw Error('Capture unexpectedly small');
  await writeFile(out+'/'+s.hsid+'-'+kind+'.jpg',jpg);
- if(upload){await s3.send(new PutObjectCommand({Bucket:bucket,Key:key,Body:jpg,ContentType:'image/jpeg',CacheControl:'public,max-age=86400',Metadata:{captureversion:'v2',hsid:String(s.hsid)}}));await publicCheck(key);}
+ if(upload){await s3.send(new PutObjectCommand({Bucket:bucket,Key:key,Body:jpg,ContentType:'image/jpeg',CacheControl:'public,max-age=86400',Metadata:{captureversion:'v3',hsid:String(s.hsid)}}));await publicCheck(key);}
  return {kind,url:upload?publicUrl(key):null,status:'captured',bytes:jpg.length};
  }finally{await context.close();}
 }
