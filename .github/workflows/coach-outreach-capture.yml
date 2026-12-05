@@ -1,5 +1,8 @@
 name: Coach outreach screenshot assets
 on:
+  push:
+    branches: [coach-outreach-screenshots-20261204]
+    paths: ['.github/workflows/coach-outreach-capture.yml']
   workflow_dispatch:
     inputs:
       hsids:
@@ -15,14 +18,15 @@ permissions:
   contents: read
 jobs:
   capture:
+    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Run approved 85-school coach outreach screenshot batch'
     runs-on: ubuntu-latest
     timeout-minutes: 350
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-      HSIDS: ${{ inputs.hsids }}
-      UPLOAD: ${{ inputs.upload }}
+      HSIDS: ${{ github.event_name == 'push' && '23,42,46,89,97,108,140,169,173,196,237,262,449,473,544,549,641,717,1059,1151,1189,1450,1454,1472,1514,1556,1561,1588,1656,1668,1772,1787,1801,1920,1959,1981,2186,2196,2197,2397,2436,2490,2566,2594,2738,2749,2879,2933,2936,3032,3048,3085,3161,3498,3665,3726,3823,3998,4154,4248,4280,4636,5065,5099,5610,5623,5973,6544,7660,7761,8749,8805,9272,9504,9660,10274,10306,10523,10675,12675,12824,13779,16159,16376,16552' || inputs.hsids }}
+      UPLOAD: ${{ github.event_name == 'push' && 'true' || inputs.upload }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
