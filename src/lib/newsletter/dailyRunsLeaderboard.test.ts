@@ -169,6 +169,28 @@ test('four-team mark follows the saved two-loss bracket rule and ignores future 
   const board=dailyRunsBoard({...snapshot,standings:snapshot.standings.map(x=>({...x,bracketAlive:bracketAliveAt(rows,2)(x.hsid)}))},1,[2,3,4,5,6,7,8])!;
   assert.equal(board.left.rows.find(x=>x.name==='School 1')?.bracketAlive,true);
   assert.equal(board.left.rows.find(x=>x.name==='School 2')?.bracketAlive,false);
-  const art=runsLeaderboardHtml({left:board.left,right:board.right,note:board.note,fontCss:'',fourTeamIcon:'https://example.invalid/four.png'});
+  const art=runsLeaderboardHtml({left:board.left,right:board.right,note:board.note,fontCss:''});
   assert.equal((art.match(/data-bracket-alive="true"/g)||[]).length,15);
+  assert.doesNotMatch(art, /<img[^>]*data-bracket-alive|fantasy-bracket-4\.png/);
+  const input={subject:'Digest',schoolName:'School 1',schoolLocation:'City, AZ',issueDateISO:'2026-07-02',statsDateISO:date,firstName:'Fan',isSuperfan:true,favoriteCount:0,favoriteRows:[],slots:[],runsLeaderboard:board};
+  const fallback=renderDailyDigestLayout(input).html;
+  assert.equal((fallback.match(/data-bracket-alive="true"/g)||[]).length,15);
+  assert.doesNotMatch(fallback,/fantasy-bracket-4\.png|<img[^>]*alt="Still in bracket"/);
+  assert.match(fallback,/aria-label="Still in bracket"/);
+});
+
+test('Region 8 real July 19 sweep results: both newsletter projections remove losers at Game 2, not Game 3',()=>{
+  const rows=[
+    {game_id:3019,week:16,round:6,stage:'bracket',status:'final',home_hsid:549,away_hsid:10872,winner_hsid:549},
+    {game_id:3020,week:17,round:6,stage:'bracket',status:'final',home_hsid:549,away_hsid:10872,winner_hsid:549},
+    {game_id:3022,week:16,round:6,stage:'bracket',status:'final',home_hsid:1198,away_hsid:2441,winner_hsid:2441},
+    {game_id:3023,week:17,round:6,stage:'bracket',status:'final',home_hsid:1198,away_hsid:2441,winner_hsid:2441},
+    {game_id:3021,week:18,round:6,stage:'bracket',status:'scheduled',home_hsid:549,away_hsid:10872,winner_hsid:null},
+    {game_id:3024,week:18,round:6,stage:'bracket',status:'scheduled',home_hsid:1198,away_hsid:2441,winner_hsid:null}
+  ];
+  const weekly=rows.filter(g=>g.status==='final').map(({stage,status,round,...g})=>({...g,round_name:'Round '+round}));
+  for (const source of [rows,weekly]) {
+    for (const h of [10872,1198]) { assert.equal(bracketAliveAt(source,16)(h),true); assert.equal(bracketAliveAt(source,17)(h),false); assert.equal(bracketAliveAt(source,18)(h),false); }
+    for (const h of [549,2441]) assert.equal(bracketAliveAt(source,17)(h),true);
+  }
 });

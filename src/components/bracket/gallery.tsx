@@ -1,5 +1,6 @@
 'use client';
 import { teamLogoPath } from '@/lib/teamLogo';
+import { bracketStatus } from '@/lib/bracket/knockoutStatus';
 
 // src/components/bracket/gallery.tsx
 // Shared pieces of the bracket gallery (the private /bracket-lab page and
@@ -241,22 +242,8 @@ export function eliminations(index: Index) {
 // loss in a round's series. The series' third game is still played, but a school that has lost
 // two is out from that game on, so the leaderboard's bracket mark comes off then.
 export function bracketKnockouts(index: Index) {
-  const out = new Map<number, { round: number; week: number }>();
-  for (const r of index.rounds) {
-    for (const s of r.series) {
-      const losses = new Map<number, number>();
-      for (const g of s[7]) {
-        const winner = g[6];
-        if (winner == null) continue;
-        const loser = winner === s[1] ? s[2] : winner === s[2] ? s[1] : null;
-        if (loser == null) continue;
-        const n = (losses.get(loser) || 0) + 1;
-        losses.set(loser, n);
-        if (n === 2 && !out.has(loser)) out.set(loser, { round: r.r, week: g[1] });
-      }
-    }
-  }
-  return out;
+  return bracketStatus(index.rounds.flatMap(r=>r.series.flatMap(s=>s[7]
+    .filter(g=>g[6]!=null).map(g=>({ round:r.r,week:g[1],home:g[2],away:g[3],winner:g[6]! }))))).knockouts;
 }
 // The bracket winner (Pete, Nov 30 2026): the winner of the last round's one series, once the
 // other finalist's second loss in it is final (decided: the last final week). Null until then.

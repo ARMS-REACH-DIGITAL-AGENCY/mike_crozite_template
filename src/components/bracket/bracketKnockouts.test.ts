@@ -42,3 +42,14 @@ test('the bracket winner gets the trophy once the other finalist has lost twice'
   assert.equal(bracketWinner(index, 29), 2);
   assert.equal(bracketWinner(index, 30), 2);
 });
+
+test('Region 8 July 19 snapshot: no third game necessary for knockout',()=>{
+  const index = {season:2027,weeks,schools:{},rounds:[{r:6,name:'Round 6',start:'',end:'',series:[
+    [8,549,10872,1,20,549,[2,0],[[3019,16,549,10872,'runs',[],549],[3020,17,549,10872,'runs',[],549],[3021,18,549,10872,'',[],null]]],
+    [8,1198,2441,42,54,2441,[0,2],[[3022,16,1198,2441,'runDiff',[],2441],[3023,17,1198,2441,'runs',[],2441],[3024,18,1198,2441,'',[],null]]]
+  ]}]} as unknown as Index;
+  const out=bracketKnockouts(index);
+  assert.deepEqual(out.get(10872),{round:6,week:17});
+  assert.deepEqual(out.get(1198),{round:6,week:17});
+  assert.equal(out.has(549),false);assert.equal(out.has(2441),false);
+});

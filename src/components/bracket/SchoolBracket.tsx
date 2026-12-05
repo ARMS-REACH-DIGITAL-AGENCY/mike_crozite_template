@@ -24,8 +24,10 @@ import { createPortal } from 'react-dom';
 import {
   type ActiveRosterPlayer, type GameBox, type GameRow, type Index, type LbGame,
   LAST_WEEK, LBT_ROUNDS, REGIONS, WORLD_SERIES, Face, Styles,
-  StatsDot, abbr, bracketKnockouts, bracketWinner, correctedRosterGame, fmtDate, fmtRange, loadActiveRoster, loadBoxes, refreshBoxes, loadIndex, loadLb, place, previewDate, rankRegion, shortName, standings,
+  StatsDot, abbr, bracketKnockouts, bracketWinner, correctedRosterGame, fmtDate, fmtRange, loadActiveRoster, loadBoxes, refreshBoxes, place, previewDate, rankRegion, shortName, standings,
 } from './gallery';
+import { loadPreparedIndex, preparedLb } from './preparedSeason';
+import { FOUR_TEAM_BRACKET_PATH } from '@/lib/bracket/knockoutStatus';
 import { type CurrentPlayerIdentity, type Star, type WeekCard, calendar, leadWeek, loadCurrentPlayerIdentities, loadStars, masterGames, records, liveBoard, runsThrough, schoolSeason, starLine } from './schoolSeason';
 import { type FantasyStageKey, selectStage, stageKeyForWeek, useBracketNav } from './bracketNav';
 import BracketRules from './BracketRules';
@@ -500,7 +502,7 @@ function RulesDrawer({ onClose }: { onClose: () => void }) {
 // A 4-team bracket (Pete, Nov 30 2026): the top half of the site's own 8-team bracket icon
 // (public/img/nav/fantasy-bracket.png, cut to public/img/nav/fantasy-bracket-4.png), in the gold.
 function BracketMark4() {
-  return <span className="yfp-lb-mark" role="img" aria-label="Still in the bracket" />;
+  return <svg className="yfp-lb-mark" viewBox="0 0 24 20" role="img" aria-label="Still in the bracket"><path d={FOUR_TEAM_BRACKET_PATH} fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="square" /></svg>;
 }
 
 // The narrow column (a profile's teammates): the Most Runs Scored
@@ -810,9 +812,23 @@ export default function SchoolBracket({ hsid }: { hsid: string }) {
   }, []);
   useEffect(() => {
     if (!visible) return;
-    Promise.all([loadIndex(), loadLb()])
-      .then(([i, g]) => { setAsof(previewDate()); setIndex(i); setLb(g); })
-      .catch((e) => setError(String(e)));
+    // Never retain the first bracket index for a whole browser session.
+    // Re-read the paired official snapshot on mount, focus, and the 10-minute cadence.
+    let active=true, pending=false;
+    const refresh=async()=>{
+      if(!active || pending || document.visibilityState==='hidden') return;
+      pending=true;
+      try {
+        const i=await loadPreparedIndex();
+        if(active){setAsof(previewDate());setIndex(i);setLb(preparedLb());setError('');}
+      } catch(e) { if(active) setError(previous=>previous || String(e)); }
+      finally {pending=false;}
+    };
+    void refresh();
+    const timer=window.setInterval(refresh,10*60*1000);
+    window.addEventListener('focus',refresh);
+    document.addEventListener('visibilitychange',refresh);
+    return ()=>{active=false;window.clearInterval(timer);window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh);};
   }, [visible]);
 
   const cards = useMemo(() => (index && lb && asof ? schoolSeason(index, lb, me, asof) : []), [index, lb, asof, me]);
@@ -1416,8 +1432,8 @@ export default function SchoolBracket({ hsid }: { hsid: string }) {
         .yfz-panel .yfp-lb li .rf { display:inline-flex; align-items:center; gap:3px; width:auto; }
         .yfp-lb li .rf .n { display:inline-block; width:3ch; text-align:right; font-variant-numeric:tabular-nums; }
         .yfp-lb li .rf .bm { display:inline-flex; align-items:center; width:1.6em; }
-        .yfp-lb-mark { display:block; width:1.6em; height:.8em; background-color:#ffd34f; -webkit-mask:url('/img/nav/fantasy-bracket-4.png') left center / contain no-repeat; mask:url('/img/nav/fantasy-bracket-4.png') left center / contain no-repeat; }
-        body.light-theme .yfp-lb-mark { background-color:#b8901a; }
+        .yfp-lb-mark { display:block; width:1.6em; height:.8em; color:#ffd34f; }
+        body.light-theme .yfp-lb-mark { color:#b8901a; }
         .yfp-lb-trophy { display:block; font-size:.95em; line-height:1; }
         /* The seed is quiet, as on the scoreboard (.yfp-green-seed; Pete, Nov 24 2026). */
         .yfp-lb li a .sd, .yfp-lb li.me a .sd { margin-right:.4em; font:400 .72em/1 var(--yfp-sb),"Arial Narrow",Oswald,sans-serif; color:var(--yfp-muted,rgba(255,255,255,.6)); font-variant-numeric:tabular-nums; }
