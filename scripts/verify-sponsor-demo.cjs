@@ -31,3 +31,15 @@ assert.match(read('src/components/yatstats/PlayerCardFront.tsx'),/<CardFrontStyl
 assert.match(read('src/lib/mlbSponsorTeams.ts'),/public\.team_schedules/);
 assert.match(read('src/lib/sponsorFlipCards.ts'),/selected \? \[selected\] : sponsorCardsFor\(hsid, section\)\.slice\(0, 1\)/);
 console.log('PASS exclusive slots, global scope guard, live MLB schedule, shared player-card styles');
+
+const mlbBack=read('src/components/yatstats/SponsorMlbCardBack.tsx');
+const roster=read('src/lib/mlbSponsorRoster.ts');
+assert.match(mlbBack,/BUY TICKETS/);
+assert.match(mlbBack,/SPONSOR_ROSTER_LEVELS\.map/);
+assert.match(mlbBack,/href=\{player\.href\}/);
+assert.match(mlbBack,/if\(!visible\|\|!sponsor\.mlbTeamId\|\|roster\)return/);
+assert.match(roster,/ROSTER_STATUSES/);
+assert.match(roster,/f\.current_team_source IN \('mlb_api','mlb_api_canonical_teamid'\)/);
+assert.match(read('src/lib/sponsorRosterTypes.ts'),/\['MLB','AAA','AA','A\+','A','ROOKIE'\]/);
+assert.match(route,/artwork\(form\.get\('back'\),gallery==='active'\)/);
+console.log('PASS MLB ticket hero, six current-organization profile tabs, lazy roster and landscape artwork');

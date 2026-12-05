@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
   }catch(error){console.error('[sponsor-demo] load fields failed',error);return fail('Could not load sponsor fields.',500);}
 }
 
-async function artwork(value: FormDataEntryValue | null): Promise<Buffer | null> {
+async function artwork(value: FormDataEntryValue | null, ticketBanner=false): Promise<Buffer | null> {
   if (!value || typeof value === 'string' || value.size === 0) return null;
   if (value.size > MAX_FILE || !['image/jpeg', 'image/png', 'image/webp'].includes(value.type)) {
     throw new Error('Use JPG, PNG or WebP artwork up to 1.5 MB per side.');
@@ -36,8 +36,10 @@ async function artwork(value: FormDataEntryValue | null): Promise<Buffer | null>
   if (!meta.width || !meta.height || !['jpeg','png','webp'].includes(meta.format || '') || (meta.pages || 1) > 1) throw new Error('Invalid artwork.');
   const rotated = [5,6,7,8].includes(meta.orientation || 1);
   const w = rotated ? meta.height : meta.width, h = rotated ? meta.width : meta.height;
-  if (Math.abs(w / h - 5 / 7) > .035) throw new Error('Artwork must be 5x7 portrait so no sponsor content is cropped.');
-  return image.rotate().resize(1000, 1400, { fit:'contain', background:'#111111' }).webp({ quality:88 }).toBuffer();
+  const ratio=w/h;
+  if(ticketBanner && Math.abs(ratio-20/7)<=.12)return image.rotate().resize(1400,490,{fit:'contain',background:'#111111'}).webp({quality:88}).toBuffer();
+  if(Math.abs(ratio-5/7)>.035)throw new Error(ticketBanner?'Ticket artwork must be 20:7 landscape, or 5x7 portrait for legacy art.':'Artwork must be 5x7 portrait so no sponsor content is cropped.');
+  return image.rotate().resize(1000,1400,{fit:'contain',background:'#111111'}).webp({quality:88}).toBuffer();
 }
 
 export async function POST(req: NextRequest) {
@@ -91,7 +93,7 @@ export async function POST(req: NextRequest) {
       } catch { return fail('Enter a valid HTTPS destination link.'); }
     }
     let front: Buffer | null, back: Buffer | null;
-    try { [front, back] = await Promise.all([artwork(form.get('front')), artwork(form.get('back'))]); }
+    try { [front, back] = await Promise.all([artwork(form.get('front')), artwork(form.get('back'),gallery==='active')]); }
     catch (error) { return fail(error instanceof Error ? error.message : 'Invalid artwork.'); }
     const key = 'sponsor-demos/' + randomUUID();
     const frontKey = front ? key + '/front.webp' : null, backKey = back ? key + '/back.webp' : null;
