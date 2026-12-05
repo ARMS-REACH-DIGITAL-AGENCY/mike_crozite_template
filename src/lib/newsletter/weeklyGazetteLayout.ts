@@ -1,3 +1,4 @@
+import { GAZETTE_TITLE, gazetteWeekLabel, gazettePlace } from './gazetteEditionMasthead';
 import { dailyRunsThrough } from './dailyRunsLeaderboard';
 import { readMore } from './dailyDigestLayout';
 import { linkTags, untag, type LinkBook } from './newsletterLinks';
@@ -6,7 +7,7 @@ import type { TournamentEditorial } from './tournamentEditorial';
 import { fitEmailText } from './emailFit';
 import { titleCase } from './newsletterTitle';
 /**
- * The YAT-A-BOY Weekly Gazette (Pete, Nov 24 2026): the markup of the approved
+ * The YAT?STATS Gazette (Pete, Nov 24 2026): the markup of the approved
  * TEST 3 proof, docs/newsletter-reference/gazette-round1-test3-2026-11-13.html,
  * with Pete's Nov 19 changes (nothing internal is printed: no test banner).
  *
@@ -46,7 +47,7 @@ export type GazetteTables = {
 export type WeeklyGazetteInput = {
   subject: string;
   schoolName: string;
-  /** "Chandler, Arizona" */
+  /** "Chandler, AZ" */
   schoolPlace: string;
   week: number;
   /** The Monday the Gazette arrives (the day after the week). */
@@ -281,6 +282,9 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
   for (const iso of [input.issueDateISO, input.periodStartISO, input.periodEndISO]) if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) throw new Error('The Gazette needs ISO dates.');
   const school = input.schoolName;
   const masthead = safeUrl(input.mastheadUrl);
+  const mastheadDate = gazetteWeekLabel(input.periodStartISO,input.issueDateISO);
+  const place = gazettePlace(input.schoolPlace);
+  const mastheadAlt = GAZETTE_TITLE+' | '+mastheadDate+' | '+school.toUpperCase()+(place?' ('+place+')':'');
   const board = safeUrl(input.scoreboardUrl);
   const weekOf = `Week of ${day(input.periodStartISO, { month: 'long', day: 'numeric' })}–${day(input.periodEndISO, { month: 'long', day: 'numeric', year: 'numeric' })}`;
   const issue = day(input.issueDateISO, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
@@ -323,14 +327,15 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
   // The footer every Digest and Gazette shares (Pete, Dec 1 2026).
   const footer = sharedFooter({ schoolName: school, hub: input.links.hub, assets: input.chrome, unsubscribeUrl: input.links.unsubscribe });
   const html = [
-    `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="x-apple-disable-message-reformatting"><title>${esc(input.subject)}</title><style>${STYLE}</style></head><body style="margin:0;background:#ffffff;-webkit-text-size-adjust:100%;text-size-adjust:100%"><div style="width:100%;max-width:600px;margin:0 auto;background:#ffffff;border-top:5px solid #19583f;color:#202820;font-family:Arial,Helvetica,sans-serif">`,
-    masthead ? `<div style="padding:14px 12px 4px"><img src="${esc(masthead)}" width="600" alt="Yataboy Gazette" style="display:block;width:100%;max-width:600px;height:auto;margin:0 auto"></div>` : '',
-    `<div class="gazette-school" style="padding:0 12px 8px;font:bold 13px/1.2 Arial,Helvetica,sans-serif;text-align:left">${esc(school.toUpperCase())}<br><span style="font-weight:normal;color:#666">${esc(input.schoolPlace)}</span></div>`,
+    `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="x-apple-disable-message-reformatting"><title>${esc(input.subject)}</title><style>${STYLE}</style></head><body style="margin:0;background:#ffffff;-webkit-text-size-adjust:100%;text-size-adjust:100%"><div style="width:100%;max-width:600px;margin:0 auto;background:#ffffff;color:#202820;font-family:Arial,Helvetica,sans-serif">`,
+    masthead ? `<img class="gazette-masthead" src="${esc(masthead)}" width="600" alt="${esc(mastheadAlt)}" style="display:block;width:100%;max-width:600px;height:auto;margin:0;border:0">`
+      // No extra remote asset in the fallback; missing artwork must not block fan emails.
+      : `<table class="gazette-masthead" aria-label="${esc(GAZETTE_TITLE)}" role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;margin:0;border-collapse:collapse;color:#171a18;background:#fff"><tr><td colspan="2" style="border-bottom:2px solid #171a18"><span style="display:inline-block;background:#171a18;color:#fff;font:bold 12px/18px Arial,Helvetica,sans-serif;padding:0 5px">YAT?STATS</span></td></tr><tr><td style="padding:0 4px 0 8px;vertical-align:middle"><div style="font:normal 48px/1 Georgia,serif;letter-spacing:-2px">gazette</div><div style="font:12px/1.2 Arial,Helvetica,sans-serif">${esc(mastheadDate)}</div></td><td style="padding:2px 8px 0 0;text-align:right;font:bold 10px/1.3 Arial,Helvetica,sans-serif">CONNECT<br>CONTRIBUTE<br>REMEMBER</td></tr><tr><td colspan="2" style="padding:1px 8px 2px;font:bold 10px/1.2 Arial,Helvetica,sans-serif">${esc(school.toUpperCase())}${place?' <span style="font:normal 9px/1.2 Arial,Helvetica,sans-serif">('+esc(place)+')</span>':''}</td></tr><tr><td colspan="2" style="border-top:2px solid #171a18;text-align:right"><span style="display:inline-block;background:#171a18;color:#fff;font:normal 10px/18px Arial,Helvetica,sans-serif;padding:0 5px">ALUMNI WEEKLY STATS &amp; MORE</span></td></tr></table>`,
     // Pete, Nov 25 2026: 2. the home team's weekly stats, 3. the SuperFan's other
     // favorites, 4. the home team's Fantasy article (with its board, the feature
     // promotion and the sponsor's thank-you), then the tournament's boards.
     // The stat sections sit 8px from the edge like the drawer's tables; their text keeps the 22px margin.
-    `<div style="padding:4px 0 24px;border-bottom:3px solid #202820">`,
+    `<div style="padding:0 0 24px;border-bottom:3px solid #202820">`,
     alumni.html,
     `<div style="padding:0 22px"><p style="margin:0 0 14px;font:11px Arial,Helvetica,sans-serif;color:#666">OPS+ and FIP- come from each player's stored tournament Stat Ledger.</p>`,
     drawer ? `<p style="margin:0;text-align:left;font:bold 13px Arial,Helvetica,sans-serif"><a href="${esc(drawer)}" style="color:#19583f">See each day of the week in the stat drawer →</a></p>` : '',
@@ -376,7 +381,7 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
     `</div></body></html>`,
   ].filter(Boolean).join('\n');
   const text = [
-    'YAT-A-BOY WEEKLY GAZETTE', `${school} · ${input.schoolPlace}`, `WEEKLY EDITION · WEEK ${input.week} · ${issue}`,
+    GAZETTE_TITLE.toUpperCase(), mastheadDate, school+(place?' ('+place+')':''), `WEEKLY EDITION · WEEK ${input.week} · ${issue}`,
     `${school.toUpperCase()} ALUMNI WEEKLY STATS`, weekOf, `${school}'s ${input.alumniCount} active alumni. Your favorites are in bold.`, ...alumni.text,
     drawer ? `See each day of the week in the stat drawer: ${drawer}` : '',
     ...(favs && input.favorites ? ['SUPERFAN WEEKLY STATS', `Your ${input.favorites.count} favorites from outside ${school}.`, ...favs.text] : []),

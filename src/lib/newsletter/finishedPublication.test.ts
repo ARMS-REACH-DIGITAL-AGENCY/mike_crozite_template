@@ -238,13 +238,13 @@ test('the Gazette follows the approved TEST 3 proof (Pete, Nov 24 2026; docs/new
     home_story: { title: 'Hamilton falls to Other School, 4-3.', paragraphs: ['No. 1 Hamilton lost to No. 128 Other School 3-4 in Week 1 of Round 1 (March 23–March 29). Other School leads the series 1-0.', 'Leading the way for the Huskies: Cody Bellinger (MLB) went 4-for-11 with 1 triple, 2 walks.'] },
     away_story: { title: 'x', paragraphs: [] } }];
   const result = renderFinishedEdition(facts);
-  assert.match(result.subject, /^YAT-A-BOY Weekly Gazette \| Hamilton/);
+  assert.match(result.subject, /^YAT\?STATS Gazette \| Hamilton/);
   // Pete, Nov 25 2026: banner, the home team's weekly stats, the SuperFan's other favorites,
   // then the home team's article, closing with the sponsor's thank-you and "See you online!".
-  const order = ['Yataboy Gazette', 'HAMILTON', 'Chandler, Arizona', '>BATTERS<', '>PITCHERS<', 'See each day of the week in the stat drawer',
+  const order = ['YAT?STATS Gazette', 'HAMILTON', 'Chandler, AZ', '>BATTERS<', '>PITCHERS<', 'See each day of the week in the stat drawer',
     'SuperFan Weekly Stats', 'Your 4 favorites from outside Hamilton.', 'HAMILTON\'S WEEK',
     '>Hamilton falls to Other School, 4-3<', 'Hi Fixture,', 'leads the series 1-0', 'Leading the way for the Huskies',
-    'As always, this version of the YAT-A-BOY Weekly Gazette includes our three Connect, Contribute, and Remember Feature stories.', 'And finally, a special thanks needs to go out to your home team', '>peteismyagent.com</a>', 'See you online!'];
+    'As always, this version of the YAT?STATS Gazette includes our three Connect, Contribute, and Remember Feature stories.', 'And finally, a special thanks needs to go out to your home team', '>peteismyagent.com</a>', 'See you online!'];
   let at = -1;
   for (const piece of order) { const k = result.html.indexOf(piece.replace(/'/g, '&#x27;'), at + 1) >= 0 ? result.html.indexOf(piece.replace(/'/g, '&#x27;'), at + 1) : result.html.indexOf(piece, at + 1); assert.ok(k > at, 'Missing or out of order: ' + piece); at = k; }
   // The stat drawer's grid (Pete, Nov 25 2026): each row's cells as text, "|" between cells.
@@ -376,7 +376,7 @@ test('the Gazette shows the school\'s banner and its final board of the week (Pe
   facts.ready = { ...facts.ready, cadence: 'weekly', period_start: '2026-03-23', period_end: '2026-03-29', cutoff_at: '2026-03-30T11:00:00Z', week: 1,
     row_counts: { weekly_player_lines: 0, weekly_box_scores: 1 } };
   facts.rows.daily_stat_lines = []; facts.rows.daily_game_stories = []; facts.rows.daily_game_scores = [];
-  facts.presentation = { baseUrl: 'https://hamilton.az.yatstats.com/' };
+  facts.presentation = { baseUrl: 'https://hamilton.az.yatstats.com/', schoolLocation: 'Chandler, AZ' };
   facts.rows.weekly_player_lines = [];
   facts.rows.weekly_box_scores = [{ period_start: '2026-03-23', season_key: '2027', region: 7, game_id: 385, home_hsid: 5004, away_hsid: 7,
     home_name: 'Hamilton', away_name: 'Other School', home_runs: 3, away_runs: 4, home_batting: {}, away_batting: {}, home_pitching: {}, away_pitching: {},
@@ -386,14 +386,16 @@ test('the Gazette shows the school\'s banner and its final board of the week (Pe
   process.env.NEWSLETTER_BOARD_IMAGE_BASE = 'https://img.example.invalid/nl/digest';
   try {
     const html = renderFinishedEdition(facts,{gazetteEditionBannerReady:true}).html;
-    const banner = html.indexOf('src="https://img.example.invalid/nl/gazette/banner/masthead-v3/2026-03-23/2026-03-30/5004.png"');
+    const banner = html.indexOf('src="https://img.example.invalid/nl/gazette/banner/masthead-v5/2026-03-23/2026-03-30/5004.png"');
     for (const options of [{}, {gazetteEditionBannerReady:false}]) {
       const oldProof=renderFinishedEdition(facts,options).html;
-      assert.match(oldProof,/gazette\/banner\/5004\.png/);
-      assert.doesNotMatch(oldProof,/gazette\/banner\/masthead-v3\//);
+      assert.match(oldProof,/class="gazette-masthead" aria-label="YAT\?STATS Gazette"/);
+      assert.doesNotMatch(oldProof,/gazette\/banner\/5004\.png|gazette\/banner\/masthead-v5\//);
     }
     const board = html.indexOf('src="https://img.example.invalid/nl/digest/2026-03-29/5004.png"');
-    assert.ok(banner >= 0 && banner < html.indexOf('class="gazette-school"'), 'banner first');
+    assert.ok(banner >= 0 && banner < html.indexOf('>BATTERS<'), 'banner immediately precedes stats');
+    assert.doesNotMatch(html,/class="gazette-school"|border-top:5px solid #19583f|YAT-A-BOY/);
+    assert.match(html,/class="gazette-masthead"[^>]*alt="YAT\?STATS Gazette[^>]*HAMILTON[^>]*\(Chandler, AZ\)/);
     // The article, its close (promo, sponsor, See you online!), then the local board (Pete, Nov 29 2026).
     assert.ok(html.indexOf('Leading the way') < html.indexOf('See you online!') && html.indexOf('See you online!') < board, 'board after Hamilton\'s Week and its close');
     assert.doesNotMatch(html, /Bracket Madness/);
