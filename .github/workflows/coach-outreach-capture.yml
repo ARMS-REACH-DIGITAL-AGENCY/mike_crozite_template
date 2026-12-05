@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   capture:
-    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Run approved 85-school v3 daylight screenshot batch'
+    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Retry missing Malvern bracket and verify all 170 outreach images'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
