@@ -291,7 +291,7 @@ export function runsLeaderboardHtml(input: LeaderboardInput): string {
       shapes.push(`<rect x="${x0}" y="${y + L_ROW - 2}" width="560" height="2" fill="${row.framed ? RED : RULE}"/>`);
       if (row.framed) shapes.push(`<rect x="${x0}" y="${y - 3}" width="560" height="5" fill="${RED}"/>`, `<rect x="${x0}" y="${y + L_ROW - 3}" width="560" height="5" fill="${RED}"/>`);
       const base = y + 51;
-      if (row.bracketAlive) parts.push(`<svg data-bracket-alive="true" viewBox="0 0 24 20" role="img" aria-label="Still in bracket" style="position:absolute;left:${x0+6}px;top:${y+16}px;width:42px;height:42px"><path d="${FOUR_TEAM_BRACKET_PATH}" fill="none" stroke="${YELLOW}" stroke-width="1.3" stroke-linecap="square"/></svg>`);
+      if (row.bracketAlive) parts.push(`<svg data-bracket-alive="true" viewBox="0 0 24 20" role="img" aria-label="Still in bracket" style="position:absolute;left:${x0+6}px;top:${y+16}px;width:42px;height:42px"><path d="${FOUR_TEAM_BRACKET_PATH}" fill="none" stroke="${YELLOW}" style="fill:none;stroke:${YELLOW};stroke-width:2px;stroke-linecap:square"/></svg>`);
       const seed = row.seed == null || row.seed === '' ? '' : `<span style="font-size:23px;font-weight:500;color:${YELLOW};vertical-align:12px;margin-right:9px">(#${esc(row.seed)})</span>`;
       parts.push(`<div class="nm" style="position:absolute;top:${(base - ASC * 36).toFixed(2)}px;right:${W - (x0 + 462)}px;max-width:${row.bracketAlive ? 400 : 450}px;text-align:right;font:500 36px/1 Oswald,sans-serif;letter-spacing:.4px;color:${WHITE};white-space:nowrap">${seed}${esc(row.name.toUpperCase())}</div>`);
       parts.push(text(String(row.runs), { size: 36, baseline: base, center: x0 + 516, width: 80, color: YELLOW, weight: 650 }));

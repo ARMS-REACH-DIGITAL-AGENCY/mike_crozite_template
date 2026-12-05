@@ -238,9 +238,44 @@ const featureText = (heading: string, f: GazetteFeature) => [heading.toUpperCase
 // Names in the text link to their pages (Pete, Dec 1 2026); without addresses, just the words.
 export { titleCase } from './newsletterTitle';
 const LINK = 'color:#0645ad;font-weight:normal;font-size:inherit;text-decoration:underline';
+const SPOTLIGHT_FONT = 'font:bold 18px/1.3 Arial,Helvetica,sans-serif';
+const HEADLINE_LINK = SPOTLIGHT_FONT + ';color:#0645ad;text-decoration:none';
+/** Older frozen story labels may carry a trailing seed. Preserve IDs and scores. */
+export function gazetteArticleWords(text: string): string {
+  return text.replace(/\[\[s:(\d+)\|([^\]]+)\]\](?:\s+\(#(\d+)\))?/g,(_m,id:string,label:string,outside?:string)=>{
+    const tail=/\s+\(#(\d+)\)$/.exec(label);
+    const seed=outside||tail?.[1];
+    const name=tail?label.slice(0,tail.index):label;
+    return '[[s:'+id+'|'+(seed?'(#'+seed+') ':'')+name+']]';
+  });
+}
+export function gazetteHeadlineWords(title: string): string {
+  return gazetteArticleWords(title)
+    .replace(/\[\[s:(\d+)\|([^\]]+)\]\]/g,(_m,id:string,label:string)=>
+      '[[s:'+id+'|'+label.replace(/^(?:\(#\d+\)|No\.\s*\d+|#\d+)\s*/i,'').replace(/\s+Alumni$/i,'')+']]')
+    .replace(/\s*\(#\d+\)/g,'')
+    .replace(/\bNo\.\s*\d+\s+/gi,'')
+    .trim();
+}
+export function gazetteArticleHtml(text: string, book?: LinkBook, seen?: Set<string>): string {
+  return linkTags(esc(gazetteArticleWords(text)),book,LINK,seen)
+    .replace(/(\(#\d+\)|\bNo\.\s*\d+\b)/g,'<span class="gazette-seed" style="font-size:10px;line-height:1;font-weight:normal;vertical-align:baseline">$1</span>');
+}
+
+/** Two centered phrases at a colon, not a break inside a team name.
+ * Very long phrases may wrap naturally on narrow phones rather than overflow.
+ * The link has the exact same font as the rest of the headline; body links are unchanged.
+ */
+export function gazetteSpotlightHeadline(title: string, book?: LinkBook): string {
+  const t=titleCase(gazetteHeadlineWords(title));
+  const split=/^([^:\[\]]+):\s+(.+)$/.exec(t);
+  const phrases=split ? [split[1]+':',split[2]] : [t];
+  return '<h3 class="gazette-spotlight-title" style="margin:0 0 8px;'+SPOTLIGHT_FONT+';color:#19583f;text-align:center">'
+    +phrases.map(phrase=>'<span style="display:block;max-width:100%">'+linkTags(esc(phrase),book,HEADLINE_LINK)+'</span>').join('')+'</h3>';
+}
 // A section headline (Pete, Dec 2 2026): bold, centered, all capitals, in at most two lines.
 const H2 = 'font:bold 19px/1.3 Arial,Helvetica,sans-serif;text-align:center;text-transform:uppercase;color:#111';
-const P = (text: string, extra = '', book?: LinkBook, font = '14px/1.45', seen?: Set<string>) => `<p style="margin:0 0 12px;font:${font} Arial,Helvetica,sans-serif;text-align:left${extra}">${linkTags(esc(text), book, LINK, seen)}</p>`;
+const P = (text: string, extra = '', book?: LinkBook, font = '14px/1.45', seen?: Set<string>) => `<p style="margin:0 0 12px;font:${font} Arial,Helvetica,sans-serif;text-align:left${extra}">${gazetteArticleHtml(text, book, seen)}</p>`;
 
 export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: string; text: string } {
   for (const iso of [input.issueDateISO, input.periodStartISO, input.periodEndISO]) if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) throw new Error('The Gazette needs ISO dates.');
@@ -264,7 +299,7 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
   const book = input.linkBook, seen = input.linkEveryMention ? undefined : new Set<string>();
   const L = (t: string, _color = '#19583f') => linkTags(esc(t), book, LINK, seen);
   const boardsLink = safeUrl(input.links.boards);
-  const items = (list: { title: string; text: string }[]) => list.length ? `<div style="padding:0 22px">` + list.map((m) => `<p style="margin:0 0 4px;font:bold 18px/1.3 Arial,Helvetica,sans-serif;color:#19583f">${L(titleCase(m.title), '#19583f')}</p>${P(m.text, '', book, undefined, seen)}`).join('') + `</div>` : '';
+  const items = (list: { title: string; text: string }[]) => list.length ? `<div style="padding:0 22px">` + list.map((m) => `${gazetteSpotlightHeadline(m.title, book)}${P(m.text, '', book, undefined, seen)}`).join('') + `</div>` : '';
   // The header over a board's write-ups (Pete, Dec 2 2026 markup): "UPCOMING MATCHUPS" bold and
   // centered, "Round 5 | June 15 – July 5" under it, then the region's name over its matchups.
   // Reads "Region 1 · Title — detail"; an older stored heading without those parts still shows.
@@ -307,7 +342,7 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
     // The scoreboards run the full width of the newsletter (Pete, Nov 25 2026): each
     // picture sits outside the 22px text margins, the text around it stays inside.
     `<div style="padding:26px 22px 0"><p style="margin:0 0 8px;text-align:left;font:bold 12px Arial,Helvetica,sans-serif;letter-spacing:.2em;color:#19583f">${esc(school.toUpperCase())}'S WEEK</p>`,
-    `<h2 style="margin:0 0 14px;${H2}"><span style="display:inline-block">${esc(untag(input.story.title).replace(/\.$/, ''))}</span></h2>${P(greeting, ';margin-bottom:6px')}`,
+    `<h2 style="margin:0 0 14px;${H2}"><span style="display:inline-block">${esc(untag(gazetteHeadlineWords(input.story.title)).replace(/\.$/, ''))}</span></h2>${P(greeting, ';margin-bottom:6px')}`,
     // READ MORE after the setup line's "culminates with a bang!" (Pete, Nov 30 2026).
     ...input.story.paragraphs.map((p) => readMore(P(p, '', book, undefined, seen), input.links.readMore)),
     // The article's close belongs to the article, above the board (Pete, Nov 29 2026).
@@ -346,10 +381,10 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
     drawer ? `See each day of the week in the stat drawer: ${drawer}` : '',
     ...(favs && input.favorites ? ['SUPERFAN WEEKLY STATS', `Your ${input.favorites.count} favorites from outside ${school}.`, ...favs.text] : []),
     ...(favs && input.transactions?.length ? ["YOUR FAVORITES' TRANSACTIONS", ...input.transactions.map((t) => `${transactionDate(t.date)}: ${t.text}`)] : []),
-    `${school.toUpperCase()}'S WEEK`, untag(input.story.title).toUpperCase(), greeting, ...input.story.paragraphs.map(untag), safeUrl(input.links.readMore) ? `Read more: ${safeUrl(input.links.readMore)}` : '', input.promo || '', input.sponsor?.text || '', 'See you online!',
-    ...(madness.length ? ['BRACKET MADNESS AROUND THE COUNTRY', input.bracketMadness!.subtitle, ...madness.flatMap((b) => [b.alt, untag(b.heading || ''), ...b.pairs.map((m) => `${untag(m.home)} vs. ${untag(m.away)}`), ...b.writeUps.flatMap((m) => [untag(titleCase(m.title)), untag(m.text)])])] : []),
+    `${school.toUpperCase()}'S WEEK`, untag(gazetteHeadlineWords(input.story.title)).toUpperCase(), greeting, ...input.story.paragraphs.map(p=>untag(gazetteArticleWords(p))), safeUrl(input.links.readMore) ? `Read more: ${safeUrl(input.links.readMore)}` : '', input.promo || '', input.sponsor?.text || '', 'See you online!',
+    ...(madness.length ? ['BRACKET MADNESS AROUND THE COUNTRY', input.bracketMadness!.subtitle, ...madness.flatMap((b) => [b.alt, untag(b.heading || ''), ...b.pairs.map((m) => `${untag(m.home)} vs. ${untag(m.away)}`), ...b.writeUps.flatMap((m) => [untag(titleCase(gazetteHeadlineWords(m.title))), untag(gazetteArticleWords(m.text))])])] : []),
     ...(leaders.length ? [TOTAL_RUNS_HEADING, 'TOTAL RUNS THROUGH ' + day(input.periodEndISO, { month: 'long', day: 'numeric' }).toUpperCase(), '(' + dailyRunsThrough(input.week, null) + ')', TOTAL_RUNS_INTRO, TOTAL_RUNS_COPY] : []),
-    ...[0, 1, 2, 3].flatMap((g) => [...leaders.slice(g, g + 1).flatMap((b) => [b.alt, untag(b.heading || ''), ...(b.spotlights || []).flatMap((m) => [untag(titleCase(m.title)), untag(m.text)])]),
+    ...[0, 1, 2, 3].flatMap((g) => [...leaders.slice(g, g + 1).flatMap((b) => [b.alt, untag(b.heading || ''), ...(b.spotlights || []).flatMap((m) => [untag(titleCase(gazetteHeadlineWords(m.title))), untag(gazetteArticleWords(m.text))])]),
       ...(FEATURES[g] && input.features?.[FEATURES[g].key] ? featureText(FEATURES[g].heading, input.features[FEATURES[g].key]!) : [])]),
     footer.text,
   ].filter(Boolean).join('\n\n');

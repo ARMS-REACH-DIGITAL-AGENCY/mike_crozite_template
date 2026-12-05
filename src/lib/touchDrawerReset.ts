@@ -9,7 +9,15 @@ const TOUCH_LOAD_CLEARED = [
   'yat-desktop-docked-drawers',
 ];
 
+/** Explicit newsletter deep links must win over stale drawer state on first load. */
+export function linkedTeamSearchId(search: string): string | null {
+  const params=new URLSearchParams(search);
+  const id=params.get('teamSearch')||'';
+  return params.get('join')!=='1' && /^[A-Za-z0-9_-]{1,40}$/.test(id) ? id : null;
+}
+
 export function touchLoadDrawerClassesToClear(search: string): string[] {
   const joining = new URLSearchParams(search).get('join') === '1';
-  return joining ? TOUCH_LOAD_CLEARED.filter((name) => name !== 'drawer-account-open') : [...TOUCH_LOAD_CLEARED];
+  const team = linkedTeamSearchId(search);
+  return TOUCH_LOAD_CLEARED.filter(name=>!(joining&&name==='drawer-account-open')&&!(team&&(name==='drawer-left-open'||name==='yat-left-search-mode')));
 }

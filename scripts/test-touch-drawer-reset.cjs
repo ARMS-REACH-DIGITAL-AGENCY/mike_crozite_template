@@ -10,7 +10,16 @@ const file = path.resolve(__dirname, '../src/lib/touchDrawerReset.ts');
 const js = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2021 } }).outputText;
 const out = { exports: {} };
 vm.runInNewContext(js, { exports: out.exports, URLSearchParams }, { filename: 'touchDrawerReset.js' });
-const { touchLoadDrawerClassesToClear: clear } = out.exports;
+const { touchLoadDrawerClassesToClear: clear, linkedTeamSearchId } = out.exports;
+
+for (const name of ['drawer-left-open','yat-left-search-mode']) {
+  assert.ok(!clear('?teamSearch=2&utm_source=newsletter').includes(name),'Explicit team-search handoff survives mobile load');
+  assert.ok(clear('?teamSearch=%3Cscript%3E').includes(name),'Malformed team-search links do not change the ordinary reset');
+}
+assert.equal(linkedTeamSearchId('?teamSearch=14045'),'14045');
+assert.equal(linkedTeamSearchId('?join=1&teamSearch=2'),null);
+assert.ok(clear('?teamSearch=2').includes('drawer-account-open'));
+
 
 assert.ok(clear('').includes('drawer-account-open'), 'a plain load still closes the account drawer');
 assert.ok(clear('?team=2017').includes('drawer-account-open'));

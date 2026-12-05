@@ -5,6 +5,7 @@
 
 import type { Metadata } from "next";
 import { permanentRedirect, redirect, notFound } from "next/navigation";
+import { linkedTeamSearchId } from '@/lib/touchDrawerReset';
 import { headers } from "next/headers";
 import {
   getSchoolByHsid,
@@ -497,7 +498,8 @@ export default async function SchoolPage({
   try { micrositeHostOnly = micrositeUrl ? new URL(micrositeUrl).hostname.toLowerCase() : ''; } catch { /* keep serving */ }
   // Never redirect a visitor to the address they are already on: that loops.
   if (micrositeUrl && isNumericHsid && !isPreview && !isHostRewrite && micrositeHostOnly !== requestHostOnly) {
-    permanentRedirect(micrositeUrl.replace(/\/$/, ""));
+    const linkedTeam = linkedTeamSearchId(headersList.get('x-search') || '');
+    permanentRedirect(micrositeUrl.replace(/\/$/, "") + (linkedTeam ? '/?teamSearch='+encodeURIComponent(linkedTeam) : ''));
   }
   // A school's previous address forwards to its current one (Pete, Nov 2026:
   // schools that share a name in their state moved to school-city.state).
