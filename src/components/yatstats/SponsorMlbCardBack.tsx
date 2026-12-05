@@ -8,6 +8,7 @@ export default function SponsorMlbCardBack({sponsor,visible,onFlipBack}:{sponsor
   const teamId=sponsor.mlb?.teamId;
   const teamName=sponsor.mlb?.teamName||sponsor.sponsorName;
   const [level,setLevel]=useState<SponsorRosterLevel>('MLB');
+  const [selectedAffiliate,setSelectedAffiliate]=useState<number|null>(null);
   const [payload,setPayload]=useState<SponsorRosterPayload|null>(null);
   const roster=payload?.roster||null;
   const resultRef=useRef<HTMLDivElement>(null);
@@ -19,14 +20,20 @@ export default function SponsorMlbCardBack({sponsor,visible,onFlipBack}:{sponsor
     (async()=>{try{const response=await fetch('/api/sponsors/mlb-roster?teamId='+teamId);if(!response.ok)throw new Error('Unavailable');const data=await response.json();if(alive)setPayload(data);}catch{if(alive)setError(true);}})();
     return()=>{alive=false;};
   },[visible,teamId,roster,retry]);
-  const url=sponsor.destinationUrl;
-  const date=(value:string)=>new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZone:'UTC'}).format(new Date(value+'T12:00:00Z'));
+  const affiliates=payload?.affiliates?.[level]||[];
+  const affiliate=affiliates.find(team=>team.id===selectedAffiliate)||affiliates[0];
+  const name=affiliate?.name||(level==='MLB'?teamName:roster?.[level]?.[0]?.team||level+' AFFILIATE');
+  const url=affiliate?.destinationUrl||(level==='MLB'&&teamId!==109?sponsor.destinationUrl:undefined);
+  const label=affiliate?.destinationLabel||(url?'BUY TICKETS':undefined);
+  const next=affiliate?.nextGame;
+  const date=(value:string)=>new Intl.DateTimeFormat('en-US',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'}).format(new Date(value+'T12:00:00Z'));
   const fact=payload?.fact;
   const schoolLink=fact?(typeof window!=='undefined'&&window.location.hostname.endsWith('.vercel.app')?'/'+fact.schoolId:fact.schoolUrl)+'?view=alltime#sec-alltime':null;
-  const hero=<div className="mlb-homestand"><strong>{teamName}</strong>{payload?.homeSeries.length?<><b>NEXT HOMESTAND</b>{payload.homeSeries.map(s=><span key={s.start}>{date(s.start)}{s.end!==s.start?' – '+date(s.end):''} vs. {s.opponent}</span>)}</>:<span>HOME GAME TICKETS</span>}{url&&<b>BUY TICKETS</b>}</div>;
+  const hero=<div className="mlb-homestand"><strong>{name}</strong>{next?<><b>{next.springTraining?'NEXT GAME · SPRING TRAINING':'NEXT GAME'}</b><span>{date(next.date)} {next.home?'vs.':'@'} {next.opponent}</span></>:<span>{error?'Schedule temporarily unavailable':payload?'Next game not yet available':'Loading schedule…'}</span>}{label&&<b>{label}</b>}</div>;
   return <div className="yat-face yat-back yat-back-cq yat-mlb-sponsor-back" inert={!visible}>
     <div className="yat-back-texture"><div className="yat-back-inner">
-      {url?<a className="yat-back-hero mlb-ticket-hero" href={url} target="_blank" rel="noopener sponsored" aria-label={'Buy '+teamName+' tickets'}>{hero}</a>:<div className="yat-back-hero mlb-ticket-hero">{hero}</div>}
+      {url?<a className="yat-back-hero mlb-ticket-hero" href={url} target="_blank" rel="noopener sponsored" aria-label={label+' — '+name}>{hero}</a>:<div className="yat-back-hero mlb-ticket-hero" data-sponsor-interactive="true">{hero}</div>}
+      {affiliates.length>1&&<div className="mlb-affiliate-choice" data-sponsor-interactive="true" onClick={e=>e.stopPropagation()}><select aria-label="Choose affiliate schedule" value={affiliate?.id||''} onChange={e=>setSelectedAffiliate(Number(e.target.value))}>{affiliates.map(team=><option key={team.id} value={team.id}>{team.name}</option>)}</select></div>}
       <div className="fz-root mlb-sponsor-fz" data-sponsor-interactive="true" onClick={e=>e.stopPropagation()}>
         {fact&&schoolLink&&<div className="mlb-fact-strip">{sponsor.frontImage&&<img className="mlb-fact-mascot" src={sponsor.frontImage} alt="" loading="lazy"/>}<a className="mlb-fact-bubble" href={schoolLink}><strong>Fun Fact:</strong> Did you know {fact.player} went to the same high school as {fact.other}? Who else went to {fact.school}?</a></div>}
         <div className="mlb-roster-heading"><strong>ORGANIZATION ALUMNI</strong><button type="button" className="mlb-flip-back" onClick={onFlipBack}>FLIP BACK</button></div>
@@ -34,7 +41,7 @@ export default function SponsorMlbCardBack({sponsor,visible,onFlipBack}:{sponsor
           {error?<div className="mlb-roster-note">Roster temporarily unavailable. <button type="button" onClick={()=>setRetry(v=>v+1)}>Retry</button></div>:!resultHtml?<div className="mlb-roster-note">Loading roster…</div>:<div ref={resultRef} onClick={e=>{const button=(e.target as HTMLElement).closest<HTMLElement>('.yat-search-fav-btn');if(button){e.preventDefault();e.stopPropagation();if(button.getAttribute('aria-disabled')!=='true')void handleFavoriteButtonClick(button);}}} dangerouslySetInnerHTML={{__html:resultHtml}}/>}
         </div>
         <nav className="fz-tab-strip" role="tablist" aria-label="MLB organization levels">
-          {SPONSOR_ROSTER_LEVELS.map(tab=><button type="button" key={tab} className={'fz-tab-btn'+(level===tab?' fz-tab-active':'')} role="tab" aria-selected={level===tab} onClick={()=>setLevel(tab)}><span className="fz-tab-label">{tab}</span>{roster&&<span className="mlb-roster-count">{roster[tab].length}</span>}</button>)}
+          {SPONSOR_ROSTER_LEVELS.map(tab=><button type="button" key={tab} className={'fz-tab-btn'+(level===tab?' fz-tab-active':'')} role="tab" aria-selected={level===tab} onClick={()=>{setSelectedAffiliate(null);setLevel(tab);}}><span className="fz-tab-label">{tab}</span>{roster&&<span className="mlb-roster-count">{roster[tab].length}</span>}</button>)}
         </nav>
       </div>
     </div></div>
@@ -47,6 +54,8 @@ export default function SponsorMlbCardBack({sponsor,visible,onFlipBack}:{sponsor
         .yat-mlb-sponsor-back .yat-back-hero{flex-shrink:0}
         .yat-mlb-sponsor-back .yat-back-img{object-fit:contain;object-position:center}
         .yat-mlb-sponsor-back .mlb-ticket-hero{background:#181818}
+        .yat-mlb-sponsor-back .mlb-affiliate-choice{padding:2px 4px;background:#181818;flex-shrink:0}
+        .yat-mlb-sponsor-back .mlb-affiliate-choice select{width:100%;min-width:0;font:600 clamp(7px,3cqi,12px)/1.2 Oswald,sans-serif;color:#fff;background:#222;border:1px solid #777;border-radius:3px}
         .mlb-ticket-scrim{position:absolute;inset:0;background:linear-gradient(0deg,rgba(0,0,0,.75),transparent 55%);z-index:2;pointer-events:none}
         .mlb-ticket-name,.mlb-ticket-cta{position:absolute;bottom:clamp(4px,1.8cqi,8px);z-index:3;color:#fff;font:700 clamp(8px,3.6cqi,15px)/1.1 Oswald,sans-serif;text-transform:uppercase}
         .mlb-ticket-name{left:clamp(4px,1.8cqi,8px);max-width:60%}
@@ -74,7 +83,7 @@ export default function SponsorMlbCardBack({sponsor,visible,onFlipBack}:{sponsor
         .mlb-roster-panel .yat-search-fav-btn{border:none;background:none;cursor:pointer;color:#111;padding:0;font-size:clamp(11px,6cqi,26px)}
         .mlb-roster-panel .yat-search-fav-btn.is-favorited{color:#a77412}
         .mlb-homestand{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:1px;padding:3px 5px;color:white;font:600 clamp(6px,2.8cqi,12px)/1.15 Oswald,sans-serif}
-        .mlb-homestand strong{font-size:clamp(8px,4cqi,17px)}.mlb-homestand b{color:#ffdc58}
+        .mlb-homestand strong{font-size:clamp(9px,4.5cqi,19px);line-height:1.08}.mlb-homestand b{color:#ffdc58}.mlb-homestand span{max-width:100%;overflow-wrap:anywhere}
         .mlb-roster-note{padding:8px 0;font:500 clamp(8px,3cqi,12px)/1.3 Arial,sans-serif}
         .mlb-sponsor-fz .fz-tab-strip{
           display:flex;

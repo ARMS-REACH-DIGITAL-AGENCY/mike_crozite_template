@@ -5,13 +5,13 @@ import {ROSTER_STATUSES} from '@/lib/galleryStatuses';
 import {toPlayerSlug} from '@/lib/slug';
 import {schoolHostnamePattern} from '@/lib/schoolDirectoryRouting';
 
-import type {SponsorRoster,SponsorRosterLevel,SponsorFunFact,SponsorHomeSeries,SponsorRosterPayload} from '@/lib/sponsorRosterTypes';
+import type {SponsorRoster,SponsorRosterLevel,SponsorFunFact,SponsorAffiliate,SponsorAffiliates,SponsorRosterPayload} from '@/lib/sponsorRosterTypes';
 import {getBatchPlayerHeadshots} from '@/lib/playerHeadshots';
 import {getPlayerHeadshotSources,playerPhotoId} from '@/lib/playerImage';
 import {getSchoolCrestUrl} from '@/lib/schoolAssets';
 
 const levels:Record<string,SponsorRosterLevel>={'MLB':'MLB','TRIPLE-A':'AAA','DOUBLE-A':'AA','HIGH-A':'A+','SINGLE-A':'A','ROOKIE':'ROOKIE'};
-type Row={playerid:string;yatid:string|null;hsid:string;display_name:string|null;first_name:string|null;last_name:string|null;level:string;team_name:string;hsname:string;hslocation:string|null;microsite_url:string;status:string};
+type Row={teamid:string;playerid:string;yatid:string|null;hsid:string;display_name:string|null;first_name:string|null;last_name:string|null;level:string;team_name:string;hsname:string;hslocation:string|null;microsite_url:string;status:string};
 export async function getMlbSponsorRoster(id:number):Promise<SponsorRosterPayload|null>{
   const {rows: clubs}=await query<{name:string}>(`SELECT u.current_team_name AS name
     FROM public.mlb_sponsor_mascots m JOIN public.team_id_map t ON t.mlb_stats_api_id=m.mlb_team_id
@@ -23,7 +23,7 @@ export async function getMlbSponsorRoster(id:number):Promise<SponsorRosterPayloa
     // Current, verified organization affiliation, not historical or college stats.
     // Canonical mapping + roster status must agree; do not count retired or free agents.
     const {rows}=await query<Row>(`SELECT DISTINCT ON (coalesce(nullif(f.yatid,''),f.playerid))
-      f.playerid,f.yatid,f.hsid,f.display_name,f.first_name,f.last_name,
+      f.current_teamid AS teamid,f.playerid,f.yatid,f.hsid,f.display_name,f.first_name,f.last_name,
       upper(trim(f.current_level_label)) AS level,f.current_team_name AS team_name,
       s.hsname,s.hslocation,s.microsite_url,upper(trim(f.status_label)) AS status
       FROM public.flip_card_front_stage f
@@ -69,17 +69,72 @@ export async function getMlbSponsorRoster(id:number):Promise<SponsorRosterPayloa
       [roster.MLB.map(p=>p.playerId),roster.MLB.map(p=>p.yatId),roster.MLB.map(p=>p.schoolId),roster.MLB.map(p=>p.displayName),[...ROSTER_STATUSES],club.name]).catch(()=>({rows:[]}));
     const match=facts.rows[0],member=match&&roster.MLB.find(p=>p.schoolId===match.hsid&&p.displayName===match.player);
     const fact:SponsorFunFact|null=member&&match?{player:match.player,other:match.other,school:member.schoolName,schoolId:member.schoolId,schoolUrl:member.micrositeUrl}:null;
-    const homeSeries=await nextHomestand(id).catch(()=>[]);
-    return {roster,fact,homeSeries};
-  },['mlb-sponsor-roster-v2',String(id)],{revalidate:300})();
+    const affiliates=await readAffiliateHeaders(id,club.name,rows).catch(error=>{
+      console.error('[sponsor-affiliate-headers]',error instanceof Error?error.message:'lookup failed');
+      return emptyAffiliates();
+    });
+    return {roster,fact,affiliates};
+  },['mlb-sponsor-roster-v3',String(id)],{revalidate:300})();
 }
 
-// Next regular-season home block, ending before the next road game. No
-// spring-training dates or postponed games masquerading as regular home games.
-export async function nextHomestand(id:number):Promise<SponsorHomeSeries[]>{
-  const {rows}=await query<{date:string;home:boolean;opponent:string}>(`SELECT game_date::text AS date,home_team_id=$1 AS home,CASE WHEN home_team_id=$1 THEN away_team_name ELSE home_team_name END AS opponent FROM public.team_schedules WHERE sport_id=1 AND game_type='R' AND (home_team_id=$1 OR away_team_id=$1) AND game_date>=current_date AND lower(trim(status)) IN ('scheduled','pre-game','warmup') ORDER BY game_date,game_time_utc,game_pk LIMIT 60`,[id]);
-  const start=rows.findIndex(r=>r.home);if(start<0)return [];
-  const series:SponsorHomeSeries[]=[];
-  for(const game of rows.slice(start)){if(!game.home)break;const last=series[series.length-1];if(last?.opponent===game.opponent)last.end=game.date;else series.push({opponent:game.opponent,start:game.date,end:game.date});}
-  return series;
+// Sponsor-only display data. No player, team-map or schedule writes.
+function emptyAffiliates():SponsorAffiliates{return {MLB:[],AAA:[],AA:[],'A+':[],A:[],ROOKIE:[]};}
+type AffiliateRow={teamid:string;id:number;name:string;level:string;game_date:string|null;opponent:string|null;home:boolean|null;game_type:string|null};
+// Official destinations checked for the Hamilton/Baxter proof. Other
+// organizations can add reviewed links without changing the card or player tables.
+const officialDestinations:Record<number,{url:string;label:NonNullable<SponsorAffiliate['destinationLabel']>}>={
+  2310:{url:'https://www.milb.com/reno/tickets',label:'BUY TICKETS'},
+  5368:{url:'https://www.milb.com/amarillo/tickets',label:'BUY TICKETS'},
+  419:{url:'https://www.milb.com/hillsboro/tickets',label:'BUY TICKETS'},
+  516:{url:'https://www.milb.com/visalia/tickets',label:'BUY TICKETS'},
+  1991:{url:'https://www.mlb.com/milb/arizona-complex',label:'VIEW SCHEDULE'},
+};
+function destinationFor(row:AffiliateRow){
+  if(row.id===109){
+    // Use the month of the actual next game (including Spring Training).
+    const month=row.game_date?.slice(0,7);
+    return {url:month&&/^\d{4}-\d{2}$/.test(month)?'https://www.mlb.com/dbacks/schedule/'+month+'/list':'https://www.mlb.com/dbacks/schedule',label:'TICKETS & SCHEDULE' as const};
+  }
+  return officialDestinations[row.id];
+}
+async function readAffiliateHeaders(id:number,clubName:string,players:Row[]):Promise<SponsorAffiliates>{
+  const {rows}=await query<AffiliateRow>(`WITH clubs AS (
+    SELECT DISTINCT ON (t.mlb_stats_api_id) u.teamid, t.mlb_stats_api_id AS id,
+      u.current_team_name AS name, upper(trim(u.level_label)) AS level
+    FROM public.teamid_universe_mapping u
+    JOIN public.team_id_map t ON t.tbc_teamid=u.teamid
+    WHERE (t.mlb_stats_api_id=$1 OR u.current_org_or_conference_name=$2)
+      AND t.mlb_stats_api_id IS NOT NULL
+      AND upper(trim(u.level_label))=ANY($3::text[])
+    ORDER BY t.mlb_stats_api_id,u.teamid
+  ) SELECT c.*,g.game_date,g.opponent,g.home,g.game_type FROM clubs c
+    LEFT JOIN LATERAL (
+      SELECT game_date::text,CASE WHEN home_team_id=c.id THEN away_team_name ELSE home_team_name END AS opponent,
+        home_team_id=c.id AS home,game_type
+      FROM public.team_schedules
+      WHERE (home_team_id=c.id OR away_team_id=c.id)
+        AND sport_id=CASE c.level WHEN 'MLB' THEN 1 WHEN 'TRIPLE-A' THEN 11 WHEN 'DOUBLE-A' THEN 12
+          WHEN 'HIGH-A' THEN 13 WHEN 'SINGLE-A' THEN 14 WHEN 'ROOKIE' THEN 16 END
+        AND game_date>=current_date AND (game_time_utc>=now() OR game_time_utc IS NULL)
+        AND lower(trim(status)) IN ('scheduled','pre-game','warmup')
+        AND game_type IN ('S','R','E')
+      ORDER BY game_date,game_time_utc NULLS LAST,game_pk LIMIT 1
+    ) g ON true ORDER BY c.level,c.name`,[id,clubName,Object.keys(levels)]);
+  const result=emptyAffiliates();
+  const used=new Set(players.map(p=>p.teamid));
+  for(const row of rows){
+    const level=levels[row.level];if(!level)continue;
+    const destination=destinationFor(row);
+    result[level].push({id:row.id,name:row.name,
+      nextGame:row.game_date&&row.opponent?{date:row.game_date,opponent:row.opponent,home:row.home===true,springTraining:row.game_type==='S'}:null,
+      destinationUrl:destination?.url,destinationLabel:destination?.label});
+  }
+  // Show roster-relevant teams first. Multiple Rookie affiliates can exist;
+  // never pretend they are one club or give one club another club's schedule.
+  for(const level of Object.keys(result) as SponsorRosterLevel[]){
+    const mapped=rows.filter(row=>levels[row.level]===level&&used.has(row.teamid)).map(row=>row.id);
+    const active=new Set(mapped);
+    if(active.size)result[level]=result[level].filter(t=>active.has(t.id));
+  }
+  return result;
 }

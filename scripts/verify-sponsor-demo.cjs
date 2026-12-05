@@ -25,7 +25,16 @@ console.log('PASS school-scoped admin sponsor demo source guards');
 
 const mlbBack = read('src/components/yatstats/SponsorMlbCardBack.tsx');
 assert.match(mlbBack,/renderPlayerRows\(roster\[level\]/);
-assert.match(mlbBack,/NEXT HOMESTAND/);
+assert.match(mlbBack,/NEXT GAME · SPRING TRAINING/);
+assert.match(mlbBack,/payload\?\.affiliates\?\.\[level\]/);
+assert.match(mlbBack,/affiliate\?\.destinationUrl/);
+assert.match(mlbBack,/setSelectedAffiliate\(null\);setLevel\(tab\)/);
+const sponsorRoster=read('src/lib/mlbSponsorRoster.ts');
+assert.match(sponsorRoster,/game_type IN \('S','R','E'\)/);
+assert.match(sponsorRoster,/https:\/\/www\.mlb\.com\/dbacks\/schedule\//);
+assert.match(sponsorRoster,/https:\/\/www\.milb\.com\/reno\/tickets/);
+assert.doesNotMatch(sponsorRoster,/nextHomestand\(/);
+assert.match(sponsorRoster,/VIEW SCHEDULE/);
 assert.match(mlbBack,/SPONSOR_ROSTER_LEVELS\.map/);
 assert.match(card,/sponsor\.mlb \? <SponsorMlbCardBack/);
 assert.match(read('src/lib/mlbSponsorRoster.ts'),/public\.mlb_sponsor_mascots/);
