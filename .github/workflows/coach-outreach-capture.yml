@@ -10,8 +10,48 @@ concurrency:
   group: coach-outreach-v3-batch-85
   cancel-in-progress: false
 jobs:
+  pilot:
+    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Repair outreach gallery captures with Trinity pilot and verify 85 unobstructed galleries'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      HSIDS: '1959'
+      CAPTURE_KINDS: alltime
+      UPLOAD: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install isolated capture dependencies
+        run: |
+          mkdir -p "$RUNNER_TEMP/coach-outreach"
+          npm install --prefix "$RUNNER_TEMP/coach-outreach" --no-package-lock --no-audit --no-fund playwright@1.58.2 @aws-sdk/client-s3@3.955.0 pg@8.20.0 sharp@0.34.5
+          cp scripts/coach-outreach-capture.mjs "$RUNNER_TEMP/coach-outreach/"
+          "$RUNNER_TEMP/coach-outreach/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Repair Trinity and verify unobstructed gallery
+        run: |
+          node "$RUNNER_TEMP/coach-outreach/coach-outreach-capture.mjs"
+          node --input-type=module <<'JS'
+          import {readFile} from 'node:fs/promises';
+          const rows=JSON.parse(await readFile('outreach-proof/manifest.json','utf8'));
+          const img=rows[0]?.images?.[0];
+          const res=await fetch('https://yatstats-assets.s3.us-west-2.amazonaws.com/coach-outreach/v3/1959/alltime.jpg?v=4',{method:'HEAD',signal:AbortSignal.timeout(15000)});
+          if(rows.length!==1||String(rows[0].hsid)!=='1959'||img?.captureVersion!=='v4-gallery'||!res.ok||res.headers.get('x-amz-meta-captureversion')!=='v4-gallery'||res.headers.get('x-amz-meta-splash')!=='absent'||Number(res.headers.get('x-amz-meta-visiblecards'))<3)throw Error('Trinity gallery repair gate failed');
+          console.log('TRINITY_GALLERY_REPAIR_VERIFIED',res.headers.get('x-amz-meta-visiblecards'));
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: trinity-corrected-gallery-proof
+          path: outreach-proof/
+          if-no-files-found: error
   capture:
-    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Retry missing Malvern bracket and verify all 170 outreach images'
+    needs: pilot
+    if: needs.pilot.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
@@ -51,7 +91,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: outreach-v3-shard-${{ matrix.shard }}
+          name: outreach-v4-shard-${{ matrix.shard }}
           path: outreach-proof/
           if-no-files-found: error
           retention-days: 14
@@ -68,7 +108,7 @@ jobs:
           node-version: '22'
       - uses: actions/download-artifact@v4
         with:
-          pattern: outreach-v3-shard-*
+          pattern: outreach-v4-shard-*
           path: shards
       - name: Verify exact school manifest and all 170 public S3 image URLs
         shell: bash
@@ -93,9 +133,10 @@ jobs:
                 continue;
               }
               try{
-                const res=await fetch(url,{method:'HEAD',signal:AbortSignal.timeout(15000)});
+                const res=await fetch(kind==='alltime'?url+'?v=4':url,{method:'HEAD',signal:AbortSignal.timeout(15000)});
                 if(!res.ok||res.headers.get('content-type')!=='image/jpeg'||Number(res.headers.get('content-length'))<15000)throw Error('Invalid public image: '+res.status);
-                verified.push({hsid,school:row.school,kind,url,bytes:Number(res.headers.get('content-length'))});
+                if(kind==='alltime'&&(image.captureVersion!=='v4-gallery'||res.headers.get('x-amz-meta-captureversion')!=='v4-gallery'||res.headers.get('x-amz-meta-splash')!=='absent'||Number(res.headers.get('x-amz-meta-visiblecards'))<3))throw Error('Gallery not repaired or obstructed');
+                verified.push({hsid,school:row.school,kind,url,bytes:Number(res.headers.get('content-length')),captureVersion:res.headers.get('x-amz-meta-captureversion'),visibleCards:kind==='alltime'?Number(res.headers.get('x-amz-meta-visiblecards')):null});
               }catch(e){failures.push({hsid,kind,error:String(e)});}
             }
           }
@@ -108,7 +149,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: outreach-v3-verified-manifest
+          name: outreach-v4-verified-manifest
           path: verified/
           if-no-files-found: error
           retention-days: 30
