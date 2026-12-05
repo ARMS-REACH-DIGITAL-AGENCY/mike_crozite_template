@@ -241,8 +241,7 @@ test('the Gazette follows the approved TEST 3 proof (Pete, Nov 24 2026; docs/new
   assert.match(result.subject, /^YAT-A-BOY Weekly Gazette \| Hamilton/);
   // Pete, Nov 25 2026: banner, the home team's weekly stats, the SuperFan's other favorites,
   // then the home team's article, closing with the sponsor's thank-you and "See you online!".
-  const order = ['Yataboy Gazette', 'HAMILTON', 'Chandler, Arizona', 'WEEKLY EDITION · WEEK 1', 'Monday, March 30, 2026', 'Hamilton Alumni Weekly Stats',
-    'Week of March 23–March 29, 2026', 'Hamilton\'s 3 active alumni. Your favorites are in bold.', '>BATTERS<', '>PITCHERS<', 'See each day of the week in the stat drawer',
+  const order = ['Yataboy Gazette', 'HAMILTON', 'Chandler, Arizona', '>BATTERS<', '>PITCHERS<', 'See each day of the week in the stat drawer',
     'SuperFan Weekly Stats', 'Your 4 favorites from outside Hamilton.', 'HAMILTON\'S WEEK',
     '>Hamilton falls to Other School, 4-3<', 'Hi Fixture,', 'leads the series 1-0', 'Leading the way for the Huskies',
     'As always, this version of the YAT-A-BOY Weekly Gazette includes our three Connect, Contribute, and Remember Feature stories.', 'And finally, a special thanks needs to go out to your home team', '>peteismyagent.com</a>', 'See you online!'];
@@ -310,12 +309,12 @@ test('the Digest lists the favorites\' transactions under My Favorites (Pete, No
   const facts = fixture();
   facts.rows.newsletter_transactions = [{ effective_date: '2026-03-25', transaction_type: 'Optioned', description: 'Cincinnati Reds optioned C Will Banfield to Louisville Bats.' }];
   const result = renderFinishedEdition(facts);
-  const fav = result.html.indexOf('MY FAVORITES'), tx = result.html.indexOf('>TRANSACTIONS<'), desk = result.html.indexOf('class="section fantasy"');
+  const fav = result.html.indexOf('MY FAVORITES'), tx = result.html.indexOf('>TRANSACTION<'), desk = result.html.indexOf('class="section fantasy"');
   assert.ok(fav > 0 && tx > fav && desk > tx, 'Transactions sit between My Favorites and the game story');
   assert.match(result.html, /Cincinnati Reds optioned C Will Banfield to Louisville Bats\./);
-  assert.match(result.text, /TRANSACTIONS\nCincinnati Reds optioned C Will Banfield to Louisville Bats\./);
+  assert.match(result.text, /TRANSACTIONS\nMar 25: Cincinnati Reds optioned C Will Banfield to Louisville Bats\./);
   facts.rows.newsletter_transactions = [];
-  assert.doesNotMatch(renderFinishedEdition(facts).html, />TRANSACTIONS</);
+  assert.doesNotMatch(renderFinishedEdition(facts).html, />TRANSACTION</);
 });
 
 test('each favorite is two tight lines in one table, with no Next Game (Pete, Nov 24 2026)', () => {
@@ -394,7 +393,7 @@ test('the Gazette shows the school\'s banner and its final board of the week (Pe
       assert.doesNotMatch(oldProof,/gazette\/banner\/masthead-v3\//);
     }
     const board = html.indexOf('src="https://img.example.invalid/nl/digest/2026-03-29/5004.png"');
-    assert.ok(banner >= 0 && banner < html.indexOf('WEEKLY EDITION'), 'banner first');
+    assert.ok(banner >= 0 && banner < html.indexOf('class="gazette-school"'), 'banner first');
     // The article, its close (promo, sponsor, See you online!), then the local board (Pete, Nov 29 2026).
     assert.ok(html.indexOf('Leading the way') < html.indexOf('See you online!') && html.indexOf('See you online!') < board, 'board after Hamilton\'s Week and its close');
     assert.doesNotMatch(html, /Bracket Madness/);
@@ -411,7 +410,7 @@ test('the Gazette shows the school\'s banner and its final board of the week (Pe
     process.env.NEWSLETTER_RUNS_LEADERBOARD_BASE = 'https://img.example.invalid/nl/gazette/leaders';
     const withLeaders = renderFinishedEdition(facts, { baseUrl: 'https://hamilton.az.yatstats.com/' }).html;
     // Two regions per leaderboard, 1-2 to 7-8 (the fan's pair, 7-8, drawn for the school), with Connect, Contribute and Remember between them.
-    const lat = ['Bracket Madness<br>Around the Country', "It Ain't Over Till It's Over", 'Season runs through Week 1.', '/leaders/2026-03-29/pair-1-2.png', 'A Field That Will Forever Connect Generations',
+    const lat = ['Bracket Madness<br>Around the Country', "IT AIN&#39;T OVER UNTIL IT&#39;S OVER!", 'TOTAL RUNS THROUGH MARCH 29', '/leaders/2026-03-29/pair-1-2.png', 'A Field That Will Forever Connect Generations',
       '/leaders/2026-03-29/pair-3-4.png', 'How to Contribute a Photo', '/leaders/2026-03-29/pair-5-6.png', 'The 2017 State Championship Team', '/leaders/2026-03-29/5004.png']
       .map(piece => withLeaders.indexOf(piece));
     assert.ok(lat.every((k, i) => k >= 0 && (i === 0 || k > lat[i - 1])), 'leaderboard order: ' + lat);
@@ -531,4 +530,17 @@ test('the default program card links to the school\'s Active Alumni News page', 
   assert.match(html, /<a href="https:\/\/dobson\.az\.yatstats\.com\/[^"#]*#sec-news"[^>]*><img src="[^"]*2623-dd-left\.png"/);
   assert.match(html, /See Active Alumni News\./);
   assert.doesNotMatch(html, /teamSearch=C2623/);
+});
+
+test('December 4: current-level slash line is displayed first and weekly transactions use dated rows',()=>{
+  const facts=fixture();
+  facts.rows.daily_stat_lines=[{...facts.rows.daily_stat_lines[0],player_name:'Nolan Gorman',team_name:'Memphis Redbirds',level:'TRIPLE-A',line:'2-4\nMLB|.184/.272/.308\nTRIPLE-A|.182/.328/.430'}];
+  facts.rows.newsletter_transactions=[{effective_date:'2026-03-23',transaction_type:'Optioned',description:'Earlier move.'},{effective_date:'2026-03-25',transaction_type:'Recalled',description:'Latest move.'}];
+  const result=renderFinishedEdition(facts);
+  const current=result.html.indexOf('TRIPLE-A SEASON'), prior=result.html.indexOf('MLB SEASON');
+  assert.ok(current >= 0 && prior > current, 'both saved season lines must be present, current level first');
+  assert.match(result.html,/>DATE<\/td><td[^>]*>TRANSACTION<\/td>/);
+  assert.match(result.html,/>Mar 23<\/td><td[^>]*>Earlier move\./);
+  assert.match(result.html,/>Mar 25<\/td><td[^>]*>Latest move\./);
+  assert.match(result.html,/white-space:nowrap;color:#f5c842">CONNECT\. CONTRIBUTE\. REMEMBER\./);
 });

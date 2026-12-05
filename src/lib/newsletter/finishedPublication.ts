@@ -205,7 +205,7 @@ export async function readFinishedEdition(db: ReadDatabase, request: EditionRequ
   }
   // Pete, Nov 24 2026: the fan's favorites' transactions, in the Daily and the Weekly.
   rows.newsletter_transactions = favorites.length
-    ? (await db.query('SELECT * FROM newsletter_transactions WHERE cadence=$1 AND period_start=$2 AND yatid=ANY($3::text[]) ORDER BY effective_date, transaction_id', [request.cadence, request.date, favorites])).rows
+    ? (await db.query(`SELECT * FROM newsletter_transactions WHERE cadence=$1 AND period_start BETWEEN CASE WHEN $1='daily' THEN date_trunc('week',$2::date)::date ELSE $2::date END AND $2::date AND yatid=ANY($3::text[]) AND effective_date <= CASE WHEN $1='daily' THEN $2::date ELSE $2::date + 6 END ORDER BY effective_date, transaction_id`, [request.cadence, request.date, favorites])).rows
     : [];
   const links = await readLinks(db, rows, Number(recipient.home_hsid));
   return clone({ version: 'finished-publication-v1', ready, recipient, control: controls[0],

@@ -1,4 +1,4 @@
-import { addStoredRunResults, LEADERBOARD_NOTE, regionLeaders, type LeaderSide, type RunStand } from './regionBoard';
+import { bracketAliveAt, addStoredRunResults, LEADERBOARD_NOTE, regionLeaders, type LeaderSide, type RunStand } from './regionBoard';
 
 type Row = Record<string, any>;
 type Database = { query(sql: string, values?: any[]): Promise<{ rows: Row[] }> };
@@ -31,7 +31,7 @@ export async function readDailyRunsSnapshot(db: Database, date: string, season: 
   const finalDay = daily.every(g => g.is_final === true);
   if (!finalDay && daily.some(g => g.is_final === true || Number(g.through_inning) !== Number(daily[0].through_inning))) return null;
   if (!finalDay && !(Number(daily[0].through_inning) >= 1 && Number(daily[0].through_inning) <= 7)) return null;
-  const weekly = (await db.query('SELECT week, region, game_id, home_hsid, away_hsid, home_runs, away_runs, winner_hsid, period_end FROM weekly_box_scores WHERE season_key=$1 AND period_end<=$2 AND week<=$3 ORDER BY week, region, game_id', [season, date, week])).rows;
+  const weekly = (await db.query('SELECT week, region, game_id, home_hsid, away_hsid, home_runs, away_runs, winner_hsid, period_end, round_name FROM weekly_box_scores WHERE season_key=$1 AND period_end<=$2 AND week<=$3 ORDER BY week, region, game_id', [season, date, week])).rows;
   const prior: Row[] = [];
   for (let w=1; w<week; w++) {
     const games = weekly.filter(g => Number(g.week) === w && day(g.period_end) < date);
@@ -51,8 +51,9 @@ export async function readDailyRunsSnapshot(db: Database, date: string, season: 
     labels.set(Number(g.away_hsid), String(g.away_label || ''));
   }
   const names = new Map(fieldRows.map(r => [Number(r.hsid), labels.get(Number(r.hsid)) || String(r.school_name || '').replace(/\s*\(.*\)\s*$/, '')]));
+  const alive = bracketAliveAt(finalDay ? [...prior, ...final.values()] : prior, week);
   const standings = addStoredRunResults(field, [...prior, ...daily.map(g => ({ ...g, winner_hsid: finalDay ? final.get(key(g))!.winner_hsid : null }))])
-    .map(s => ({ ...s, name: names.get(s.hsid) || '' }));
+    .map(s => ({ ...s, name: names.get(s.hsid) || '', bracketAlive: alive(s.hsid) }));
   if (standings.some(s => !s.name)) return null;
   return { season, date, week, throughInning: finalDay ? null : Number(daily[0].through_inning), standings };
 }
@@ -76,7 +77,7 @@ export function dailyRunsBoard(snapshot: DailyRunsSnapshot | null, homeHsid: num
     selected.add(s.hsid);
   }
   const rows = ranked.filter(s => selected.has(s.hsid)).map(s => ({
-    place: s.place, seed: s.seed, name: byId.get(s.hsid)!.name, runs: s.rf, framed: s.hsid === homeHsid,
+    place: s.place, seed: s.seed, name: byId.get(s.hsid)!.name, runs: s.rf, framed: s.hsid === homeHsid, bracketAlive: s.bracketAlive,
   }));
   if (rows.length !== 16) return null;
   return { date: snapshot.date, week: snapshot.week, throughInning: snapshot.throughInning, note: LEADERBOARD_NOTE,
