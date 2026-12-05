@@ -534,10 +534,11 @@ test('the default program card links to the school\'s Active Alumni News page', 
 
 test('December 4: current-level slash line is displayed first and weekly transactions use dated rows',()=>{
   const facts=fixture();
-  facts.rows.daily_stat_lines=[{...facts.rows.daily_stat_lines[0],player_name:'Fixture Player',team_name:'Club',level:'TRIPLE-A',line:'2-4\nMLB|.184/.272/.308\nTRIPLE-A|.182/.328/.430'}];
+  facts.rows.daily_stat_lines=[{...facts.rows.daily_stat_lines[0],player_name:'Nolan Gorman',team_name:'Memphis Redbirds',level:'TRIPLE-A',line:'2-4\nMLB|.184/.272/.308\nTRIPLE-A|.182/.328/.430'}];
   facts.rows.newsletter_transactions=[{effective_date:'2026-03-23',transaction_type:'Optioned',description:'Earlier move.'},{effective_date:'2026-03-25',transaction_type:'Recalled',description:'Latest move.'}];
   const result=renderFinishedEdition(facts);
-  assert.ok(result.html.indexOf('TRIPLE-A SEASON') < result.html.indexOf('MLB SEASON'));
+  const current=result.html.indexOf('TRIPLE-A SEASON'), prior=result.html.indexOf('MLB SEASON');
+  assert.ok(current >= 0 && prior > current, 'both saved season lines must be present, current level first');
   assert.match(result.html,/>DATE<\/td><td[^>]*>TRANSACTION<\/td>/);
   assert.match(result.html,/>Mar 23<\/td><td[^>]*>Earlier move\./);
   assert.match(result.html,/>Mar 25<\/td><td[^>]*>Latest move\./);
