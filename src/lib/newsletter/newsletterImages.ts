@@ -17,7 +17,7 @@ import {
   LEADERBOARD_NOTE, type BoardGame, type BoardSide, type RunStand,
 } from './regionBoard';
 import { dailyRunsBoard, dailyRunsFile, readDailyRunsSnapshot, type DailyRunsSnapshot } from './dailyRunsLeaderboard';
-import { gazetteEditionBannerFile, gazetteEditionBannerHtml, GAZETTE_EDITION_WIDTH, GAZETTE_EDITION_HEIGHT } from './gazetteEditionMasthead';
+import { gazetteEditionBannerFile, gazetteEditionBannerHtml, GAZETTE_EDITION_WIDTH, GAZETTE_EDITION_HEIGHT, GAZETTE_HUB_WORDMARK, gazettePlace, type GazetteSchool } from './gazetteEditionMasthead';
 
 type Row = Record<string, any>;
 export type ImageDatabase = { query(sql: string, values?: unknown[]): Promise<{ rows: Row[] }> };
@@ -192,10 +192,10 @@ export function gazetteBannerPicture(hsid: number, logo: string | null, assets: 
       + `<img data-required-art="Gazette masthead" src="${assets.bannerArt}" width="1200" height="279" style="display:block">${img}</div></body></html>`) };
 }
 /** The new dated Gazette masthead. The undated banner above stays as a compatibility fallback. */
-export function gazetteEditionBannerPicture(hsid: number, logo: string | null, start: string, issue: string): Picture {
+export function gazetteEditionBannerPicture(hsid: number, logo: string | null, start: string, issue: string, school: GazetteSchool, brand: string | null): Picture {
   return {kind:'banner',file:gazetteEditionBannerFile(hsid,start,issue),selector:'#banner',
     width:GAZETTE_EDITION_WIDTH,height:GAZETTE_EDITION_HEIGHT,transparent:false,
-    html:ready(gazetteEditionBannerHtml(logo,start,issue))};
+    html:ready(gazetteEditionBannerHtml(logo,start,issue,school,brand))};
 }
 /**
  * The Digest's masthead (Pete, Nov 30 2026: "use the same Row 2 treatment that the subdomains
@@ -268,6 +268,19 @@ export async function schoolRow2(db: ImageDatabase, hsid: number): Promise<{ nam
   const row = await pick('SELECT hsname, hslocation FROM public.school_success WHERE hsid=$1 LIMIT 1')
     || await pick('SELECT hsname, hslocation FROM public.tbc_schools_raw WHERE hsid=$1 LIMIT 1') || {};
   return { name: formatSchoolName(String(row.hsname || '')), location: String(row.hslocation || '').trim().toUpperCase() };
+}
+/** Read the same public school registry as the hubs, retaining city capitalization. */
+export async function gazetteSchoolIdentity(db:ImageDatabase,hsid:number):Promise<GazetteSchool>{
+  const row=(await db.query('SELECT hsname, cityname, regionid, hslocation FROM public.school_success WHERE hsid=$1 ORDER BY hsname LIMIT 1',[hsid])).rows[0];
+  if(row?.hsname)return {name:formatSchoolName(String(row.hsname)),location:gazettePlace([row.cityname,row.regionid].filter(Boolean).join(', ')||String(row.hslocation||''))};
+  const fallback=await schoolRow2(db,hsid);
+  return {name:fallback.name,location:gazettePlace(fallback.location)};
+}
+/** The exact top-right hub logo, fetched once per weekly picture run and embedded.
+ * An unavailable asset is reported and the sender uses its new text fallback.
+ */
+export async function gazetteHubWordmark(request:typeof fetch=fetch):Promise<string|null>{
+  try{return await imageDataUrl(GAZETTE_HUB_WORDMARK,(url,init)=>request(url,{...init,signal:AbortSignal.timeout(5000)}));}catch{return null;}
 }
 export const schoolLogoUrl = (hsid: number) => `${TEAM_LOGO_S3_BASE}/schools/${hsid}.png`;
 

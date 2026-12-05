@@ -5,7 +5,7 @@
 // No raw feeds, scorer, sender, sponsor lookup or database writes belong here.
 import { createHash } from 'node:crypto';
 import { newsletterImageBase, schoolLogoUrl, dailyDoubleDefaultFile } from './newsletterImages';
-import { gazetteEditionBannerFile } from './gazetteEditionMasthead';
+import { gazetteEditionBannerFile, gazettePlace, GAZETTE_TITLE } from './gazetteEditionMasthead';
 import { tagsIn, schoolUrl, type LinkBook } from './newsletterLinks';
 import { chromeAssets } from './newsletterChrome';
 import { unsubscribeUrl } from './unsubscribe';
@@ -18,7 +18,7 @@ import { renderDailyDigestLayout, type DailyDigestPresentation, type DailyDigest
 
 export type Row = Record<string, any>;
 /** The Gazette article's promotion of the three feature stories (Pete, Nov 25 2026, word for word). */
-export const GAZETTE_PROMO_TEXT = 'As always, this version of the YAT-A-BOY Weekly Gazette includes our three Connect, Contribute, and Remember Feature stories.';
+export const GAZETTE_PROMO_TEXT = 'As always, this version of the YAT?STATS Gazette includes our three Connect, Contribute, and Remember Feature stories.';
 /** The Gazette article's thank-you to the home team's sponsor (Pete, Nov 25 2026, word for word). */
 export const GAZETTE_SPONSOR_TEXT = 'And finally, a special thanks needs to go out to your home team\'s main sponsor and YAT?STATS business partner, American Solutions for Business. '
   + 'Act now and take advantage of their Special First Time Customer Promotion. Save 20% on your first promotional products order. '
@@ -66,7 +66,6 @@ export type RenderedEdition = {
 };
 export const FINISHED_LAYOUT_VERSION = 'daily-digest-phone9-v1';
 export const WEEKLY_LAYOUT_VERSION = 'gazette-drawer-v3';
-const STATE_NAMES: Record<string, string> = { AL:'Alabama',AK:'Alaska',AZ:'Arizona',AR:'Arkansas',CA:'California',CO:'Colorado',CT:'Connecticut',DE:'Delaware',DC:'District of Columbia',FL:'Florida',GA:'Georgia',HI:'Hawaii',ID:'Idaho',IL:'Illinois',IN:'Indiana',IA:'Iowa',KS:'Kansas',KY:'Kentucky',LA:'Louisiana',ME:'Maine',MD:'Maryland',MA:'Massachusetts',MI:'Michigan',MN:'Minnesota',MS:'Mississippi',MO:'Missouri',MT:'Montana',NE:'Nebraska',NV:'Nevada',NH:'New Hampshire',NJ:'New Jersey',NM:'New Mexico',NY:'New York',NC:'North Carolina',ND:'North Dakota',OH:'Ohio',OK:'Oklahoma',OR:'Oregon',PA:'Pennsylvania',RI:'Rhode Island',SC:'South Carolina',SD:'South Dakota',TN:'Tennessee',TX:'Texas',UT:'Utah',VT:'Vermont',VA:'Virginia',WA:'Washington',WV:'West Virginia',WI:'Wisconsin',WY:'Wyoming' };
 const iso = (value: unknown) => value instanceof Date ? value.toISOString().slice(0, 10) : String(value).slice(0, 10);
 const dayAfter = (date: string, offset = 1) => new Date(Date.parse(date + 'T00:00:00Z') + offset * 86400000).toISOString().slice(0, 10);
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
@@ -328,7 +327,7 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
   const ownSide = own[0] && (Number(own[0].home_hsid) === Number(recipient.home_hsid) ? 'home' : 'away');
   const school = publicText(recipient.home_school_name || rows.daily_game_stories[0]?.school_name || (ownSide ? sideLabel(own[0], ownSide) : ''), 'school');
   if (!school) throw new Error('The finished edition has no home school display name');
-  const title = cadence === 'daily' ? 'YAT?STATS Daily Digest' : 'YAT-A-BOY Weekly Gazette';
+  const title = cadence === 'daily' ? 'YAT?STATS Daily Digest' : GAZETTE_TITLE;
   const period = labelDate(iso(ready.period_start)) + (cadence === 'weekly' ? ' – ' + labelDate(iso(ready.period_end)) : '');
   const subject = ((options.simulation ? '[SIMULATION TEST] ' : '') + title + ' | ' + school.replace(/\n/g, ' ') + ' | ' + period).replace(/[\r\n]+/g, ' ');
   const body: string[] = [], plain: string[] = [title.toUpperCase(), school, period];
@@ -444,10 +443,11 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
     const madnessBase = newsletterImageBase('bracket', options.imageEnv);
     const leadersBase = newsletterImageBase('leaders', options.imageEnv);
     const gz: NonNullable<NonNullable<FinishedEdition['presentation']>['gazette']> = {
-      mastheadUrl: bannerBase ? `${bannerBase}/${options.gazetteEditionBannerReady === true ? gazetteEditionBannerFile(homeHsid,iso(ready.period_start),dayAfter(iso(ready.period_end))) : `${homeHsid}.png`}` : undefined,
       scoreboardUrl: boardBase ? `${boardBase}/${iso(ready.period_end)}/${homeHsid}.png` : undefined,
       scoreboardAlt: `${publicText(school.split(' — ')[0], 'school')} and its 7 closest schools: final scores for the week`,
       ...(facts.presentation?.gazette || {}),
+      // Do not resurrect legacy artwork from archived inputs or an undated banner.
+      mastheadUrl: bannerBase && options.gazetteEditionBannerReady === true ? `${bannerBase}/${gazetteEditionBannerFile(homeHsid,iso(ready.period_start),dayAfter(iso(ready.period_end)))}` : undefined,
     };
     // Team logos: small PNGs drawn once per week by src/lib/newsletter/newsletterImages.ts
     // (email clients cannot all show the site's WebP art), unless the facts name a base.
@@ -510,7 +510,7 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
         fipMinus: st?.fip_minus ?? null, wl: wlOf(st?.club_wl), ...pitchFrom(st ? st.pit : row.pit, typeof st?.pit?.[8] === 'number' ? st.pit[8] : null) } as GazettePitchRow & { full: string };
     }));
     fBat.sort((a,b)=>b.b[0]-a.b[0]); fPit.sort((a,b)=>b.outs-a.outs);
-    const place = (facts.presentation?.schoolLocation || String(recipient.home_school_name || '').split(' — ').slice(1).join(' — ') || '').replace(/,\s*([A-Z]{2})$/, (_m: string, st: string) => ', ' + (STATE_NAMES[st] || st));
+    const place = gazettePlace(facts.presentation?.schoolLocation || String(recipient.home_school_name || '').split(' — ').slice(1).join(' — ') || '');
     const base = facts.presentation?.baseUrl;
     const drawer = base ? (() => { const u = new URL(base); u.hash = 'sec-fantasy'; return u.toString(); })() : undefined;
     gazetteLayout = renderWeeklyGazetteLayout({ subject, schoolName: publicText(school.split(' — ')[0], 'school'), schoolPlace: place, week: Number(ready.week),
