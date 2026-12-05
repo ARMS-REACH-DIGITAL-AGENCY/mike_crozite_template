@@ -44,6 +44,10 @@ export type SponsorFlipCard = {
   levelLabel?: 'MLB';
   flipLabel?: string;
   nextGame?: { dateLine: string; opponentLine: string; timeLine: string };
+  divisionPlace?: string;
+  standingsSeason?: number;
+  establishedYear?: number;
+  worldSeriesYears?: number[];
 };
 
 export const sponsorFlipCards: SponsorFlipCard[] = [

@@ -78,7 +78,14 @@ export async function POST(req: NextRequest) {
     if(cardFormat!=='player'&&cardFormat!=='artwork')return fail('Invalid card format.');
     const mlbTeamId=gallery==='active'?Number(form.get('mlbTeamId')||0):0;
     if(gallery==='active'&&(!(await getMlbSponsorTeams()).some(t=>t.id===mlbTeamId)||cardFormat!=='player'))return fail('Active Alumni requires a current MLB team and player-style card.');
-    const flipLabel=String(form.get('flipLabel')||'').trim().toUpperCase();
+    const flipLabel=gallery==='active'?'FLIP FOR TICKETS':String(form.get('flipLabel')||'').trim().toUpperCase();
+    const establishedText=String(form.get('establishedYear')||'').trim();
+    const establishedYear=gallery==='active'&&establishedText?Number(establishedText):null;
+    const titles=String(form.get('worldSeriesYears')||'').trim();
+    const worldSeriesYears=gallery==='active'&&titles?[...new Set(titles.split(/[\s,]+/).map(Number))].sort((a,b)=>a-b):[];
+    const year=new Date().getUTCFullYear();
+    if(establishedYear!==null&&(!Number.isInteger(establishedYear)||establishedYear<1800||establishedYear>year))return fail('Enter a valid established year.');
+    if(worldSeriesYears.length>100||worldSeriesYears.some(y=>!Number.isInteger(y)||y<1903||y>year))return fail('Enter full four-digit championship years.');
     if(flipLabel.length>24)return fail('Flip label must be 24 characters or less.');
     const name=String(form.get('name')||'').trim();
     if(gallery==='alltime'&&name.toLowerCase()!=='no errors sports')return fail('All-Time is reserved for No Errors Sports.');
@@ -113,11 +120,11 @@ export async function POST(req: NextRequest) {
       const old=existing.rows[0];
       if(old){
         if(!editId||sponsorDemoId(String(old.id))!==editId)return null;
-        const result=await tx(`UPDATE public.sponsor_gallery_demos SET sponsor_name=$4,message=$5,destination_url=$6,front_key=COALESCE($7,front_key),back_key=COALESCE($8,back_key),card_format=$9,mlb_team_id=$10,flip_label=$11,mascot_cutout_key=COALESCE($12,mascot_cutout_key) WHERE ${match} RETURNING id::text`,[...params,name,message,destination||null,frontKey,backKey,cardFormat,mlbTeamId||null,flipLabel||null,mascotKey]);
+        const result=await tx(`UPDATE public.sponsor_gallery_demos SET sponsor_name=$4,message=$5,destination_url=$6,front_key=COALESCE($7,front_key),back_key=COALESCE($8,back_key),card_format=$9,mlb_team_id=$10,flip_label=$11,mascot_cutout_key=COALESCE($12,mascot_cutout_key),established_year=$13,world_series_years=$14 WHERE ${match} RETURNING id::text`,[...params,name,message,destination||null,frontKey,backKey,cardFormat,mlbTeamId||null,flipLabel||null,mascotKey,establishedYear,worldSeriesYears]);
         return String(result.rows[0].id);
       }
       if(editId)return null;
-      const result=await tx(`INSERT INTO public.sponsor_gallery_demos(hsid,gallery,scope,sponsor_name,message,destination_url,front_key,back_key,created_by,card_format,mlb_team_id,flip_label,mascot_cutout_key) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id::text`,[...params,name,message,destination||null,frontKey,backKey,who.uid,cardFormat,mlbTeamId||null,flipLabel||null,mascotKey]);
+      const result=await tx(`INSERT INTO public.sponsor_gallery_demos(hsid,gallery,scope,sponsor_name,message,destination_url,front_key,back_key,created_by,card_format,mlb_team_id,flip_label,mascot_cutout_key,established_year,world_series_years) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id::text`,[...params,name,message,destination||null,frontKey,backKey,who.uid,cardFormat,mlbTeamId||null,flipLabel||null,mascotKey,establishedYear,worldSeriesYears]);
       return String(result.rows[0].id);
     });
     if(!id)return fail('The gallery sponsor changed. Reload before publishing.',409);

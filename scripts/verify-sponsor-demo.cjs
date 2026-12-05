@@ -45,3 +45,11 @@ assert.match(route,/artwork\(form\.get\('back'\),gallery==='active'\)/);
 console.log('PASS MLB ticket hero, six current-organization profile tabs, lazy roster and landscape artwork');
 
 assert.match(mlbBack,/hydrateFavoriteButtons/);assert.match(mlbBack,/handleFavoriteButtonClick/);assert.match(mlbBack,/mascotCutoutUrl/);assert.match(mlbBack,/Who else went to/);assert.match(roster,/f.hsid=m.hsid/);assert.match(roster,/game_type='R'/);assert.match(slots,/mascot_cutout_key/);console.log('PASS shared Global Search rows, verified shared-school Fun Fact, clickable banner and homestand fallback');
+
+assert.match(front,/sponsor\.divisionPlace/);
+assert.match(front,/EST\. \{sponsor\.establishedYear\}/);
+assert.match(front,/yat-world-series-dots/);
+assert.ok(front.indexOf('NEXT GAME')<front.indexOf('FLIP FOR TICKETS'));
+assert.match(read('src/lib/mlbSponsorTeams.ts'),/standingsTypes=regularSeason/);
+assert.match(slots,/world_series_years integer\[\]/);
+assert.match(read('src/app/[hsid]/sponsor-card-preview/page.tsx'),/establishedYear:1998,worldSeriesYears:\[2001\]/);
