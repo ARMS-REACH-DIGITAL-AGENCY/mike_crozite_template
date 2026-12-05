@@ -20,7 +20,7 @@ name: Run rehearsal days
 on:
   push:
     branches: [test/2026-production-parity-20261121]
-    paths: [rehearsal/RUN_THROUGH, .github/workflows/rehearsal-days.yml]
+    paths: [rehearsal/RUN_THROUGH]
 
 concurrency:
   group: rehearsal-days
@@ -181,6 +181,11 @@ jobs:
               printf '{"day":"%s","status":"failed"}\n' "$DAY" > "reports/proof-stage-$DAY.json"
               printf '{"day":"%s","status":"blocked_proofs","emailsSent":0}\n' "$DAY" > "reports/delivery-stage-$DAY.json"
               echo "::warning::Newsletter proofs unavailable for $DAY; audited scoring preserved"
+            fi
+            # Always audit the current completed day, even when fan proofs or sends fail.
+            # The endpoint enforces the latest audited day and a fixed admin recipient.
+            if ! node scripts/rehearsal-email-delivery.cjs audit "$DAY"; then
+              echo "::warning::Administrator newsletter audit not confirmed for $DAY; see reports"
             fi
             echo "::endgroup::"
             echo "Day $DAY scoring audit passed; see separate proof and delivery reports"
