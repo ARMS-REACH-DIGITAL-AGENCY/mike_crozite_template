@@ -378,13 +378,13 @@ export function standingOf(stands: RunStand[], hsid: number): Standing | undefin
  * cannot eliminate a school; the last-round winner is no longer competing. */
 export function bracketAliveAt(games: Record<string, any>[], week: number): (hsid: number) => boolean {
   const losses = new Map<string, number>(), eliminated = new Set<number>(), champions = new Set<number>();
-  const final = games.filter(g => Number(g.week) <= week && (g.stage === 'bracket' ? g.status === 'final' : /^Round \\d+$/.test(String(g.round_name))) && g.winner_hsid != null)
+  const final = games.filter(g => Number(g.week) <= week && (g.stage === 'bracket' ? g.status === 'final' : /^Round \d+$/.test(String(g.round_name))) && g.winner_hsid != null)
     .sort((a,b) => Number(a.week)-Number(b.week));
   for (const g of final) {
     const home=Number(g.home_hsid), away=Number(g.away_hsid), winner=Number(g.winner_hsid);
     if (!home || !away || (winner!==home && winner!==away)) continue;
     const loser=winner===home?away:home;
-    const round=Number(g.round || String(g.round_name).match(/^Round (\\d+)$/)?.[1]);
+    const round=Number(g.round || String(g.round_name).match(/^Round (\d+)$/)?.[1]);
     if (!Number.isInteger(round) || round<1 || round>10) continue;
     const key=round+'/'+loser, n=(losses.get(key)||0)+1; losses.set(key,n);
     if(n===2){ eliminated.add(loser); if(round===10) champions.add(winner); }
