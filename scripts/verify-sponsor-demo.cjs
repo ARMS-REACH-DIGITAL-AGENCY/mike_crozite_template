@@ -36,10 +36,12 @@ const mlbBack=read('src/components/yatstats/SponsorMlbCardBack.tsx');
 const roster=read('src/lib/mlbSponsorRoster.ts');
 assert.match(mlbBack,/BUY TICKETS/);
 assert.match(mlbBack,/SPONSOR_ROSTER_LEVELS\.map/);
-assert.match(mlbBack,/href=\{player\.href\}/);
+assert.match(mlbBack,/renderPlayerRows\(roster\[level\]/);
 assert.match(mlbBack,/if\(!visible\|\|!sponsor\.mlbTeamId\|\|roster\)return/);
 assert.match(roster,/ROSTER_STATUSES/);
 assert.match(roster,/f\.current_team_source IN \('mlb_api','mlb_api_canonical_teamid'\)/);
 assert.match(read('src/lib/sponsorRosterTypes.ts'),/\['MLB','AAA','AA','A\+','A','ROOKIE'\]/);
 assert.match(route,/artwork\(form\.get\('back'\),gallery==='active'\)/);
 console.log('PASS MLB ticket hero, six current-organization profile tabs, lazy roster and landscape artwork');
+
+assert.match(mlbBack,/hydrateFavoriteButtons/);assert.match(mlbBack,/handleFavoriteButtonClick/);assert.match(mlbBack,/mascotCutoutUrl/);assert.match(mlbBack,/Who else went to/);assert.match(roster,/f.hsid=m.hsid/);assert.match(roster,/game_type='R'/);assert.match(slots,/mascot_cutout_key/);console.log('PASS shared Global Search rows, verified shared-school Fun Fact, clickable banner and homestand fallback');

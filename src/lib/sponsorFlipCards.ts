@@ -26,6 +26,7 @@ export type SponsorFlipCard = {
   /** Full 5x7 artwork (any size with a 5:7 ratio). */
   frontImage: string;
   backImage: string;
+  mascotCutoutUrl?: string;
   frontAlt: string;
   backAlt: string;
   /** Where the back's call to action goes. Empty: the card only flips. */

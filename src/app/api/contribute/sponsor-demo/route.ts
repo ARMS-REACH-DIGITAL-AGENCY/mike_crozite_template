@@ -92,6 +92,11 @@ export async function POST(req: NextRequest) {
         destination = url.href;
       } catch { return fail('Enter a valid HTTPS destination link.'); }
     }
+    let mascot:Buffer|null=null;
+    const cutout=form.get('mascot');
+    if(gallery==='active'&&cutout&&typeof cutout!=='string'&&cutout.size){
+      try{if(cutout.size>MAX_FILE||!['image/png','image/webp'].includes(cutout.type))throw new Error('Use a transparent PNG or WebP mascot cutout, maximum 1.5 MB.');const image=sharp(Buffer.from(await cutout.arrayBuffer()),{limitInputPixels:16000000,failOn:'error'});const meta=await image.metadata();if(!meta.hasAlpha||(meta.pages||1)>1)throw new Error('Mascot cutout needs a transparent background.');mascot=await image.resize(500,500,{fit:'inside',withoutEnlargement:true}).webp({quality:90}).toBuffer();}catch(error){return fail(error instanceof Error?error.message:'Invalid mascot cutout.');}
+    }
     let front: Buffer | null, back: Buffer | null;
     try { [front, back] = await Promise.all([artwork(form.get('front')), artwork(form.get('back'),gallery==='active')]); }
     catch (error) { return fail(error instanceof Error ? error.message : 'Invalid artwork.'); }
@@ -99,6 +104,8 @@ export async function POST(req: NextRequest) {
     const frontKey = front ? key + '/front.webp' : null, backKey = back ? key + '/back.webp' : null;
     if (front && frontKey) await storeSponsorDemoArt(frontKey, front);
     if (back && backKey) await storeSponsorDemoArt(backKey, back);
+    const mascotKey=mascot?key+'/mascot.webp':null;
+    if(mascot&&mascotKey)await storeSponsorDemoArt(mascotKey,mascot);
     // Separate gallery slots, serialized by school or global slot. Editing preserves SPR IDs and unchanged images.
     const id=await writerIndyGameTransaction(async tx=>{
       await tx('SELECT pg_advisory_xact_lock(hashtext($1))',[lockKey]);
@@ -106,11 +113,11 @@ export async function POST(req: NextRequest) {
       const old=existing.rows[0];
       if(old){
         if(!editId||sponsorDemoId(String(old.id))!==editId)return null;
-        const result=await tx(`UPDATE public.sponsor_gallery_demos SET sponsor_name=$4,message=$5,destination_url=$6,front_key=COALESCE($7,front_key),back_key=COALESCE($8,back_key),card_format=$9,mlb_team_id=$10,flip_label=$11 WHERE ${match} RETURNING id::text`,[...params,name,message,destination||null,frontKey,backKey,cardFormat,mlbTeamId||null,flipLabel||null]);
+        const result=await tx(`UPDATE public.sponsor_gallery_demos SET sponsor_name=$4,message=$5,destination_url=$6,front_key=COALESCE($7,front_key),back_key=COALESCE($8,back_key),card_format=$9,mlb_team_id=$10,flip_label=$11,mascot_cutout_key=COALESCE($12,mascot_cutout_key) WHERE ${match} RETURNING id::text`,[...params,name,message,destination||null,frontKey,backKey,cardFormat,mlbTeamId||null,flipLabel||null,mascotKey]);
         return String(result.rows[0].id);
       }
       if(editId)return null;
-      const result=await tx(`INSERT INTO public.sponsor_gallery_demos(hsid,gallery,scope,sponsor_name,message,destination_url,front_key,back_key,created_by,card_format,mlb_team_id,flip_label) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id::text`,[...params,name,message,destination||null,frontKey,backKey,who.uid,cardFormat,mlbTeamId||null,flipLabel||null]);
+      const result=await tx(`INSERT INTO public.sponsor_gallery_demos(hsid,gallery,scope,sponsor_name,message,destination_url,front_key,back_key,created_by,card_format,mlb_team_id,flip_label,mascot_cutout_key) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id::text`,[...params,name,message,destination||null,frontKey,backKey,who.uid,cardFormat,mlbTeamId||null,flipLabel||null,mascotKey]);
       return String(result.rows[0].id);
     });
     if(!id)return fail('The gallery sponsor changed. Reload before publishing.',409);
