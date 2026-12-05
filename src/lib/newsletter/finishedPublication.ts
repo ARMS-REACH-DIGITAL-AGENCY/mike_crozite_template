@@ -9,7 +9,8 @@ import { gazetteEditionBannerFile, gazettePlace, GAZETTE_TITLE } from './gazette
 import { tagsIn, schoolUrl, type LinkBook } from './newsletterLinks';
 import { chromeAssets } from './newsletterChrome';
 import { unsubscribeUrl } from './unsubscribe';
-import { gazetteFeatures, blogUrl, TOURNAMENT, defaultRemember, featureHref, rosterPlayerUrl } from './gazetteFeatures';
+import { gazetteFeatures, blogUrl, TOURNAMENT, defaultRemember, featureHref, rosterPlayerUrl, readRememberCareerHighs, withRememberCareerHighs, type RememberCareerHigh } from './gazetteFeatures';
+import { readWeeklyStatsFavoriteIds } from './weeklyFavoriteEligibility';
 import { dailyDouble, DAILY_DOUBLE_LOGO, type DailyDoubleSlices } from './dailyDouble';
 import { renderWeeklyGazetteLayout, type GazetteBatRow, type GazetteFeature, type GazettePitchRow, type GazetteTables } from './weeklyGazetteLayout';
 import { nearbyGames, regionTopGames } from './regionBoard';
@@ -55,6 +56,8 @@ export type FinishedEdition = {
     weekly_player_lines: Row[]; weekly_box_scores: Row[];
     /** The fan's Superfan favorites' week, with ledger_stats copied from the matching frozen tournament row (if any). */
     weekly_player_totals?: Row[];
+    /** Snapshot of the editorial roster's canonical career highs, not its current levels. */
+    remember_highest_levels?: RememberCareerHigh[];
     /** The fan's favorites' transactions in the period (MLB's own words). */
     newsletter_transactions?: Row[];
   };
@@ -192,9 +195,11 @@ export async function readFinishedEdition(db: ReadDatabase, request: EditionRequ
     // Pete, Dec 3 2026: favorites in the 1,024 field read the same finished Stat Ledger as the home alumni.
     // Outside the field retain the saved counting stats; no adjusted metrics or club W-L are invented.
     // DISTINCT permits identical school copies, but conflicting frozen stats fail instead of choosing one.
-    rows.weekly_player_totals = favorites.length ? (await db.query(`SELECT t.*, (SELECT DISTINCT l.stats FROM weekly_player_lines l
+    const weeklyFavoriteIds = recipient.is_superfan ? await readWeeklyStatsFavoriteIds(db,favorites) : [];
+    rows.remember_highest_levels = await readRememberCareerHighs(db,gazetteFeatures(Number(recipient.home_hsid)).remember);
+    rows.weekly_player_totals = weeklyFavoriteIds.length ? (await db.query(`SELECT t.*, (SELECT DISTINCT l.stats FROM weekly_player_lines l
       WHERE l.period_start=t.period_start AND l.season_key=t.season_key AND l.yatid=t.yatid) AS ledger_stats
-      FROM weekly_player_totals t WHERE t.period_start=$1 AND t.yatid=ANY($2::text[]) AND t.season_key=$3 ORDER BY t.yatid`, [request.date, favorites, request.seasonKey])).rows : [];
+      FROM weekly_player_totals t WHERE t.period_start=$1 AND t.yatid=ANY($2::text[]) AND t.season_key=$3 ORDER BY t.yatid`, [request.date, weeklyFavoriteIds, request.seasonKey])).rows : [];
     const boxes = (await db.query('SELECT * FROM weekly_box_scores WHERE period_start=$1 AND season_key=$2 AND week=$3 ORDER BY region, game_id', [request.date, request.seasonKey, ready.week])).rows;
     selected = homeGames(boxes, Number(recipient.home_hsid), request.region);
     const region = selected[0]?.region ?? request.region ?? null;
@@ -384,7 +389,7 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
       // Every school has a Remember story (Pete, Nov 30 2026): until it has its own, the generic one,
       // straight to its All-Time Next-Level List, with its crest.
       if (!f.remember && hub) { const name = publicText(school.split(' — ')[0], 'school'), x = defaultRemember(name);
-        built.remember = { kicker: x.kicker, title: x.title, body: x.paragraphs[0], url: featureHref('alltime', hub), cta: `See ${name}'s All-Time list`,
+        built.remember = { kicker: x.kicker, title: x.title, body: x.paragraphs[0] || '', url: featureHref('alltime', hub), cta: 'View the All-Time Next-Level List',
           imageUrl: schoolLogoUrl(Number(recipient.home_hsid)) || undefined, imageAlt: `${name} logo`, imageNarrow: true }; }
     }
     const presentation = { ...built, ...(facts.presentation?.daily || {}) };
@@ -535,7 +540,8 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
         const set = gazetteFeatures(homeHsid), out: Partial<Record<'connect' | 'contribute' | 'remember', GazetteFeature>> = {};
         // Every school has a Remember story: the generic one until it has its own (Pete, Nov 30 2026).
         if (!set.remember) set.remember = defaultRemember(publicText(school.split(' — ')[0], 'school'));
-        for (const key of ['connect', 'contribute', 'remember'] as const) { const f = set[key]; if (!f) continue;
+        for (const key of ['connect', 'contribute', 'remember'] as const) { const raw = set[key]; if (!raw) continue;
+          const f = key === 'remember' ? withRememberCareerHighs(raw, rows.remember_highest_levels) : raw;
           out[key] = { kicker: f.kicker, title: f.title, paragraphs: f.paragraphs, closing: f.closing, inset: f.inset,
             image: f.image ? { url: abs(f.image.path), alt: f.image.alt } : undefined,
             steps: f.steps?.map((st) => ({ title: st.title, text: st.text, images: st.images.map((m) => ({ url: abs(m.path), caption: m.caption })) })),

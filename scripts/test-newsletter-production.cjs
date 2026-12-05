@@ -33,6 +33,7 @@ require('../src/lib/newsletter/rehearsalDeliveryGuard.test.ts');
 require('../src/lib/newsletter/tournamentEditorial.test.ts');
 require('../src/lib/newsletter/weeklyStory.test.ts');
 require('../src/lib/newsletter/gazettePolish.test.ts');
+require('../src/lib/newsletter/rememberRoster.test.ts');
 
 
 // Blog SEO and public contact regression contract.
