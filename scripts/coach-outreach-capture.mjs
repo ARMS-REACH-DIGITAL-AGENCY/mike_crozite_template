@@ -6,7 +6,7 @@ import sharp from 'sharp';
 import { mkdir, writeFile } from 'node:fs/promises';
 const bucket=process.env.YATSTATS_S3_BUCKET||process.env.S3_BUCKET||'yatstats-assets';
 const region=process.env.YATSTATS_AWS_REGION||'us-west-2';
-const prefix='coach-outreach/v1/';
+const prefix='coach-outreach/v2/';
 const upload=process.env.UPLOAD==='true';
 const selection=(process.env.HSIDS||'5004').trim();
 if(selection!=='all'&&!/^\d+(,\d+)*$/.test(selection)) throw Error('HSIDS must be all or comma-separated numeric IDs');
@@ -30,13 +30,14 @@ async function publicCheck(key){
  if(!r.ok||!r.headers.get('content-type')?.startsWith('image/')) throw Error('Public asset unavailable: '+r.status);
 }
 async function exists(key){
- try{const r=await s3.send(new HeadObjectCommand({Bucket:bucket,Key:key}));if(r.Metadata?.captureversion!=='v1')return false;await publicCheck(key);return true;}catch{return false;}
+ try{const r=await s3.send(new HeadObjectCommand({Bucket:bucket,Key:key}));if(r.Metadata?.captureversion!=='v2')return false;await publicCheck(key);return true;}catch{return false;}
 }
 async function capture(s,kind){
  const key=prefix+s.hsid+'/'+kind+'.jpg';
  if(upload&&await exists(key))return {kind,url:publicUrl(key),status:'skipped'};
- const context=await browser.newContext({viewport:{width:1440,height:1080},deviceScaleFactor:1,locale:'en-US',reducedMotion:'reduce'});
+ const context=await browser.newContext({viewport:{width:kind==='bracket'?1920:1440,height:1080},deviceScaleFactor:1,colorScheme:'light',locale:'en-US',reducedMotion:'reduce'});
  try{
+ await context.addInitScript(()=>{try{localStorage.setItem('yat-theme','light');}catch{}});
  const page=await context.newPage();
  const u=new URL(s.microsite_url);
  if(u.protocol!=='https:'||!u.hostname.endsWith('.yatstats.com'))throw Error('Unexpected school URL');
@@ -45,21 +46,30 @@ async function capture(s,kind){
  if(!response?.ok()||new URL(page.url()).hostname!==u.hostname)throw Error('Wrong or failed school page');
  const section=page.locator(kind==='alltime'?'#sec-alltime':'#sec-fantasy');
  await section.waitFor({state:'visible',timeout:90000});
+ await page.waitForFunction(()=>document.documentElement.classList.contains('light-theme')&&document.body.classList.contains('light-theme'),{},{timeout:15000});
  if(kind==='alltime'){
  await section.locator('#alltime-grid .yat-card[data-playerid]:visible').first().waitFor({timeout:90000});
  }else{
  const team=section.locator('.yfp-green-row.me:visible .yfp-green-team').first();
- await team.waitFor({timeout:90000});await team.click();
- await page.locator('.yfp-stat-ledger[role="dialog"]:visible').waitFor({timeout:90000});
- await page.locator('.yfp-stat-ledger:visible .yfp-drawer-scroll').waitFor({timeout:90000});
+ await team.waitFor({timeout:90000});
+ const left=page.locator('.yfp-stat-ledger.left[role="dialog"]:visible');
+ const right=page.locator('.yfp-stat-ledger.right[role="dialog"]:visible');
+ try{await Promise.all([left.waitFor({timeout:10000}),right.waitFor({timeout:10000})]);}
+ catch{if(await left.count()===0&&await right.count()===0)await team.click();await Promise.all([left.waitFor({timeout:20000}),right.waitFor({timeout:20000})]);}
+ await Promise.all([left.locator('.yfp-drawer-scroll').waitFor(),right.locator('.yfp-drawer-scroll').waitFor()]);
+ const names=await Promise.all([left.getAttribute('aria-label'),right.getAttribute('aria-label')]);
+ if(!names[0]||!names[1]||names[0]===names[1]||!names.some(n=>n.toLowerCase().includes(s.hsname.toLowerCase())))throw Error('Wrong or duplicate drawer identities: '+JSON.stringify(names));
+ console.log(JSON.stringify({hsid:s.hsid,theme:'light',drawerNames:names,viewport:page.viewportSize()}));
  }
  await page.evaluate(async()=>{await document.fonts.ready;await Promise.race([Promise.all(Array.from(document.images).filter(i=>{const r=i.getBoundingClientRect();return r.width>0&&r.height>0&&r.top<innerHeight&&r.bottom>0}).map(i=>i.decode().catch(()=>{}))),new Promise(r=>setTimeout(r,12000))]);});
  await page.waitForTimeout(1800);
+ if(!await page.evaluate(()=>document.documentElement.classList.contains('light-theme')&&document.body.classList.contains('light-theme')))throw Error('Light theme not active at capture');
+ if(kind==='bracket'&&await page.locator('.yfp-stat-ledger[role="dialog"]:visible').count()!==2)throw Error('Expected two visible ledgers at capture');
  const raw=await page.screenshot({animations:'disabled',fullPage:false,timeout:30000});
- const jpg=await sharp(raw).resize({width:1200,withoutEnlargement:true}).jpeg({quality:86,mozjpeg:true}).toBuffer();
+ const jpg=await sharp(raw).resize({width:kind==='bracket'?1920:1200,withoutEnlargement:true}).jpeg({quality:88,mozjpeg:true}).toBuffer();
  if(jpg.length<15000)throw Error('Capture unexpectedly small');
  await writeFile(out+'/'+s.hsid+'-'+kind+'.jpg',jpg);
- if(upload){await s3.send(new PutObjectCommand({Bucket:bucket,Key:key,Body:jpg,ContentType:'image/jpeg',CacheControl:'public,max-age=86400',Metadata:{captureversion:'v1',hsid:String(s.hsid)}}));await publicCheck(key);}
+ if(upload){await s3.send(new PutObjectCommand({Bucket:bucket,Key:key,Body:jpg,ContentType:'image/jpeg',CacheControl:'public,max-age=86400',Metadata:{captureversion:'v2',hsid:String(s.hsid)}}));await publicCheck(key);}
  return {kind,url:upload?publicUrl(key):null,status:'captured',bytes:jpg.length};
  }finally{await context.close();}
 }
