@@ -15,9 +15,9 @@
 //   - Once a series is decided its winner fills the next round's slot. Home is
 //     the better (lower) original seed; two equal seeds go on the
 //     needs-decision list rather than being guessed.
-//   - 2027, Rounds 8-10 (Pete, Oct 28): the 8 regional bracket winners play
-//     each other all nine weeks, reseeded 1-8 by regional seed (a tie in seed
-//     goes to more runs through Round 7). Round 8: series 1 = 1 v 8, 2 = 4 v 5,
+//   - 2027, Rounds 8-10 (Pete, Dec 4): the 8 regional bracket winners play
+//     each other all nine weeks, reseeded 1-8 by total runs through Week 21,
+//     then run differential, then original regional seed. Round 8: series 1 = 1 v 8, 2 = 4 v 5,
 //     3 = 3 v 6, 4 = 2 v 7. Round 9: 5 = the winners of 1 and 2, 6 = winners
 //     of 3 and 4, 7 = losers of 1 and 2, 8 = losers of 3 and 4. Round 10:
 //     9 = winners of 5 and 6 (the Main Bracket winner), 10 = loser of 5 v
@@ -447,12 +447,14 @@ function scoreGroup(season: Season, rows: Row[], rulings: Ruling[], live: Live, 
   return { results, decisions, boxFills };
 }
 
-// 2027, Rounds 8-10 (Pete, Oct 28): the 8 regional bracket winners play each
-// other all nine weeks, reseeded 1-8 by their regional seeds; a tie in seed
-// goes to more runs through Round 7. tie: the first of two still even.
-export function reseed<T extends { seed: number | null; runs: number }>(winners: T[]) {
-  const ranked = [...winners].sort((a, b) => (a.seed ?? 0) - (b.seed ?? 0) || b.runs - a.runs);
-  const tie = ranked.findIndex((s, i) => i > 0 && s.seed === ranked[i - 1].seed && s.runs === ranked[i - 1].runs);
+// National seeds are fixed after all three games of Round 7 (Pete, Dec 4).
+// Most finalized season runs, then run differential, then original regional
+// seed. An exact tie still requires a commissioner decision; never guess.
+export function reseed<T extends { seed: number | null; runs: number; runDiff: number }>(winners: T[]) {
+  const compare = (a: T, b: T) => b.runs - a.runs || b.runDiff - a.runDiff ||
+    (a.seed ?? Number.MAX_SAFE_INTEGER) - (b.seed ?? Number.MAX_SAFE_INTEGER);
+  const ranked = [...winners].sort(compare);
+  const tie = ranked.findIndex((s, i) => i > 0 && compare(ranked[i - 1], s) === 0);
   return { ranked, tie };
 }
 // Round 8, series 1-4, by the new seeds.
@@ -685,16 +687,19 @@ function fillSlots(season: Season, rows: Row[], results: Result[], clubs: Clubs)
     const regionalFinals = stageRound('bracket', regionRounds);
     const winners = regionalFinals.map(winnerOf);
     // A 2-0 clinch identifies the regional winner, but its third game's
-    // runs still count in the Round 7 reseeding tiebreak. Wait for all
+    // runs still count toward national seeding. Wait for all
     // eight complete series before storing or checking national pairings.
     const complete = regionalFinals.every((s) => s.games.length === 3 && s.games.every((g) => state(g).status === 'final'));
     if (winners.length === 8 && winners.every(Boolean) && complete) {
       const t = totals(regionRounds * 3);
-      const { ranked, tie } = reseed((winners as Side[]).map((s) => ({ ...s, runs: t.get(s.hsid)?.rf ?? 0 })));
+      const { ranked, tie } = reseed((winners as Side[]).map((s) => {
+        const total = t.get(s.hsid) || { rf: 0, ra: 0 };
+        return { ...s, runs: total.rf, runDiff: total.rf - total.ra };
+      }));
       if (tie > 0) {
         decisions.push({
           kind: 'reseed_tie', ref: `${season.season_key}:reseed:8`,
-          summary: `${ranked[tie - 1].name} and ${ranked[tie].name} are both seed ${ranked[tie].seed} with ${ranked[tie].runs} runs through Round 7: who is seeded higher for Rounds 8-10?`,
+          summary: `${ranked[tie - 1].name} and ${ranked[tie].name} are tied through Week 21: ${ranked[tie].runs} runs, run differential ${ranked[tie].runDiff}, original seed ${ranked[tie].seed}. Who is seeded higher for Rounds 8-10?`,
           details: { ranked },
         });
       } else {
