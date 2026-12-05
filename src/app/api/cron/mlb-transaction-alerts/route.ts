@@ -1,13 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
-import { query } from "@/lib/db";
+import { createHash } from "node:crypto";
+import { writerQuery as query } from "@/lib/dbWriter";
 import { findOrCreateGhlContact, sendGHLEmail } from "@/lib/gohighlevel";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const JOB_NAME = "mlb_transaction_superfan_alerts";
-const SOURCE = "MLB Transactions";
-const DISCOVERY_SOURCE = "mlb_transactions";
+// The news-only publisher owns all news cards. Alerts never insert news.
+const MAX_ALERT_AGE_DAYS = 7;
+export const maxDuration = 300;
 
 const MEANINGFUL_TYPES = new Set([
   "Status Change",
@@ -36,7 +38,7 @@ type TransactionRow = {
   from_team_name: string | null;
   to_team_name: string | null;
   effective_date: string | Date | null;
-  created_at: string | Date;
+  created_at: string;
   payload: Record<string, unknown> | null;
   player_name: string;
   first_name: string | null;
@@ -181,54 +183,58 @@ async function getRecipients(playerId: string): Promise<RecipientRow[]> {
   return rows;
 }
 
-async function insertTransactionNews(tx: TransactionRow): Promise<boolean> {
-  const title = articleTitle(tx);
-  const description = payloadDescription(tx) || title;
-  const uuid = `mlb-transaction:${tx.id}`;
-  const url = profileUrl(tx);
-  const newsworthiness = isMlbCallup(tx) ? "FEATURED" : "NORMAL";
-  const sentiment = isMlbCallup(tx) ? "positive" : "neutral";
+// MLB can reuse one transaction ID for multiple people; source corrections
+// and card aliases can create more than one local row for the same event.
+function eventKey(tx: TransactionRow): string | null {
+  const payload = tx.payload as { id?: unknown; person?: { id?: unknown }; date?: unknown } | null;
+  const id = text(payload?.id);
+  const person = text(payload?.person?.id);
+  return /^\d+$/.test(id) && /^\d+$/.test(person) ? `mlb:${id}:${person}` : null;
+}
 
-  const result = await query(`
-    INSERT INTO public.news_articles (
-      uuid, playerid, player_name, hsid, title, source, source_full,
-      published_at, url, snippet, sentiment, categories, summary,
-      discovery_source, raw_payload, verification_status, verification_score,
-      verification_reason, verification_evidence, newsworthiness, verified_at
-    )
-    VALUES (
-      $1,$2,$3,$4,$5,'MLB','MLB Transactions',
-      COALESCE($6::timestamptz, NOW()),$7,$8,$9,$10::text[],$8,
-      $11,$12::jsonb,'VERIFIED',1.0,
-      'Direct MLB Stats API transaction matched to canonical YAT?STATS player identity',
-      $13::jsonb,$14,NOW()
-    )
-    ON CONFLICT (uuid) DO NOTHING
-  `, [
-    uuid,
-    tx.playerid,
-    tx.player_name,
-    tx.hsid,
-    title,
-    tx.effective_date,
-    url,
-    description,
-    sentiment,
-    ["transactions", text(tx.transaction_type).toLowerCase().replace(/\s+/g, "_")],
-    DISCOVERY_SOURCE,
-    JSON.stringify(tx.payload || {}),
-    JSON.stringify({
-      source: "mlb_stats_api_transactions",
-      transactionId: tx.id,
-      transactionType: tx.transaction_type,
-      fromTeam: tx.from_team_name,
-      toTeam: tx.to_team_name,
-      yadaboy: isMlbCallup(tx),
-    }),
-    newsworthiness,
-  ]);
+function sourceDate(tx: TransactionRow): string | null {
+  const day = text(tx.payload?.date);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  const date = new Date(day + "T00:00:00Z");
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === day ? day : null;
+}
 
-  return (result.rowCount ?? 0) > 0;
+function recipientKey(email: string): string {
+  return createHash("sha256").update(email.trim().toLowerCase()).digest("hex");
+}
+
+type Outcome = "sent" | "uncertain" | "contact_failed";
+type Channel = "email" | "arms_webhook";
+
+// The committed unique claim MUST precede any external delivery. A lost
+// HTTP response, timeout, crash, or overlapping cron must never auto-resend.
+// A claimed/uncertain outcome requires provider reconciliation, not a retry.
+async function deliverOnce(
+  tx: TransactionRow, key: string, channel: Channel, recipient: string,
+  deliver: () => Promise<Outcome>,
+): Promise<Outcome | "duplicate"> {
+  const claim = await query(`
+    INSERT INTO public.mlb_transaction_alert_delivery
+      (event_key, channel, recipient_key, transaction_id, status)
+    VALUES ($1,$2,$3,$4::bigint,'claimed')
+    ON CONFLICT (event_key,channel,recipient_key) DO NOTHING
+    RETURNING event_key
+  `, [key, channel, recipient, tx.id]);
+  if (!claim.rows.length) return "duplicate";
+
+  let outcome: Outcome;
+  try {
+    outcome = await deliver();
+  } catch (error) {
+    console.error("[mlb-transaction-alerts] delivery outcome unknown", { eventKey: key, channel });
+    outcome = "uncertain";
+  }
+  await query(`
+    UPDATE public.mlb_transaction_alert_delivery
+    SET status=$4, resolved_at=now()
+    WHERE event_key=$1 AND channel=$2 AND recipient_key=$3 AND status='claimed'
+  `, [key, channel, recipient, outcome]);
+  return outcome;
 }
 
 async function postArmsWebhook(tx: TransactionRow, recipientCount: number) {
@@ -265,16 +271,17 @@ async function postArmsWebhook(tx: TransactionRow, recipientCount: number) {
 async function loadTransactions(
   createdAfter: string,
   afterId: string,
+  windowStart: string,
 ): Promise<TransactionRow[]> {
   const { rows } = await query<TransactionRow>(`
-    SELECT
+    SELECT DISTINCT ON (pt.created_at, pt.id)
       pt.id::text AS id,
       pt.playerid::text AS playerid,
       pt.transaction_type,
       pt.from_team_name,
       pt.to_team_name,
       pt.effective_date,
-      pt.created_at,
+      pt.created_at::text AS created_at,
       pt.payload,
       COALESCE(
         NULLIF(trim(f.display_name), ''),
@@ -299,13 +306,14 @@ async function loadTransactions(
     LEFT JOIN public.teamid_universe_mapping to_lookup
       ON to_lookup.teamid = tim.tbc_teamid::text
     WHERE pt.source = 'mlb_api'
+      AND pt.created_at >= $3::timestamptz
       AND (
         pt.created_at > $1::timestamptz
         OR (pt.created_at = $1::timestamptz AND pt.id > $2::bigint)
       )
-    ORDER BY pt.created_at, pt.id
+    ORDER BY pt.created_at, pt.id, f.hsid NULLS LAST, to_lookup.level_label NULLS LAST
     LIMIT 250
-  `, [createdAfter, afterId || "0"]);
+  `, [createdAfter, afterId || "0", windowStart]);
   return rows;
 }
 
@@ -313,112 +321,176 @@ export async function GET(req: NextRequest) {
   if (!isAuthorized(req)) {
     return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
   }
+  // Never send production fan alerts from a preview or local test, even
+  // when the preview happens to share live database credentials.
+  const dryRun = req.nextUrl.searchParams.get("dry") === "1"
+    || process.env.VERCEL_ENV !== "production";
+  const today = new Date().toISOString().slice(0, 10);
+  const windowStart = new Date(Date.parse(today + "T00:00:00Z") - MAX_ALERT_AGE_DAYS * 86400000).toISOString();
+  const windowDay = windowStart.slice(0, 10);
 
-  // ingest_job_health is provisioned by database migrations. Cron jobs must
-  // never attempt schema DDL with the restricted runtime database role.
   try {
     const { rows: stateRows } = await query(
       `SELECT last_result FROM public.ingest_job_health WHERE job_name = $1`,
       [JOB_NAME],
     );
     const state = stateRows[0]?.last_result || {};
-
-    // First run intentionally starts near "now" instead of replaying years of
-    // transactions and flooding Super Fans with old email.
     const initialCreatedAt = new Date(Date.now() - 30 * 60 * 1000).toISOString();
     const lastCreatedAt = text(state.lastCreatedAt) || initialCreatedAt;
     const lastTransactionId = text(state.lastTransactionId) || "0";
+    const transactions = await loadTransactions(lastCreatedAt, lastTransactionId, windowStart);
+    // Explicit bounded catch-up: historical source imports are news only.
+    // Keep a count of receipts excluded by the recovery window.
+    const { rows: skipped } = await query(`
+      SELECT count(*)::int AS count FROM public.player_transactions
+      WHERE source='mlb_api' AND (created_at,id)>($1::timestamptz,$2::bigint)
+        AND created_at < $3::timestamptz
+    `, [lastCreatedAt, lastTransactionId, windowStart]);
 
-    const transactions = await loadTransactions(lastCreatedAt, lastTransactionId);
-
-    let newsCreated = 0;
     let meaningful = 0;
     let emailsSent = 0;
     let emailFailures = 0;
     let webhookFailures = 0;
-
-    for (const tx of transactions) {
-      if (!MEANINGFUL_TYPES.has(text(tx.transaction_type))) continue;
-      meaningful++;
-
-      if (await insertTransactionNews(tx)) newsCreated++;
-
-      const recipients = await getRecipients(tx.playerid);
-
-      for (const recipient of recipients) {
-        const contactId = text(recipient.arms_contact_id) || await findOrCreateGhlContact(
-          recipient.email,
-          text(recipient.first_name) || undefined,
-          text(recipient.last_name) || undefined,
-          text(tx.hsid) || undefined,
-          undefined,
-        );
-
-        if (!contactId) {
-          emailFailures++;
-          continue;
-        }
-
-        const sent = await sendGHLEmail(
-          contactId,
-          emailSubject(tx),
-          buildEmailHtml(tx, recipient),
-        );
-        if (sent) emailsSent++;
-        else emailFailures++;
-      }
-
-      try {
-        await postArmsWebhook(tx, recipients.length);
-      } catch (error) {
-        webhookFailures++;
-        console.error("MLB transaction ARMS webhook failed", { transactionId: tx.id, error });
-      }
+    let duplicatesSuppressed = 0;
+    let historicalSuppressed = Number(skipped[0]?.count || 0);
+    let invalidSource = 0;
+    let missingSchool = 0;
+    let candidateEmails = 0;
+    let candidateWebhooks = 0;
+    let processed = 0;
+    const deadline = Date.now() + 240_000;
+    let cursor = { created_at: lastCreatedAt, id: lastTransactionId };
+    if (Date.parse(lastCreatedAt) < Date.parse(windowStart)) {
+      cursor = { created_at: windowStart, id: "0" };
     }
 
-    const cursor = transactions.length
-      ? transactions[transactions.length - 1]
-      : { created_at: lastCreatedAt, id: lastTransactionId };
+    for (const tx of transactions) {
+      if (Date.now() >= deadline) break;
+      // Cursor is exact PostgreSQL timestamp text, not a millisecond JS Date.
+      // Only advance after this transaction has been accounted for.
+      const type = text(tx.transaction_type);
+      if (MEANINGFUL_TYPES.has(type)) {
+        meaningful++;
+        const key = eventKey(tx);
+        const day = sourceDate(tx);
+        if (!key || !day || day > today) {
+          invalidSource++;
+          console.error("[mlb-transaction-alerts] invalid source identity/date", { transactionId: tx.id });
+        } else if (day < windowDay) {
+          historicalSuppressed++;
+        } else {
+          if (!text(tx.hsid)) missingSchool++;
+          const recipients = await getRecipients(tx.playerid);
+          candidateEmails += recipients.length;
+          for (const recipient of recipients) {
+            if (dryRun) continue;
+            const outcome = await deliverOnce(tx, key, "email", recipientKey(recipient.email), async () => {
+              // A missing/failed contact is distinguishable from an attempted
+              // send. Record it durably for reconciliation without blocking
+              // other fans. Once the provider is called, false is ambiguous.
+              let contactId: string | null | undefined;
+              try {
+                contactId = text(recipient.arms_contact_id) || await findOrCreateGhlContact(
+                  recipient.email,
+                  text(recipient.first_name) || undefined,
+                  text(recipient.last_name) || undefined,
+                  text(tx.hsid) || undefined,
+                  undefined,
+                );
+              } catch {
+                return "contact_failed";
+              }
+              if (!contactId) return "contact_failed";
+              return await sendGHLEmail(contactId, emailSubject(tx), buildEmailHtml(tx, recipient))
+                ? "sent" : "uncertain";
+            });
+            if (outcome === "sent") emailsSent++;
+            else if (outcome === "duplicate") duplicatesSuppressed++;
+            else emailFailures++;
+          }
+          // Keep the existing ARMS event notification for known school/player
+          // alerts; do not send unrelated historical or unlinked records.
+          if (process.env.ARMS_PLAYER_ALERT_WEBHOOK_URL?.trim() && (text(tx.hsid) || recipients.length)) {
+            candidateWebhooks++;
+            if (!dryRun) {
+              const outcome = await deliverOnce(tx, key, "arms_webhook", "arms", async () => {
+                await postArmsWebhook(tx, recipients.length);
+                return "sent";
+              });
+              if (outcome === "duplicate") duplicatesSuppressed++;
+              else if (outcome !== "sent") webhookFailures++;
+            }
+          }
+        }
+      }
+      cursor = { created_at: tx.created_at, id: tx.id };
+      processed++;
+    }
 
+    // Unknown provider outcomes and interrupted claims stay visible on every
+    // run until explicitly reconciled. Do not retry them automatically.
+    const { rows: pendingRows } = await query(`
+      SELECT count(*) FILTER (WHERE status='uncertain')::int AS uncertain,
+        count(*) FILTER (WHERE status='contact_failed')::int AS contact_failed,
+        count(*) FILTER (WHERE status='claimed' AND claimed_at < now()-interval '15 minutes')::int AS interrupted
+      FROM public.mlb_transaction_alert_delivery
+    `);
+    const pending = pendingRows[0] || {};
+    const unresolved = Number(pending.uncertain || 0) + Number(pending.contact_failed || 0) + Number(pending.interrupted || 0);
     const result = {
       transactionsSeen: transactions.length,
+      transactionsProcessed: processed,
       meaningfulTransactions: meaningful,
-      newsCardsCreated: newsCreated,
+      newsCardsCreated: 0,
       superFanEmailsSent: emailsSent,
-      emailFailures,
-      webhookFailures,
+      emailFailures, webhookFailures, duplicatesSuppressed, historicalSuppressed,
+      invalidSource, missingSchool, candidateEmails, candidateWebhooks,
+      unresolvedDeliveries: unresolved,
+      unresolvedByStatus: pending,
       lastCreatedAt: cursor.created_at,
       lastTransactionId: cursor.id,
+      alertWindowStart: windowStart,
+      deliveryLedgerVersion: 1,
     };
-
-    await query(
-      `INSERT INTO public.ingest_job_health (
-         job_name, last_success_at, consecutive_failures, last_error, last_result, updated_at
-       ) VALUES ($1, NOW(), 0, NULL, $2::jsonb, NOW())
-       ON CONFLICT (job_name) DO UPDATE SET
-         last_success_at = EXCLUDED.last_success_at,
-         consecutive_failures = 0,
-         last_error = NULL,
-         last_result = EXCLUDED.last_result,
-         updated_at = NOW()`,
-      [JOB_NAME, JSON.stringify(result)],
-    );
-
-    return NextResponse.json({ ok: true, ...result });
+    const ok = unresolved === 0 && emailFailures === 0 && webhookFailures === 0 && invalidSource === 0;
+    const failure = ok ? null : "Transaction alert reconciliation required: unresolved=" + unresolved
+      + ", invalidSource=" + invalidSource + ", emailFailures=" + emailFailures + ", webhookFailures=" + webhookFailures;
+    if (!dryRun) {
+      await query(`
+        INSERT INTO public.ingest_job_health (
+          job_name, last_success_at, last_failure_at, consecutive_failures, last_error, last_result, updated_at
+        ) VALUES ($1, CASE WHEN $3::text IS NULL THEN now() END,
+          CASE WHEN $3::text IS NOT NULL THEN now() END,
+          CASE WHEN $3::text IS NULL THEN 0 ELSE 1 END, $3, $2::jsonb, now())
+        ON CONFLICT (job_name) DO UPDATE SET
+          last_success_at = COALESCE(EXCLUDED.last_success_at, public.ingest_job_health.last_success_at),
+          last_failure_at = COALESCE(EXCLUDED.last_failure_at, public.ingest_job_health.last_failure_at),
+          consecutive_failures = CASE WHEN EXCLUDED.last_error IS NULL THEN 0
+            ELSE public.ingest_job_health.consecutive_failures + 1 END,
+          last_error = EXCLUDED.last_error,
+          last_result = COALESCE(public.ingest_job_health.last_result,'{}'::jsonb) || EXCLUDED.last_result,
+          updated_at = now()
+        WHERE (COALESCE((public.ingest_job_health.last_result->>'lastCreatedAt')::timestamptz,'-infinity'),
+               COALESCE((public.ingest_job_health.last_result->>'lastTransactionId')::bigint,0))
+          <= (($2::jsonb->>'lastCreatedAt')::timestamptz,($2::jsonb->>'lastTransactionId')::bigint)
+      `, [JOB_NAME, JSON.stringify(result), failure]);
+    }
+    return NextResponse.json({ ok, dryRun, ...result }, { status: ok ? 200 : 500 });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    await query(
-      `INSERT INTO public.ingest_job_health (
-         job_name, last_failure_at, consecutive_failures, last_error, updated_at
-       ) VALUES ($1, NOW(), 1, $2, NOW())
-       ON CONFLICT (job_name) DO UPDATE SET
-         last_failure_at = EXCLUDED.last_failure_at,
-         consecutive_failures = public.ingest_job_health.consecutive_failures + 1,
-         last_error = EXCLUDED.last_error,
-         updated_at = NOW()`,
-      [JOB_NAME, message.slice(0, 1000)],
-    ).catch(() => undefined);
-
-    return NextResponse.json({ ok: false, error: message }, { status: 500 });
+    if (!dryRun) {
+      await query(
+        `INSERT INTO public.ingest_job_health (
+          job_name, last_failure_at, consecutive_failures, last_error, updated_at
+        ) VALUES ($1, NOW(), 1, $2, NOW())
+        ON CONFLICT (job_name) DO UPDATE SET
+          last_failure_at = EXCLUDED.last_failure_at,
+          consecutive_failures = public.ingest_job_health.consecutive_failures + 1,
+          last_error = EXCLUDED.last_error,
+          updated_at = NOW()`,
+        [JOB_NAME, message.slice(0, 1000)],
+      ).catch(() => undefined);
+    }
+    return NextResponse.json({ ok: false, dryRun, error: "Transaction alert job failed" }, { status: 500 });
   }
 }
