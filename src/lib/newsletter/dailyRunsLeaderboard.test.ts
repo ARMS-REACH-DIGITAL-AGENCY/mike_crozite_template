@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { dailyRunsBoard, dailyRunsFile, dailyRunsThrough, readDailyRunsSnapshot, type DailyRunsSnapshot } from './dailyRunsLeaderboard';
 import { renderDailyDigestLayout } from './dailyDigestLayout';
-import { runsLeaderboardHtml } from './regionBoard';
+import { runsLeaderboardHtml, bracketAliveAt } from './regionBoard';
 
 const date = '2026-07-01', season = '2027';
 const standings = Array.from({length:1024}, (_,i)=>({hsid:i+1,region:Math.floor(i/128)+1,seed:i%128+1,name:'School '+(i+1),rf:200-i%128,ra:0,w:0}));
@@ -88,8 +88,8 @@ test('Digest inserts leaderboard between Daily Double and bulletin board, same r
   const pos=[image.html.indexOf('class="section daily-double"'),image.html.indexOf('class="total-runs-leaderboard"'),image.html.indexOf('class="more-reads"')];
   assert.ok(pos[0]>=0 && pos[0]<pos[1] && pos[1]<pos[2]);
   assert.match(image.html,/class="total-runs-copy" style="width:100%;margin:0;padding:0"/);
-  assert.match(image.html,/IT AIN&#39;T OVER UNTIL IT&#39;S OVER!<\/h2><div class="total-runs-through"[^>]*white-space:nowrap[^>]*>TOTALS THROUGH JULY 1 \| ROUND 5 - GAME 3 - INNING 3<\/div><div class="total-runs-copy"/);
-  assert.match(image.text,/TOTALS THROUGH JULY 1 \| ROUND 5 - GAME 3 - INNING 3\nRegardless/);
+  assert.match(image.html,/IT AIN&#39;T OVER UNTIL IT&#39;S OVER!<\/h2><div class="total-runs-through"[^>]*white-space:nowrap[^>]*><span[^>]*>TOTAL RUNS THROUGH JULY 1<\/span><span[^>]*>\(ROUND 5 - GAME 3 - INNING 3\)<\/span><\/div><div class="total-runs-copy"/);
+  assert.match(image.text,/TOTAL RUNS THROUGH JULY 1\n\(ROUND 5 - GAME 3 - INNING 3\)\nRegardless/);
   assert.doesNotMatch(image.html,/The leaderboard below reflects/);
   assert.match(image.html,/leaders\/2026-07-01\/35\.png/);
   const fallback=renderDailyDigestLayout(input);
@@ -98,10 +98,10 @@ test('Digest inserts leaderboard between Daily Double and bulletin board, same r
   assert.doesNotMatch(fallback.html,/leaders\/2026-07-01\/35\.png/);
   assert.equal(image.text,fallback.text);
   const final=renderDailyDigestLayout({...input,runsLeaderboard:{...board,throughInning:null}});
-  assert.match(final.text,/TOTALS THROUGH JULY 1 \| ROUND 5 - GAME 3\n/);
+  assert.match(final.text,/TOTAL RUNS THROUGH JULY 1\n\(ROUND 5 - GAME 3\)\n/);
   assert.doesNotMatch(final.text,/ROUND 5 - GAME 3 - INNING/);
   const exactExample=renderDailyDigestLayout({...input,statsDateISO:'2027-07-06',issueDateISO:'2027-07-07',runsLeaderboard:{...board,date:'2027-07-06',week:16,throughInning:1}});
-  assert.match(exactExample.text,/TOTALS THROUGH JULY 6 \| ROUND 6 - GAME 1 - INNING 1/);
+  assert.match(exactExample.text,/TOTAL RUNS THROUGH JULY 6\n\(ROUND 6 - GAME 1 - INNING 1\)/);
   assert.match(fallback.text,/\[HOME\] \(#35\) School 35 \| 166/);
   assert.doesNotMatch(renderDailyDigestLayout({...input,runsLeaderboard:undefined}).html,/class="total-runs-leaderboard"/);
 });
@@ -141,7 +141,7 @@ test('browser proof: leaderboard renders at phone and desktop widths using the a
           const captionRect=caption.getBoundingClientRect(), textRect=range.getBoundingClientRect();
           const copyRect=copy.getBoundingClientRect(), artRect=(table||img)!.getBoundingClientRect();
           const headerRect=heading.getBoundingClientRect();
-          const headerCheck={lines:range.getClientRects().length, fits:textRect.left>=captionRect.left-1&&textRect.right<=captionRect.right+1,
+          const headerCheck={lines:caption.querySelectorAll('span').length, fits:textRect.left>=captionRect.left-1&&textRect.right<=captionRect.right+1,
             nowrap:getComputedStyle(caption).whiteSpace==='nowrap', immediate:heading.nextElementSibling===caption&&caption.nextElementSibling===copy,
             gap:captionRect.top-headerRect.bottom, copyFullWidth:Math.abs(copyRect.width-artRect.width)<=1&&Math.abs(copyRect.left-artRect.left)<=1};
           return {width:document.documentElement.scrollWidth, section:section.getBoundingClientRect().width,
@@ -150,7 +150,7 @@ test('browser proof: leaderboard renders at phone and desktop widths using the a
         });
         assert.ok(box.width<=width,'Digest overflow at '+width+': '+JSON.stringify(box));
         assert.ok(box.content<=box.section+1 && box.imageOk && box.correctOrder,JSON.stringify(box));
-        assert.ok(box.headerCheck.lines===1&&box.headerCheck.fits&&box.headerCheck.nowrap&&box.headerCheck.immediate&&box.headerCheck.gap<=3&&box.headerCheck.copyFullWidth,JSON.stringify(box.headerCheck));
+        assert.ok(box.headerCheck.lines===2&&box.headerCheck.fits&&box.headerCheck.nowrap&&box.headerCheck.immediate&&box.headerCheck.gap<=3&&box.headerCheck.copyFullWidth,JSON.stringify(box.headerCheck));
         const section=await page.$('.total-runs-leaderboard'); assert.ok(section);
         const proof=Buffer.from(await section.screenshot({type:'png'}));
         assert.ok(proof.length>1000);
@@ -158,4 +158,17 @@ test('browser proof: leaderboard renders at phone and desktop widths using the a
       }
     }
   } finally { await browser.close(); }
+});
+
+test('four-team mark follows the saved two-loss bracket rule and ignores future and runs-only games',()=>{
+  const g=(week:number, round_name:string, winner_hsid:number)=>({week,round_name,winner_hsid,home_hsid:1,away_hsid:2});
+  const rows=[g(1,'Round 1',1),g(2,'Round 1',1),g(3,'Round 1',1),g(4,'Total Runs · Round 2',2),g(5,'Total Runs · Round 2',2)];
+  assert.equal(bracketAliveAt(rows,1)(2),true);
+  assert.equal(bracketAliveAt(rows,2)(2),false);
+  assert.equal(bracketAliveAt(rows,5)(1),true);
+  const board=dailyRunsBoard({...snapshot,standings:snapshot.standings.map(x=>({...x,bracketAlive:bracketAliveAt(rows,2)(x.hsid)}))},1,[2,3,4,5,6,7,8])!;
+  assert.equal(board.left.rows.find(x=>x.name==='School 1')?.bracketAlive,true);
+  assert.equal(board.left.rows.find(x=>x.name==='School 2')?.bracketAlive,false);
+  const art=runsLeaderboardHtml({left:board.left,right:board.right,note:board.note,fontCss:'',fourTeamIcon:'https://example.invalid/four.png'});
+  assert.equal((art.match(/data-bracket-alive="true"/g)||[]).length,15);
 });
