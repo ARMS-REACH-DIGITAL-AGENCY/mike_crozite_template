@@ -47,7 +47,7 @@ export type Picture = { kind: ImageKind; file: string; html: string; selector: s
 /** Draws a page to a PNG once the page says it is ready (window.__ready). */
 export type Shooter = (picture: Picture) => Promise<Buffer>;
 /** The shared art: Oswald (the board's face), the ASB medallion and the Gazette's banner art. */
-export type Assets = { fontCss: string; medallion: string; bannerArt: string; bracketIcon?: string; fourTeamIcon?: string };
+export type Assets = { fontCss: string; medallion: string; bannerArt: string; bracketIcon?: string };
 
 // Bump when an existing banner needs to be regenerated rather than accepted
 // just because an object exists in S3.
@@ -65,9 +65,9 @@ export function currentDigestMasthead(metadata: Record<string, string> | undefin
 }
 
 export const ASSET_PATHS = { font: 'fonts/oswald-latin.woff2', bebas: 'fonts/bebas-neue-latin.woff2', medallion: 'img/splash-sponsors/brands/asb-medallion.png', bannerArt: 'img/newsletter/gazette-banner-blank.jpg',
-  bracketIcon: 'img/newsletter/bracket-icon.png', fourTeamIcon: 'img/nav/fantasy-bracket-4.png', lilita: 'fonts/lilita-one-latin.woff2' } as const;
+  bracketIcon: 'img/newsletter/bracket-icon.png', lilita: 'fonts/lilita-one-latin.woff2' } as const;
 export async function loadAssets(read: (publicPath: string) => Promise<Buffer>): Promise<Assets> {
-  const [font, medallion, art, bracketIcon, bebas, lilita, fourTeamIcon] = await Promise.all([read(ASSET_PATHS.font), read(ASSET_PATHS.medallion), read(ASSET_PATHS.bannerArt), read(ASSET_PATHS.bracketIcon), read(ASSET_PATHS.bebas), read(ASSET_PATHS.lilita), read(ASSET_PATHS.fourTeamIcon)]);
+  const [font, medallion, art, bracketIcon, bebas, lilita] = await Promise.all([read(ASSET_PATHS.font), read(ASSET_PATHS.medallion), read(ASSET_PATHS.bannerArt), read(ASSET_PATHS.bracketIcon), read(ASSET_PATHS.bebas), read(ASSET_PATHS.lilita)]);
   // Never embed a successful HTML response (or an empty/truncated file) as JPEG.
   if (art.length < 4 || art[0] !== 0xff || art[1] !== 0xd8 || art[2] !== 0xff) {
     throw new Error('Invalid Gazette masthead JPEG: ' + ASSET_PATHS.bannerArt);
@@ -79,7 +79,6 @@ export async function loadAssets(read: (publicPath: string) => Promise<Buffer>):
     medallion: 'data:image/png;base64,' + medallion.toString('base64'),
     bannerArt: 'data:image/jpeg;base64,' + art.toString('base64'),
     bracketIcon: 'data:image/png;base64,' + bracketIcon.toString('base64'),
-    fourTeamIcon: 'data:image/png;base64,' + fourTeamIcon.toString('base64'),
   };
 }
 
@@ -178,7 +177,7 @@ export async function dailyBoardPictures(db: ImageDatabase, o: { date: string; s
     // Same ASB art, independent daily filename; never replaces the Gazette image.
     const leaders = dailyRunsBoard(snapshot, hsid, near);
     if (leaders) pictures.push({ kind: 'board', file: dailyRunsFile(o.date, hsid), selector: '#board', width: 1200, height: 1200, transparent: true,
-      html: ready(runsLeaderboardHtml({ left: leaders.left, right: leaders.right, note: leaders.note, medallion: o.assets.medallion, fontCss: o.assets.fontCss, fourTeamIcon: o.assets.fourTeamIcon })) });
+      html: ready(runsLeaderboardHtml({ left: leaders.left, right: leaders.right, note: leaders.note, medallion: o.assets.medallion, fontCss: o.assets.fontCss })) });
   }
   return { pictures, skipped };
 }
@@ -356,7 +355,7 @@ export async function runsLeaderboardPictures(db: ImageDatabase, o: { date: stri
   // Two regions per board, 1-2, 3-4, 5-6, 7-8 (Pete, Nov 30 2026: the enlarged two-column
   // board, no place column), and the home school's pair drawn for the school, its row between red rules.
   const picture = (file: string, pair: readonly [number, number], home: number | null): Picture => ({ kind: 'leaders', file, selector: '#board', width: 1200, height: 1200, transparent: true,
-    html: ready(runsLeaderboardHtml({ left: side(pair[0], home), right: side(pair[1], home), note: LEADERBOARD_NOTE, medallion: o.assets.medallion, fontCss: o.assets.fontCss, fourTeamIcon: o.assets.fourTeamIcon })) });
+    html: ready(runsLeaderboardHtml({ left: side(pair[0], home), right: side(pair[1], home), note: LEADERBOARD_NOTE, medallion: o.assets.medallion, fontCss: o.assets.fontCss })) });
   const out = PAIRS.map(p => picture(`${o.date}/pair-${p[0]}-${p[1]}.png`, p, null));
   for (const hsid of o.hsids) { const me = stands.get(hsid); if (me) out.push(picture(`${o.date}/${hsid}.png`, pairOf(me.region), hsid)); }
   return out;
