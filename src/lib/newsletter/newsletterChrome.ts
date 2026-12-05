@@ -88,10 +88,10 @@ export function sharedFooter(f: FooterInput): { html: string; text: string } {
   const html = `<table role="presentation" class="footer" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${BLACK}" style="width:100%;border-collapse:collapse;background:${BLACK}">`
     + `<tr><td align="center" style="padding:30px 12px 6px;text-align:center">`
     + (logo ? `<img src="${esc(logo)}" alt="YAT?STATS" width="170" style="display:block;width:170px;height:auto;margin:0 auto 18px;border:0">` : '')
-    + `<div style="font:bold 16px/1.3 Arial,Helvetica,sans-serif;color:${GOLDEN}">CONNECT. CONTRIBUTE. REMEMBER.</div>`
+    + `<div style="font:bold 12px/1.3 Arial,Helvetica,sans-serif;white-space:nowrap;color:${GOLDEN}">CONNECT. CONTRIBUTE. REMEMBER.</div>`
     + `<div style="margin:24px 0 0;font:bold 18px/1.35 Arial,Helvetica,sans-serif;color:${WHITE};text-transform:uppercase">${esc(TAGLINE)}</div>`
     + `<div style="margin:26px 0 2px;font:13px/1.4 Arial,Helvetica,sans-serif;color:${WHITE}">Take A Tour to Learn More about each of these Roles</div>`
-    + `<div style="font:bold 14px/1.4 Arial,Helvetica,sans-serif;text-transform:uppercase">${ROLES.map((r) => `<a href="${esc(r.url)}" style="color:${GOLDEN};text-decoration:none;white-space:nowrap">${esc(r.label)}</a>`).join(' &nbsp; &nbsp;')}</div>`
+    + `<div style="font:bold 12px/1.4 Arial,Helvetica,sans-serif;white-space:nowrap;text-transform:uppercase">${ROLES.map((r) => `<a href="${esc(r.url)}" style="color:${GOLDEN};text-decoration:none;white-space:nowrap">${esc(r.label)}</a>`).join(' &nbsp; ')}</div>`
     + (share.length ? `<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="margin:26px auto 0;border-collapse:collapse"><tr>`
       + share.map((x) => { const icon = safeUrl(icons[x.key]); return icon && linkOk(x.url) ? `<td style="padding:0 8px"><a href="${esc(x.url)}" title="${esc(x.label)}"><img src="${esc(icon)}" alt="${esc(x.label)}" width="38" height="38" style="display:block;width:38px;height:38px;border:0"></a></td>` : ''; }).join('')
       + `</tr></table>` : '')
@@ -115,4 +115,23 @@ export function sharedFooter(f: FooterInput): { html: string; text: string } {
     ...LEGAL.filter((x) => !x.url.startsWith('mailto:')).map((x) => `${x.label}: ${x.url}`),
     `Unsubscribe: ${unsub}`].filter(Boolean).join('\n');
   return { html, text };
+}
+
+/** December 4 owner markups: one shared, phone-safe transactions table. */
+export type FavoriteTransaction = { date: string; type: string; text: string };
+export const transactionDate = (iso: string) => new Date(iso + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' });
+export function favoriteTransactions(rows: FavoriteTransaction[]): string {
+  if (!rows.length) return '';
+  return '<div style="padding:12px 8px 4px"><p style="margin:0 0 8px;font:bold 13px Arial,Helvetica,sans-serif;color:#19583f;text-align:center">YOUR FAVORITES\' TRANSACTIONS</p></div>'
+    + '<table class="transactions" role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;table-layout:fixed;font:12px/1.45 Arial,Helvetica,sans-serif;color:#202820">'
+    + '<tr><td width="52" style="width:52px;padding:6px;background:#2e8b5f;color:#ffd34f;font-weight:bold">DATE</td><td style="padding:6px;background:#2e8b5f;color:#ffd34f;font-weight:bold">TRANSACTION</td></tr>'
+    + rows.map(t => '<tr><td valign="top" style="padding:5px 6px;border-bottom:1px solid #e1e4e8;white-space:nowrap">' + esc(transactionDate(t.date)) + '</td><td style="padding:5px 6px;border-bottom:1px solid #e1e4e8;white-space:normal;overflow-wrap:anywhere">' + esc(t.text) + '</td></tr>').join('') + '</table>';
+}
+export const TOTAL_RUNS_HEADING = "IT AIN'T OVER UNTIL IT'S OVER!";
+export const TOTAL_RUNS_INTRO = "Regardless of a program's performance in the season long bracket tournament, all teams still have an opportunity to be there in the end.";
+export const TOTAL_RUNS_COPY = "Our TOTAL RUNS CONTEST allows the top run scoring program from each of the 8 regions to battle it out in a single week, single elimination bracket for a chance to be the TOTAL RUNS CHAMPION and play the BRACKET TOURNAMENT CHAMPION in the inaugural YAT?STATS ALUMNI FANTASY BASEBALL TOURNAMENT which takes place during the last week of the MLB regular season.";
+export function totalRunsIntroHtml(dateLabel: string, boundary: string): string {
+  return '<h2 style="font:bold 19px/1.1 Arial,Helvetica,sans-serif;color:#202820;text-align:center;margin:0 0 2px">' + esc(TOTAL_RUNS_HEADING) + '</h2>'
+    + '<div class="total-runs-through" style="font:bold 13px/1.2 Arial,Helvetica,sans-serif;color:#202820;text-align:center;white-space:nowrap;letter-spacing:0;padding:0;margin:0 0 12px;-webkit-text-size-adjust:none;text-size-adjust:none;mso-line-height-rule:exactly">' + esc(dateLabel) + '<br>' + esc('(' + boundary + ')') + '</div>'
+    + '<div class="total-runs-copy" style="width:100%;margin:0;padding:0"><p style="font:14px/1.45 Arial,Helvetica,sans-serif;color:#202820;text-align:left;margin:0 0 12px">' + esc(TOTAL_RUNS_INTRO) + '</p><p style="font:14px/1.45 Arial,Helvetica,sans-serif;color:#202820;text-align:left;margin:0 0 10px">' + esc(TOTAL_RUNS_COPY) + '</p></div>';
 }

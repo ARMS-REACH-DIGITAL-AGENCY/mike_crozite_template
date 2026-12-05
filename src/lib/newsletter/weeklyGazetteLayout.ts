@@ -1,6 +1,7 @@
+import { dailyRunsThrough } from './dailyRunsLeaderboard';
 import { readMore } from './dailyDigestLayout';
 import { linkTags, untag, type LinkBook } from './newsletterLinks';
-import { sharedFooter, type ChromeAssets } from './newsletterChrome';
+import { sharedFooter, favoriteTransactions, transactionDate, TOTAL_RUNS_HEADING, TOTAL_RUNS_INTRO, TOTAL_RUNS_COPY, totalRunsIntroHtml, type ChromeAssets } from './newsletterChrome';
 import type { TournamentEditorial } from './tournamentEditorial';
 import { fitEmailText } from './emailFit';
 import { titleCase } from './newsletterTitle';
@@ -221,7 +222,7 @@ function featureHtml(heading: string, f: GazetteFeature): string {
       ? `<img src="${esc(safeUrl(f.image.url)!)}" alt="${esc(f.image.alt)}" width="250" align="right" style="float:right;width:46%;max-width:250px;height:auto;margin:4px 0 10px 16px;border:0">` : '') + P(t)).join('')
     + `<div style="clear:both"></div>`
     + (f.steps || []).map((st) => `<h3 style="margin:18px 0 6px;font:bold 18px/1.25 Arial,Helvetica,sans-serif;text-transform:uppercase">${esc(st.title)}</h3>${P(st.text)}${stepPics(st.images)}`).join('')
-    + (f.closing || []).map((t) => `<p style="margin:14px 0 0;font:bold 17px/1.4 Georgia,serif;text-align:center">${esc(t)}</p>`).join('')
+    + (f.closing || []).map((t) => `<p style="margin:14px 0 0;font:bold 17px/1.3 Arial,Helvetica,sans-serif;text-align:center">${esc(t)}</p>`).join('')
     + (f.roster?.players.length ? `<p style="margin:16px 0 6px;font:bold 13px Arial,Helvetica,sans-serif;letter-spacing:.12em;color:#19583f;text-transform:uppercase">${esc(f.roster.heading)}</p>`
       + `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">` + f.roster.players.map((pl) => `<tr><td style="padding:4px 0;border-bottom:1px solid #e3e5dc;font:15px/1.35 Arial,Helvetica,sans-serif">`
         + (safeUrl(pl.url) ? `<a href="${esc(safeUrl(pl.url)!)}" style="color:#202820;text-decoration:none;font-weight:bold">${esc(pl.name)}</a>` : `<b>${esc(pl.name)}</b>`)
@@ -236,10 +237,10 @@ const featureText = (heading: string, f: GazetteFeature) => [heading.toUpperCase
   ...(f.steps || []).flatMap((st) => [st.title.toUpperCase(), st.text]), ...(f.closing || []), f.link ? `${f.link.label} ${f.link.url}` : '', f.button ? `${f.button.label}: ${f.button.url}` : ''];
 // Names in the text link to their pages (Pete, Dec 1 2026); without addresses, just the words.
 export { titleCase } from './newsletterTitle';
-const LINK = 'color:#19583f;font-weight:bold;text-decoration:underline';
+const LINK = 'color:#0645ad;font-weight:normal;font-size:inherit;text-decoration:underline';
 // A section headline (Pete, Dec 2 2026): bold, centered, all capitals, in at most two lines.
 const H2 = 'font:bold 19px/1.3 Arial,Helvetica,sans-serif;text-align:center;text-transform:uppercase;color:#111';
-const P = (text: string, extra = '', book?: LinkBook, font = '17px/1.7', seen?: Set<string>) => `<p style="margin:0 0 14px;font:${font} Georgia,serif${extra}">${linkTags(esc(text), book, LINK, seen)}</p>`;
+const P = (text: string, extra = '', book?: LinkBook, font = '14px/1.45', seen?: Set<string>) => `<p style="margin:0 0 12px;font:${font} Arial,Helvetica,sans-serif;text-align:left${extra}">${linkTags(esc(text), book, LINK, seen)}</p>`;
 
 export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: string; text: string } {
   for (const iso of [input.issueDateISO, input.periodStartISO, input.periodEndISO]) if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) throw new Error('The Gazette needs ISO dates.');
@@ -261,13 +262,18 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
   // A write-up or spotlight: a bold green title over its text, inside the text margins.
   // Each name links where it first appears in the email (later mentions are plain words).
   const book = input.linkBook, seen = input.linkEveryMention ? undefined : new Set<string>();
-  const L = (t: string, color = '#19583f') => linkTags(esc(t), book, `color:${color};font-weight:bold;text-decoration:underline`, seen);
+  const L = (t: string, _color = '#19583f') => linkTags(esc(t), book, LINK, seen);
   const boardsLink = safeUrl(input.links.boards);
-  const items = (list: { title: string; text: string }[]) => list.length ? `<div style="padding:0 22px">` + list.map((m) => `<p style="margin:0 0 4px;font:bold 15px/1.35 Arial,Helvetica,sans-serif;color:#19583f">${L(titleCase(m.title), '#19583f')}</p>${P(m.text, '', book, '15px/1.55', seen)}`).join('') + `</div>` : '';
+  const items = (list: { title: string; text: string }[]) => list.length ? `<div style="padding:0 22px">` + list.map((m) => `<p style="margin:0 0 4px;font:bold 18px/1.3 Arial,Helvetica,sans-serif;color:#19583f">${L(titleCase(m.title), '#19583f')}</p>${P(m.text, '', book, undefined, seen)}`).join('') + `</div>` : '';
   // The header over a board's write-ups (Pete, Dec 2 2026 markup): "UPCOMING MATCHUPS" bold and
   // centered, "Round 5 | June 15 – July 5" under it, then the region's name over its matchups.
   // Reads "Region 1 · Title — detail"; an older stored heading without those parts still shows.
   const heading = (h?: string) => { if (!h) return ''; const t = untag(h);
+    const regional = /^(Regions \d+ & \d+) · (.+)$/.exec(t);
+    if (regional) {
+      const [round, ...detail] = regional[2].split(' · ');
+      return '<div style="padding:12px 22px 8px;text-align:center"><div style="font:bold 17px/1.3 Arial,Helvetica,sans-serif;color:#19583f;text-transform:uppercase">' + esc(regional[1]) + '</div><div style="font:bold 14px/1.3 Arial,Helvetica,sans-serif;color:#202820">' + esc(round) + '</div>' + (detail.length ? '<div style="font:14px/1.3 Arial,Helvetica,sans-serif;color:#333">' + esc(detail.join(' · ')) + '</div>' : '') + '</div>';
+    }
     const m = /^(Region \d+) · (.*?)(?: — (.*))?$/.exec(t);
     const [region, title, rest] = m ? [m[1], m[2], m[3]] : ['', ...t.split(' — ')];
     return `<div style="padding:12px 22px 2px;text-align:center"><div style="font:bold 17px/1.3 Arial,Helvetica,sans-serif;text-transform:uppercase;color:#111">${esc(title)}</div>`
@@ -284,23 +290,19 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
   const html = [
     `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="x-apple-disable-message-reformatting"><title>${esc(input.subject)}</title><style>${STYLE}</style></head><body style="margin:0;background:#ffffff;-webkit-text-size-adjust:100%;text-size-adjust:100%"><div style="width:100%;max-width:600px;margin:0 auto;background:#ffffff;border-top:5px solid #19583f;color:#202820;font-family:Arial,Helvetica,sans-serif">`,
     masthead ? `<div style="padding:14px 12px 4px"><img src="${esc(masthead)}" width="600" alt="Yataboy Gazette" style="display:block;width:100%;max-width:600px;height:auto;margin:0 auto"></div>` : '',
-    `<div style="padding:0 22px"><table width="100%" cellpadding="0" cellspacing="0" style="border-bottom:1px solid #202820">`,
-    `<tr><td style="padding:8px 0;font:bold 11px Arial,Helvetica,sans-serif">${esc(school.toUpperCase())}<br><span style="font-weight:normal;color:#666">${esc(input.schoolPlace)}</span></td><td align=right style="padding:8px 0;font:bold 11px Arial,Helvetica,sans-serif">WEEKLY EDITION · WEEK ${input.week}<br><span style="font-weight:normal;color:#666">${esc(issue)}</span></td></tr></table>`,
-    `</div>`,
+    `<div class="gazette-school" style="padding:0 12px 8px;font:bold 13px/1.2 Arial,Helvetica,sans-serif;text-align:left">${esc(school.toUpperCase())}<br><span style="font-weight:normal;color:#666">${esc(input.schoolPlace)}</span></div>`,
     // Pete, Nov 25 2026: 2. the home team's weekly stats, 3. the SuperFan's other
     // favorites, 4. the home team's Fantasy article (with its board, the feature
     // promotion and the sponsor's thank-you), then the tournament's boards.
     // The stat sections sit 8px from the edge like the drawer's tables; their text keeps the 22px margin.
-    `<div style="padding:26px 0 24px;border-bottom:3px solid #202820"><div style="padding:0 22px"><h2 style="margin:0 0 4px;${H2}">${esc(school)} Alumni Weekly Stats</h2><p style="margin:0 0 4px;text-align:left;font:bold 14px Arial,Helvetica,sans-serif">${esc(weekOf)}</p>`,
-    `<p style="margin:0 0 16px;text-align:left;font:12px Arial,Helvetica,sans-serif;color:#666">${esc(school)}'s ${input.alumniCount} active alumni. Your favorites are in bold.</p></div>`,
+    `<div style="padding:4px 0 24px;border-bottom:3px solid #202820">`,
     alumni.html,
     `<div style="padding:0 22px"><p style="margin:0 0 14px;font:11px Arial,Helvetica,sans-serif;color:#666">OPS+ and FIP- come from each player's stored tournament Stat Ledger.</p>`,
     drawer ? `<p style="margin:0;text-align:left;font:bold 13px Arial,Helvetica,sans-serif"><a href="${esc(drawer)}" style="color:#19583f">See each day of the week in the stat drawer →</a></p>` : '',
     `</div></div>`,
     favs && input.favorites ? `<div style="padding:26px 0 24px;border-bottom:3px solid #202820"><div style="padding:0 22px"><h2 style="margin:0 0 4px;${H2}">SuperFan Weekly Stats</h2>`
       + `<p style="margin:0 0 16px;text-align:left;font:12px Arial,Helvetica,sans-serif;color:#666">Your ${input.favorites.count} favorites from outside ${esc(school)}. OPS+, FIP- and W-L are shown for players in the tournament.</p></div>\n${favs.html}`
-      + (input.transactions?.length ? `<div style="padding:0 22px"><p style="margin:22px 0 8px;font:bold 13px Arial,Helvetica,sans-serif;letter-spacing:.06em;color:#19583f">YOUR FAVORITES' TRANSACTIONS</p></div>\n${TABLE}\n${HEAD('DATE', ['TRANSACTION'])}\n` +
-        input.transactions.map((t) => `<tr><td valign=top style="padding:4px 0 4px 6px;font-size:12px">${esc(day(t.date, { month: 'short', day: 'numeric' }))}</td><td style="padding:4px 6px;font-size:12px;line-height:17px;white-space:normal">${esc(t.text)}</td></tr>`).join('\n') + '</table>' : '')
+      + favoriteTransactions(input.transactions || [])
       + `</div>` : '',
     // The scoreboards run the full width of the newsletter (Pete, Nov 25 2026): each
     // picture sits outside the 22px text margins, the text around it stays inside.
@@ -310,7 +312,7 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
     ...input.story.paragraphs.map((p) => readMore(P(p, '', book, undefined, seen), input.links.readMore)),
     // The article's close belongs to the article, above the board (Pete, Nov 29 2026).
     input.promo ? P(input.promo) : '', sponsorHtml,
-    `<p style="margin:0 0 6px;font:bold 20px/1.3 Georgia,serif">See you online!</p>`,
+    `<p style="margin:0 0 6px;font:bold 17px/1.3 Arial,Helvetica,sans-serif">See you online!</p>`,
     `</div>`,
     board ? `<div style="padding:6px 0 18px">${WIDE(board, input.scoreboardAlt || 'Scoreboard', boardsLink)}</div>` : '',
     `<div style="border-bottom:3px solid #202820"></div>`,
@@ -321,8 +323,7 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
       + madness.map((b) => `<div style="padding:0 0 12px">${WIDE(b.url, b.alt, boardsLink)}</div>` + heading(b.heading) + matchups(b.pairs) + items(b.writeUps) + `<div style="height:18px"></div>`).join('') + `</div>` : '',
     // It Ain't Over Till It's Over (Pete, Nov 30 2026): four two-region leaderboards, each followed
     // by its Most Runs matchups; Connect, Contribute and Remember sit between them.
-    leaders.length ? `<div style="padding:26px 0 0"><div style="padding:0 22px"><h2 style="margin:0 0 4px;${H2}">It Ain't Over Till It's Over</h2>`
-      + `<p style="margin:0 0 16px;text-align:center;font:13px Arial,Helvetica,sans-serif;color:#666">${esc(input.runsLeaders!.subtitle)}</p></div></div>` : '',
+    leaders.length ? `<div class="total-runs-leaderboard" style="padding:26px 8px 8px">${totalRunsIntroHtml('TOTAL RUNS THROUGH ' + day(input.periodEndISO, { month: 'long', day: 'numeric' }).toUpperCase(), dailyRunsThrough(input.week, null))}</div>` : '',
     ...[0, 1, 2, 3].map((g) => {
       // Each leaderboard has an anchor; after its matchups, a button jumps to the next one inside
       // the email (Pete, Dec 1 2026). A mail app that ignores the jump just stays put.
@@ -344,10 +345,10 @@ export function renderWeeklyGazetteLayout(input: WeeklyGazetteInput): { html: st
     `${school.toUpperCase()} ALUMNI WEEKLY STATS`, weekOf, `${school}'s ${input.alumniCount} active alumni. Your favorites are in bold.`, ...alumni.text,
     drawer ? `See each day of the week in the stat drawer: ${drawer}` : '',
     ...(favs && input.favorites ? ['SUPERFAN WEEKLY STATS', `Your ${input.favorites.count} favorites from outside ${school}.`, ...favs.text] : []),
-    ...(favs && input.transactions?.length ? ["YOUR FAVORITES' TRANSACTIONS", ...input.transactions.map((t) => `${day(t.date, { month: 'short', day: 'numeric' })}: ${t.text}`)] : []),
+    ...(favs && input.transactions?.length ? ["YOUR FAVORITES' TRANSACTIONS", ...input.transactions.map((t) => `${transactionDate(t.date)}: ${t.text}`)] : []),
     `${school.toUpperCase()}'S WEEK`, untag(input.story.title).toUpperCase(), greeting, ...input.story.paragraphs.map(untag), safeUrl(input.links.readMore) ? `Read more: ${safeUrl(input.links.readMore)}` : '', input.promo || '', input.sponsor?.text || '', 'See you online!',
     ...(madness.length ? ['BRACKET MADNESS AROUND THE COUNTRY', input.bracketMadness!.subtitle, ...madness.flatMap((b) => [b.alt, untag(b.heading || ''), ...b.pairs.map((m) => `${untag(m.home)} vs. ${untag(m.away)}`), ...b.writeUps.flatMap((m) => [untag(titleCase(m.title)), untag(m.text)])])] : []),
-    ...(leaders.length ? ["IT AIN'T OVER TILL IT'S OVER", input.runsLeaders!.subtitle] : []),
+    ...(leaders.length ? [TOTAL_RUNS_HEADING, 'TOTAL RUNS THROUGH ' + day(input.periodEndISO, { month: 'long', day: 'numeric' }).toUpperCase(), '(' + dailyRunsThrough(input.week, null) + ')', TOTAL_RUNS_INTRO, TOTAL_RUNS_COPY] : []),
     ...[0, 1, 2, 3].flatMap((g) => [...leaders.slice(g, g + 1).flatMap((b) => [b.alt, untag(b.heading || ''), ...(b.spotlights || []).flatMap((m) => [untag(titleCase(m.title)), untag(m.text)])]),
       ...(FEATURES[g] && input.features?.[FEATURES[g].key] ? featureText(FEATURES[g].heading, input.features[FEATURES[g].key]!) : [])]),
     footer.text,
