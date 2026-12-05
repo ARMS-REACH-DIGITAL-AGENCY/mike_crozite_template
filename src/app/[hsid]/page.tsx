@@ -42,9 +42,9 @@ import SchoolBracket from "@/components/bracket/SchoolBracket";
 import PartnerProgramPage from "@/components/yatstats/PartnerProgramPage";
 import SponsorFlipCard from "@/components/yatstats/SponsorFlipCard";
 import SponsorCardPlacer from "@/components/yatstats/SponsorCardPlacer";
-import { sponsorCardsFor, sponsorSlot, type SponsorFlipCard as SponsorCardData, type SponsorSection } from "@/lib/sponsorFlipCards";
+import { selectGallerySponsor, sponsorSlot, type SponsorFlipCard as SponsorCardData, type SponsorSection } from "@/lib/sponsorFlipCards";
 import { LEVEL_RANK, resolvedLevel } from "@/lib/playerUtils";
-import { getSponsorDemoForSchool } from "@/lib/sponsorDemoServer";
+import { getSponsorDemosForSchool } from "@/lib/sponsorDemoServer";
 
 export const runtime = "nodejs";
 
@@ -457,7 +457,7 @@ function Placeholder({ icon, title, body }: { icon: string; title: string; body:
 // list at their slot; SponsorCardPlacer keeps them there after client sorts.
 function withSponsors(nodes: React.ReactNode[], at: number, cards: SponsorCardData[], section: SponsorSection) {
   if (!cards.length) return nodes;
-  const sponsors = cards.map((card) => (
+  const sponsors = cards.slice(0, 1).map((card) => (
     <SponsorFlipCard key={`sponsor-${section}-${card.id}`} sponsor={card} section={section} eager={at < 4} />
   ));
   return [...nodes.slice(0, at), ...sponsors, ...nodes.slice(at)];
@@ -693,11 +693,8 @@ export default async function SchoolPage({
   const activeSortedRoster = sortActivePlayers(activeMerged);
   const levelRankOf = (row: Record<string, unknown>) => LEVEL_RANK[resolvedLevel(row)] ?? 99;
   const statusOf = (row: Record<string, unknown>) => row.status_label || row.status;
-  const schoolSponsorDemo = await getSponsorDemoForSchool(String(resolvedHsid)).catch(() => null);
-  const withDemo = (section: SponsorSection) => [
-    ...sponsorCardsFor(String(resolvedHsid), section),
-    ...(schoolSponsorDemo ? [schoolSponsorDemo] : []),
-  ];
+  const schoolSponsorDemos = await getSponsorDemosForSchool(String(resolvedHsid)).catch(error => { console.error('[sponsor-gallery-slots]', error); return []; });
+  const withDemo = (section: SponsorSection) => selectGallerySponsor(String(resolvedHsid),section,schoolSponsorDemos);
   const activeSponsors = withDemo("active");
   const currentSponsors = withDemo("current");
   const allTimeSponsors = withDemo("alltime");
@@ -784,7 +781,10 @@ export default async function SchoolPage({
           {!loadAllTime ? (
             <div className="yat-gallery-loading" role="status" aria-live="polite">Loading All-Time alumni…</div>
           ) : allTimeFrontRoster.length === 0 ? (
-            <EmptyGrid icon="⚾" title="No alumni found" sub="Check back as we continue building the database" />
+            <>
+              <EmptyGrid icon="⚾" title="No alumni found" sub="Check back as we continue building the database" />
+              {withSponsors([], 0, allTimeSponsors, "alltime")}
+            </>
           ) : (
             withSponsors(allTimeCards.map(({ player: p, onTeam }, i) => {
               const playerId = String(p.playerid);

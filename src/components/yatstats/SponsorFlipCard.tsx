@@ -8,6 +8,7 @@
 // count) only look at cards with a playerid, so they leave it alone.
 import { useCallback, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import type { SponsorFlipCard as Sponsor, SponsorSection } from '@/lib/sponsorFlipCards';
+import SponsorCardFront from './SponsorCardFront';
 
 export default function SponsorFlipCard({ sponsor, section, eager = false }: {
   sponsor: Sponsor; section: SponsorSection; eager?: boolean;
@@ -45,10 +46,10 @@ export default function SponsorFlipCard({ sponsor, section, eager = false }: {
       >
         <div className="yat-card-inner">
           <div className="yat-flip">
-            <div className="yat-face yat-front yat-sponsor-face">
+            {sponsor.cardFormat === 'player' ? <SponsorCardFront sponsor={sponsor} eager={eager} /> : <div className="yat-face yat-front yat-sponsor-face">
               {sponsor.frontImage ? <img src={sponsor.frontImage} alt={sponsor.frontAlt} loading={eager ? 'eager' : 'lazy'} decoding="async" /> : <div className="yat-sponsor-demo-art"><small>YAT?STATS</small><strong>{sponsor.sponsorName}</strong><span>PARTNER CARD</span></div>}
               <span className="yat-sponsor-badge">{sponsor.demo ? 'DEMO' : 'FOUNDING PARTNER'}</span>
-            </div>
+            </div>}
             <div className="yat-face yat-back yat-sponsor-face">
               {sponsor.backImage ? <img src={sponsor.backImage} alt={sponsor.backAlt} loading="lazy" decoding="async" /> : <div className="yat-sponsor-demo-art is-back"><small>{sponsor.sponsorName}</small><strong>{sponsor.demoMessage || 'Supporting hometown baseball'}</strong>{url && <span>LEARN MORE</span>}</div>}
               {url && (
