@@ -6,6 +6,8 @@ import sharp from 'sharp';
 import { mkdir, writeFile } from 'node:fs/promises';
 const bucket=process.env.YATSTATS_S3_BUCKET||process.env.S3_BUCKET||'yatstats-assets';
 const region=process.env.YATSTATS_AWS_REGION||'us-west-2';
+// Match the application's shortName in src/components/bracket/gallery.tsx.
+const shortName = name => name.split(' (')[0].replace(/\bPreparatory\b/gi,'Prep').replace(/\s+High School$/i,'').replace(/\s+Prep School$/i,' Prep').trim();
 const prefix='coach-outreach/v3/';
 const upload=process.env.UPLOAD==='true';
 const selection=(process.env.HSIDS||'5004').trim();
@@ -58,7 +60,7 @@ async function capture(s,kind){
  catch{if(await left.count()===0&&await right.count()===0)await team.click();await Promise.all([left.waitFor({timeout:20000}),right.waitFor({timeout:20000})]);}
  await Promise.all([left.locator('.yfp-drawer-scroll').waitFor(),right.locator('.yfp-drawer-scroll').waitFor()]);
  const names=await Promise.all([left.getAttribute('aria-label'),right.getAttribute('aria-label')]);
- if(!names[0]||!names[1]||names[0]===names[1]||!names.some(n=>n.toLowerCase().includes(s.hsname.toLowerCase())))throw Error('Wrong or duplicate drawer identities: '+JSON.stringify(names));
+ if(!names[0]||!names[1]||names[0]===names[1]||!names.some(n=>n.replace(/, week \d+$/i,'').trim().toLowerCase()===shortName(s.hsname).toLowerCase()))throw Error('Wrong or duplicate drawer identities: '+JSON.stringify(names));
  console.log(JSON.stringify({hsid:s.hsid,theme:'light',drawerNames:names,viewport:page.viewportSize()}));
  }
  await page.evaluate(async()=>{await document.fonts.ready;await Promise.race([Promise.all(Array.from(document.images).filter(i=>{const r=i.getBoundingClientRect();return r.width>0&&r.height>0&&r.top<innerHeight&&r.bottom>0}).map(i=>i.decode().catch(()=>{}))),new Promise(r=>setTimeout(r,12000))]);});
