@@ -8,8 +8,8 @@ permissions:
   contents: read
 jobs:
   hamilton-proof:
-    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Run Hamilton-only coach outreach screenshot proof'
-    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Pin Ubuntu 24.04 for Hamilton screenshot proof'
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
