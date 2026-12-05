@@ -376,7 +376,7 @@ test('the Gazette shows the school\'s banner and its final board of the week (Pe
   facts.ready = { ...facts.ready, cadence: 'weekly', period_start: '2026-03-23', period_end: '2026-03-29', cutoff_at: '2026-03-30T11:00:00Z', week: 1,
     row_counts: { weekly_player_lines: 0, weekly_box_scores: 1 } };
   facts.rows.daily_stat_lines = []; facts.rows.daily_game_stories = []; facts.rows.daily_game_scores = [];
-  facts.presentation = { baseUrl: 'https://hamilton.az.yatstats.com/' };
+  facts.presentation = { baseUrl: 'https://hamilton.az.yatstats.com/', schoolLocation: 'Chandler, AZ' };
   facts.rows.weekly_player_lines = [];
   facts.rows.weekly_box_scores = [{ period_start: '2026-03-23', season_key: '2027', region: 7, game_id: 385, home_hsid: 5004, away_hsid: 7,
     home_name: 'Hamilton', away_name: 'Other School', home_runs: 3, away_runs: 4, home_batting: {}, away_batting: {}, home_pitching: {}, away_pitching: {},
