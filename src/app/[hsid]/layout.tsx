@@ -24,6 +24,7 @@ import { formatSchoolName, highSchoolTeamLabel, isRetiredAtHighSchoolLevel, sort
 import { getPlayerThenImageUrl } from '@/lib/playerImage';
 import { getPlayerPhotoIds } from '@/lib/playerPhotoIds';
 import { notFound, permanentRedirect } from 'next/navigation';
+import { linkedTeamSearchId } from '@/lib/touchDrawerReset';
 import { isNeverASchoolSegment } from '@/lib/schoolSegment';
 import { ACTIVE_GALLERY_STATUSES, GALLERY_STATUS_OPTIONS } from '@/lib/galleryStatuses';
 import { getBatchPlayerHeadshots } from '@/lib/playerHeadshots';
@@ -177,8 +178,9 @@ export default async function HsidLayout({
   const pathname = headersList.get('x-pathname') || '';
   const isHostRewrite = headersList.get('x-yat-internal-school-rewrite') === '1';
   const openJoin = headersList.get('x-yat-open-join') === '1';
+  const teamSearch = linkedTeamSearchId(headersList.get('x-search') || '');
   if (/^\d+$/.test(hsid) && micrositeUrl && !isPreview && !isHostRewrite && new RegExp(`^/${hsid}/?$`).test(pathname)) {
-    permanentRedirect(micrositeUrl.replace(/\/$/, '') + (openJoin ? '/?join=1' : ''));
+    permanentRedirect(micrositeUrl.replace(/\/$/, '') + (openJoin ? '/?join=1' : teamSearch ? '/?teamSearch='+encodeURIComponent(teamSearch) : ''));
   }
 
   const splashHsid = String(school.hsid ?? hsid);
@@ -194,7 +196,7 @@ export default async function HsidLayout({
   const seenSplash = (headersList.get('cookie') || '')
     .split(';').some((value) => value.trim() === `${splashCookie}=1`);
   const forceSplash = headersList.get('x-yat-force-splash') === '1';
-  const showSplash = forceSplash || (!seenSplash && !openJoin);
+  const showSplash = forceSplash || (!seenSplash && !openJoin && !teamSearch);
   return (
     <>
       {showSplash && <SchoolSplash
