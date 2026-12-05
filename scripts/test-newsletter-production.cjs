@@ -28,3 +28,4 @@ require('./newsletter-season-line.test.ts');
 require('../src/lib/newsletter/recipientDirectory.test.ts');
 
 require('../src/lib/newsletter/rehearsalDeliveryGuard.test.ts');
+require('../src/lib/newsletter/rememberRoster.test.ts');
