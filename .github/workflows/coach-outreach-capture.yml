@@ -1,0 +1,40 @@
+name: Coach outreach screenshot assets
+on:
+  workflow_dispatch:
+    inputs:
+      hsids:
+        description: 'Comma-separated tournament HSIDs, or all'
+        default: '5004'
+        required: true
+        type: string
+      upload:
+        description: 'Upload verified images to existing S3 asset bucket'
+        default: false
+        type: boolean
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      HSIDS: ${{ inputs.hsids }}
+      UPLOAD: ${{ inputs.upload }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false playwright
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/coach-outreach-capture.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coach-outreach-proof
+          path: outreach-proof/
+          if-no-files-found: warn
