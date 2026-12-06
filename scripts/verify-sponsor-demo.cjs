@@ -90,3 +90,9 @@ console.log('PASS database-linked MLB sponsor and independent Row 3 navigation g
 assert.doesNotMatch(auth,/SELECT\s+(?:d\.)?\*\s+FROM public\.sponsor_gallery_demos/i);
 assert.match(auth,/SELECT d\.id, d\.sponsor_name, d\.message, d\.destination_url,\s+d\.front_key, d\.back_key, d\.mlb_team_id\s+FROM public\.sponsor_gallery_demos d/);
 console.log('PASS sponsor lookup uses published columns only');
+
+// Every MLB and full-season MiLB club has its own published ticket link.
+const sponsorTicketSource = require('node:fs').readFileSync(require('node:path').join(process.cwd(),'src/lib/mlbSponsorRoster.ts'),'utf8');
+const fullSeasonTicketIds = [...sponsorTicketSource.matchAll(/\b(\d+):\{url:'https:\/\/www\.(?:mlb|milb)\.com\/[^/]+\/tickets',label:'BUY TICKETS'\}/g)].map(m=>m[1]);
+if(fullSeasonTicketIds.length!==150 || new Set(fullSeasonTicketIds).size!==150) throw new Error('Expected 150 unique official professional club ticket destinations');
+console.log('PASS 150 unique official ticket destinations');
