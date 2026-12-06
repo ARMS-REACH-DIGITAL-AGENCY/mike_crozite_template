@@ -41,6 +41,7 @@ import { inningStory } from '@/components/bracket/dayStory';
 import { dailyGameStory, dailySetupLine, type RunsBoard, type StoryStar } from '@/lib/newsletter/dailyGameStory';
 import { seasonStands, standingOf, type RunStand } from '@/lib/newsletter/regionBoard';
 import { FEATURED_STARS } from '@/lib/newsletter/featuredStars';
+import { weeklyFavoriteCardSql } from '@/lib/newsletter/weeklyFavoriteEligibility';
 
 export type Season = { season_key: string; is_test: boolean; opening_day: string; last_day: string; weeks: number; regions: number; schools_per_region: number };
 export type Row = StoredBracketGame & {
@@ -153,7 +154,8 @@ const SQL_CARDS = `card AS (
          upper(btrim(coalesce(f.status_label, ''))) AS st,
          CASE WHEN upper(btrim(coalesce(f.level_label, ''))) IN (${list(OFFICIAL)}) THEN upper(btrim(f.level_label)) ELSE '' END AS lvl,
          btrim(coalesce(f.current_team_name, '')) AS team,
-         (upper(btrim(coalesce(f.level_label, ''))) IN ('HIGH SCHOOL', 'HS') OR upper(btrim(coalesce(f.display_level_label, ''))) IN ('HIGH SCHOOL', 'HS')) AS hs
+         (upper(btrim(coalesce(f.level_label, ''))) IN ('HIGH SCHOOL', 'HS') OR upper(btrim(coalesce(f.display_level_label, ''))) IN ('HIGH SCHOOL', 'HS')) AS hs,
+         ${weeklyFavoriteCardSql('f')} AS weekly_favorite_eligible
     FROM public.flip_card_front_stage f
    WHERE f.yatid IS NOT NULL
    ORDER BY f.yatid, f.stage_updated_at DESC NULLS LAST, f.hsid)`;
@@ -302,14 +304,12 @@ played AS (
            ARRAY[sum(coalesce(pit_outs,0)),sum(coalesce(pit_hr,0)),sum(coalesce(pit_bb,0)),sum(coalesce(pit_hbp,0)),sum(coalesce(pit_so,0)),
                  sum(coalesce(pit_h,0)),sum(coalesce(pit_r,0)),sum(coalesce(pit_er,0)),sum(coalesce(pit_w,0)),sum(coalesce(pit_l,0))]::integer[] END AS pit
     FROM src s GROUP BY s.yatid),
--- Every favorited player gets a row, a zero line when he did not play, so each
--- fan's full favorites list is read, not computed (as the TEST 3 proof shows).
--- Retired favorites are not listed in the weekly stats (Pete, Nov 24 2026): a
--- favorite gets a zero row only while some card of his is not RETIRED.
+-- Zero lines are only for eligible next-level favorites. Keep actual
+-- played rows for the frozen ledger; the recipient reader applies the same
+-- eligibility rule before rendering either played or zero rows.
 favorite AS (SELECT DISTINCT to_jsonb(f)->>'yatid' AS yatid FROM public.newsletter_favorites f
-              WHERE to_jsonb(f)->>'yatid' ~ '^YAT[0-9]{6,}$'
-                AND EXISTS (SELECT 1 FROM public.flip_card_front_stage c WHERE c.yatid = to_jsonb(f)->>'yatid'
-                             AND upper(btrim(coalesce(c.status_label, ''))) <> 'RETIRED')),
+              JOIN card c ON c.yatid=to_jsonb(f)->>'yatid'
+              WHERE to_jsonb(f)->>'yatid' ~ '^YAT[0-9]{6,}$' AND c.weekly_favorite_eligible),
 who AS (SELECT yatid FROM played UNION SELECT yatid FROM favorite),
 pos AS (SELECT DISTINCT ON (f.yatid) f.yatid, upper(btrim(coalesce(f.position, ''))) AS position, f.current_team_name, f.current_teamid::text AS current_teamid
           FROM public.flip_card_front_stage f JOIN who USING (yatid)

@@ -3,7 +3,8 @@ import { fitEmailText } from './emailFit';
 import { digestScoreboardFont } from './fonts/bebasNeue';
 import { linkTags, playerUrl, untag, type LinkBook } from './newsletterLinks';
 import { titleCase } from './newsletterTitle';
-import { brandBar, sharedFooter, type ChromeAssets } from './newsletterChrome';
+import { brandBar, sharedFooter, favoriteTransactions, transactionDate, TOTAL_RUNS_HEADING, TOTAL_RUNS_INTRO, TOTAL_RUNS_COPY, totalRunsIntroHtml, type ChromeAssets } from './newsletterChrome';
+import { dailyRunsThrough, type DailyRunsBoard } from './dailyRunsLeaderboard';
 
 /**
  * Presentation only: every statistic, score, story and asset is supplied by the
@@ -111,6 +112,8 @@ export type DailyDigestLayoutInput = {
   slots: DailyDigestSlot[];
   /** The drawn region board for this school and day; when present it replaces the HTML board. */
   scoreboardImage?: string;
+  runsLeaderboard?: DailyRunsBoard;
+  runsLeaderboardImage?: string;
   presentation?: DailyDigestPresentation;
 };
 
@@ -268,6 +271,9 @@ export function renderDailyDigestLayout(input: DailyDigestLayoutInput): { html: 
     // One season line per level he played this season (Pete, Dec 1 2026): never a composite.
     // A line may name its level ("TRIPLE-A|.257/.355/.359"); a bare line is at his current level.
     const seasons = rest.filter(Boolean).map(x => { const [a, b] = x.split('|'); return b == null ? { level: row.level || '', line: a } : { level: a, line: b }; });
+    // The current level comes first; retain all saved slash lines unchanged.
+    const currentLevel = (row.level || '').trim().toUpperCase();
+    seasons.sort((a,b) => Number(b.level.trim().toUpperCase() === currentLevel) - Number(a.level.trim().toUpperCase() === currentLevel));
     const team = row.team_name || '';
     const level = row.level || '';
     const rule = i ? 'border-top:1px solid #d7dacd;' : '';
@@ -303,9 +309,8 @@ export function renderDailyDigestLayout(input: DailyDigestLayoutInput): { html: 
   const seasonKey = `<tr><td colspan="2" class="fav-key" style="font:11px/1.3 Arial,Helvetica,sans-serif;color:#19583f;border-top:1px solid #d7dacd;padding:7px 8px;text-align:center" align="center">SEASON - Batters: AVG/OBP/SLG;&nbsp; Pitchers: ERA/WHIP/FIP</td></tr>`;
   const favoriteHtml = favTable(favHead('MY FAVORITES', escapeHtml(`${played.weekday}, ${played.date}`))
     + (input.favoriteRows.length ? favoriteRowsHtml + seasonKey : `<tr><td colspan="2" class="favorite-empty" style="${T}padding:16px 8px 18px">${emptyFavorites}</td></tr>`));
-  // Pete, Nov 24 2026: any favorite in a transaction, under My Favorites; dated like it (Dec 2).
-  const txHtml = input.transactions?.length ? favTable(favHead('TRANSACTIONS', escapeHtml(`${played.weekday}, ${played.date}`))
-    + input.transactions.map((t, i) => `<tr><td colspan="2" align="left" valign="top" class="fav-tx" style="${T}${i ? 'border-top:1px solid #d7dacd;' : ''}padding:6px 8px;text-align:left"><span class="fav-text">${escapeHtml(t.text)}</span></td></tr>`).join('')) : '';
+  // Pete, Nov 24 2026: any favorite in a transaction, under My Favorites.
+  const txHtml = favoriteTransactions(input.transactions || []);
   // The Fantasy Desk story in the small size of its series note, left-justified, tight lines (Pete, Nov 24 2026).
   const small = (css = '') => `margin:0 0 6px;font:13px/1.35 Arial,Helvetica,sans-serif;color:#202820;text-align:left;${css}`;
   // The setup line and READ MORE first, then room, then the headline and the school's own story
@@ -371,6 +376,23 @@ export function renderDailyDigestLayout(input: DailyDigestLayoutInput): { html: 
       ? `<td width="50%" valign="top" style="width:50%;padding:0 0 0 2px;vertical-align:top">${ddCards[0]}</td><td width="50%" valign="top" style="width:50%;padding:0 2px 0 0;vertical-align:top">${ddCards[1]}</td>`
       : `<td width="25%"></td><td width="50%" valign="top" style="width:50%">${ddCards[0]}</td><td width="25%"></td>`)
     + `</tr></table></section>` : '';
+  // Pete, Dec 3: the daily Total Runs race follows the Daily Double.
+  // The standings are already prepared; both text and the fallback show identical rows.
+  const leaders = input.runsLeaderboard;
+  const raceHeading = TOTAL_RUNS_HEADING, raceIntro = TOTAL_RUNS_INTRO, raceCopy = TOTAL_RUNS_COPY;
+  const raceDate = leaders ? 'TOTAL RUNS THROUGH ' + dateParts(leaders.date).date.replace(/, \d{4}$/, '').toUpperCase() : '';
+  const raceBoundary = leaders ? dailyRunsThrough(leaders.week, leaders.throughInning) : '';
+  const raceCaption = leaders ? raceDate + '\n(' + raceBoundary + ')' : '';
+  const raceImage = safeUrl(input.runsLeaderboardImage, true);
+  const raceAlt = leaders ? [leaders.left, leaders.right].map(side => side.label + ': ' + side.rows.map(r => r.name + ' ' + r.runs + (r.bracketAlive ? ' (still in bracket)' : '') + (r.framed ? ' (home)' : '')).join('; ')).join(' | ') : '';
+  const raceTable = leaders ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="table-layout:fixed;width:100%;background:#173b21;color:#fff;border-collapse:collapse"><tr><td colspan="2" align="center" style="padding:8px;color:#f5d76e;font:bold 16px Arial,sans-serif">TOTAL RUNS LEADERBOARD</td></tr><tr>`
+    + [leaders.left, leaders.right].map(side => `<td width="50%" valign="top" style="padding:4px;vertical-align:top"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;table-layout:fixed;font:11px/1.3 Arial,sans-serif;color:#fff"><tr><td style="color:#f5d76e;font-weight:bold;padding:4px 0">${escapeHtml(side.label.toUpperCase())}</td><td width="28" align="right" style="color:#f5d76e;font-weight:bold">RUNS</td></tr>`
+      + side.rows.map(r => `<tr><td style="border-bottom:1px solid #3d6547;${r.framed ? 'border-top:2px solid #d0021b;border-bottom:2px solid #d0021b;' : ''}padding:6px 2px;overflow-wrap:anywhere"><span style="color:#f5d76e">(#${escapeHtml(r.seed)})</span> ${r.bracketAlive ? '<table role="presentation" aria-label="Still in bracket" data-bracket-alive="true" cellpadding="0" cellspacing="0" border="0" style="display:inline-table;vertical-align:middle;width:20px;height:14px;margin-right:3px;table-layout:fixed;border-collapse:collapse;font-size:0;line-height:0"><tr><td width="7" height="2" style="width:7px;height:2px;padding:0;border-top:1px solid #f5d76e;border-right:1px solid #f5d76e;font-size:0;line-height:0">&nbsp;</td><td width="7" height="2" style="width:7px;height:2px;padding:0;font-size:0;line-height:0">&nbsp;</td><td width="6" height="2" style="width:6px;height:2px;padding:0;font-size:0;line-height:0">&nbsp;</td></tr><tr><td width="7" height="2" style="width:7px;height:2px;padding:0;border-right:1px solid #f5d76e;font-size:0;line-height:0">&nbsp;</td><td width="7" height="2" style="width:7px;height:2px;padding:0;border-top:1px solid #f5d76e;border-right:1px solid #f5d76e;font-size:0;line-height:0">&nbsp;</td><td width="6" height="2" style="width:6px;height:2px;padding:0;font-size:0;line-height:0">&nbsp;</td></tr><tr><td width="7" height="2" style="width:7px;height:2px;padding:0;border-top:1px solid #f5d76e;font-size:0;line-height:0">&nbsp;</td><td width="7" height="2" style="width:7px;height:2px;padding:0;border-right:1px solid #f5d76e;font-size:0;line-height:0">&nbsp;</td><td width="6" height="2" style="width:6px;height:2px;padding:0;font-size:0;line-height:0">&nbsp;</td></tr><tr><td width="7" height="2" style="width:7px;height:2px;padding:0;font-size:0;line-height:0">&nbsp;</td><td width="7" height="2" style="width:7px;height:2px;padding:0;border-right:1px solid #f5d76e;font-size:0;line-height:0">&nbsp;</td><td width="6" height="2" style="width:6px;height:2px;padding:0;border-top:1px solid #f5d76e;font-size:0;line-height:0">&nbsp;</td></tr><tr><td width="7" height="2" style="width:7px;height:2px;padding:0;border-top:1px solid #f5d76e;border-right:1px solid #f5d76e;font-size:0;line-height:0">&nbsp;</td><td width="7" height="2" style="width:7px;height:2px;padding:0;border-right:1px solid #f5d76e;font-size:0;line-height:0">&nbsp;</td><td width="6" height="2" style="width:6px;height:2px;padding:0;font-size:0;line-height:0">&nbsp;</td></tr><tr><td width="7" height="2" style="width:7px;height:2px;padding:0;border-right:1px solid #f5d76e;font-size:0;line-height:0">&nbsp;</td><td width="7" height="2" style="width:7px;height:2px;padding:0;border-top:1px solid #f5d76e;font-size:0;line-height:0">&nbsp;</td><td width="6" height="2" style="width:6px;height:2px;padding:0;font-size:0;line-height:0">&nbsp;</td></tr><tr><td width="7" height="2" style="width:7px;height:2px;padding:0;border-top:1px solid #f5d76e;font-size:0;line-height:0">&nbsp;</td><td width="7" height="2" style="width:7px;height:2px;padding:0;font-size:0;line-height:0">&nbsp;</td><td width="6" height="2" style="width:6px;height:2px;padding:0;font-size:0;line-height:0">&nbsp;</td></tr></table>' : ''}${escapeHtml(r.name.toUpperCase())}</td><td width="28" align="right" style="color:#f5d76e;font-weight:bold;border-bottom:1px solid #3d6547;${r.framed ? 'border-top:2px solid #d0021b;border-bottom:2px solid #d0021b;' : ''}">${escapeHtml(r.runs)}</td></tr>`).join('')
+      + `</table><p style="font:10px/1.3 Arial,sans-serif;color:#fff;margin:6px 0">${escapeHtml(side.summary)}</p></td>`).join('')
+    + `</tr><tr><td colspan="2" align="center" style="padding:8px;color:#f5d76e;font:10px/1.3 Arial,sans-serif">${escapeHtml(leaders.note)}</td></tr></table>` : '';
+  const raceHtml = leaders ? `<section class="total-runs-leaderboard" style="padding:28px 8px 8px;background:#fff;text-align:left">${totalRunsIntroHtml(raceDate, raceBoundary)}`
+    + (raceImage ? link(`<img src="${escapeHtml(raceImage)}" alt="${escapeHtml('Total Runs Leaderboard: ' + raceAlt)}" width="600" style="display:block;width:100%;height:auto;margin:0;border:0">`, links.scoreboard) : raceTable) + '</section>' : '';
+  const raceText = leaders ? [raceHeading, raceCaption, raceIntro, raceCopy, 'TOTAL RUNS LEADERBOARD', ...[leaders.left, leaders.right].flatMap(side => [side.label.toUpperCase(), ...side.rows.map(r => `${r.framed ? '[HOME] ' : ''}(#${r.seed}) ${r.name} | ${r.runs}`), side.summary]), leaders.note, safeUrl(links.scoreboard)].filter(Boolean).join('\n') : '';
   // The masthead, simplified (Pete, Nov 24 2026): white (Outlook darkens any
   // tinted background), one line of tagline, the school and its city in the
   // favorites' own size, and a small Daily Digest logo. Nothing wraps.
@@ -396,17 +418,17 @@ export function renderDailyDigestLayout(input: DailyDigestLayoutInput): { html: 
     + `</table>`;
   // The footer every Digest and Gazette shares (Pete, Dec 1 2026).
   const footer = sharedFooter({ schoolName: input.schoolName, hub: safeUrl(links.home) ? new URL(safeUrl(links.home)!).origin + '/' : undefined, assets: presentation.chrome, unsubscribeUrl: presentation.unsubscribeUrl });
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only"><title>${escapeHtml(input.subject)}</title><style>${STYLE}</style></head><body bgcolor="#ffffff" style="margin:0;padding:0;background:#ffffff"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;border-collapse:collapse;background:#ffffff"><tr><td align="center" bgcolor="#ffffff" style="background:#ffffff"><main class="paper" style="display:block;width:100%;max-width:600px;margin:0 auto;background:#ffffff">${mastheadHtml}<section class="pad favorites" style="background:#ffffff;padding:14px 0 6px">${favoriteHtml}<div style="height:10px;line-height:10px;font-size:0">&nbsp;</div>${txHtml}${safeUrl(links.favorites) ? `<p class="favorite-link" style="margin:10px 0 4px;padding:0 8px;font:bold 12px/1.25 Arial,Helvetica,sans-serif;text-align:center">${link('Add or change your favorite players →', links.favorites)}</p>` : ''}</section><section class="section fantasy" style="text-align:left;background:#ffffff;border-top:0;padding:18px 0 12px">${brandBar(FANTASY_BAR, presentation.chrome?.logo)}<div style="padding:12px 8px 0">${storyHtml}</div>${boardHtml}</section>${dailyDoubleHtml}${(() => { const cards = editorial('Connect', presentation.connect) + editorial('Contribute', presentation.contribute) + editorial('Remember', presentation.remember);
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only"><title>${escapeHtml(input.subject)}</title><style>${STYLE}</style></head><body bgcolor="#ffffff" style="margin:0;padding:0;background:#ffffff"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;border-collapse:collapse;background:#ffffff"><tr><td align="center" bgcolor="#ffffff" style="background:#ffffff"><main class="paper" style="display:block;width:100%;max-width:600px;margin:0 auto;background:#ffffff">${mastheadHtml}<section class="pad favorites" style="background:#ffffff;padding:14px 0 6px">${favoriteHtml}<div style="height:10px;line-height:10px;font-size:0">&nbsp;</div>${txHtml}${safeUrl(links.favorites) ? `<p class="favorite-link" style="margin:10px 0 4px;padding:0 8px;font:bold 12px/1.25 Arial,Helvetica,sans-serif;text-align:center">${link('Add or change your favorite players →', links.favorites)}</p>` : ''}</section><section class="section fantasy" style="text-align:left;background:#ffffff;border-top:0;padding:18px 0 12px">${brandBar(FANTASY_BAR, presentation.chrome?.logo)}<div style="padding:12px 8px 0">${storyHtml}</div>${boardHtml}</section>${dailyDoubleHtml}${raceHtml}${(() => { const cards = editorial('Connect', presentation.connect) + editorial('Contribute', presentation.contribute) + editorial('Remember', presentation.remember);
       return cards ? `<section class="more-reads" style="padding:16px 0 8px;background:#ffffff">${brandBar(CLUBHOUSE_BAR, presentation.chrome?.logo)}<div style="padding:12px 8px 0">${cards}</div></section>` : ''; })()}`
     + `${footer.html}</main></td></tr></table></body></html>`;
   const scoreboardText = input.slots.map((slot, index) => slot ? `${slot.home ? '[HOME] ' : ''}${slot.awaySeed ? `${slot.awaySeed} ` : ''}${slot.awayLabel}${slot.awayCity ? ` (${slot.awayCity})` : ''}: ${slot.awayInnings.map(plain).join(' | ')} — R ${plain(slot.awayRuns)}\n${slot.homeSeed ? `${slot.homeSeed} ` : ''}${slot.homeLabel}${slot.homeCity ? ` (${slot.homeCity})` : ''}: ${slot.homeInnings.map(plain).join(' | ')} — R ${plain(slot.homeRuns)}` : 'ADD A TEAM').join('\n\n');
   const text = [
     'YOUR HOMETOWN. THEIR NEXT CHAPTER.', 'The Daily Digest powered by YAT?STATS', `${input.schoolName} · ${input.schoolLocation}`, `MY FAVORITES · ${played.weekday}, ${played.date}`,
     input.favoriteRows.length ? input.favoriteRows.map(row => [row.player_name, [row.team_name, row.level].filter(Boolean).join(' · '), String(row.line ?? '').split('\n').map((x, i) => i && x.includes('|') ? x.replace('|', ' season: ') : x).join('\n'), row.school].filter(Boolean).join('\n')).join('\n\n') : emptyFavorites,
-    input.transactions?.length ? ['TRANSACTIONS', ...input.transactions.map(t => t.text)].join('\n') : '',
+    input.transactions?.length ? ["YOUR FAVORITES' TRANSACTIONS", ...input.transactions.map(t => `${transactionDate(t.date)}: ${t.text}`)].join('\n') : '',
     safeUrl(links.favorites) ? `Add or change your favorite players: ${safeUrl(links.favorites)}` : '', FANTASY_BAR.join(' ').toUpperCase(), input.story ? [untag(setupText), setupText && safeUrl(presentation.tournamentUrl) ? `Read more: ${safeUrl(presentation.tournamentUrl)}` : '', untag(input.story.title), untag(bodyText), ...input.story.shoutouts.map(untag)].filter(Boolean).join('\n') : 'Follow your school’s alumni on the scoreboard below.', scoreboardText,
     safeUrl(links.scoreboard), [SCORING_HEADING.toUpperCase(), ...SCORING_LINES].join('\n'), ddCards.length ? 'THE DAILY DOUBLE: DID YOU KNOW...?' : '', dailyImage ? [presentation.dailyDouble?.alt || 'Community news', safeUrl(presentation.dailyDouble?.url)].filter(Boolean).join('\n') : '', partnerImage && sponsor ? [sponsor.name, safeUrl(sponsor.url)].filter(Boolean).join('\n') : '',
-    'CLUBHOUSE BULLETIN BOARD', editorialText('Connect', presentation.connect), editorialText('Contribute', presentation.contribute), editorialText('Remember', presentation.remember), footer.text,
+    raceText, 'CLUBHOUSE BULLETIN BOARD', editorialText('Connect', presentation.connect), editorialText('Contribute', presentation.contribute), editorialText('Remember', presentation.remember), footer.text,
   ].filter(Boolean).join('\n\n');
   return { html, text };
 }

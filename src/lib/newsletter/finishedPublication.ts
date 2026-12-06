@@ -5,18 +5,21 @@
 // No raw feeds, scorer, sender, sponsor lookup or database writes belong here.
 import { createHash } from 'node:crypto';
 import { newsletterImageBase, schoolLogoUrl, dailyDoubleDefaultFile } from './newsletterImages';
+import { gazetteEditionBannerFile, gazettePlace, GAZETTE_TITLE } from './gazetteEditionMasthead';
 import { tagsIn, schoolUrl, type LinkBook } from './newsletterLinks';
 import { chromeAssets } from './newsletterChrome';
 import { unsubscribeUrl } from './unsubscribe';
-import { gazetteFeatures, blogUrl, TOURNAMENT, defaultRemember, featureHref, rosterPlayerUrl } from './gazetteFeatures';
+import { gazetteFeatures, blogUrl, TOURNAMENT, defaultRemember, featureHref, rosterPlayerUrl, readRememberCareerHighs, withRememberCareerHighs, type RememberCareerHigh } from './gazetteFeatures';
+import { readWeeklyStatsFavoriteIds } from './weeklyFavoriteEligibility';
 import { dailyDouble, DAILY_DOUBLE_LOGO, type DailyDoubleSlices } from './dailyDouble';
 import { renderWeeklyGazetteLayout, type GazetteBatRow, type GazetteFeature, type GazettePitchRow, type GazetteTables } from './weeklyGazetteLayout';
 import { nearbyGames, regionTopGames } from './regionBoard';
+import { dailyRunsBoard, dailyRunsFile, readDailyRunsSnapshot, type DailyRunsBoard, type DailyRunsSnapshot } from './dailyRunsLeaderboard';
 import { renderDailyDigestLayout, type DailyDigestPresentation, type DailyDigestSlot } from './dailyDigestLayout';
 
 export type Row = Record<string, any>;
 /** The Gazette article's promotion of the three feature stories (Pete, Nov 25 2026, word for word). */
-export const GAZETTE_PROMO_TEXT = 'As always, this version of the YAT-A-BOY Weekly Gazette includes our three Connect, Contribute, and Remember Feature stories.';
+export const GAZETTE_PROMO_TEXT = 'As always, this version of the YAT?STATS Gazette includes our three Connect, Contribute, and Remember Feature stories.';
 /** The Gazette article's thank-you to the home team's sponsor (Pete, Nov 25 2026, word for word). */
 export const GAZETTE_SPONSOR_TEXT = 'And finally, a special thanks needs to go out to your home team\'s main sponsor and YAT?STATS business partner, American Solutions for Business. '
   + 'Act now and take advantage of their Special First Time Customer Promotion. Save 20% on your first promotional products order. '
@@ -49,9 +52,12 @@ export type FinishedEdition = {
   selection: { seasonKey: string; region: number | null; favorites: string[]; picks: Row[]; nearby?: number[] };
   rows: {
     daily_stat_lines: Row[]; daily_game_stories: Row[]; daily_game_scores: Row[];
+    daily_runs_leaderboard?: DailyRunsBoard;
     weekly_player_lines: Row[]; weekly_box_scores: Row[];
-    /** The fan's Superfan favorites' week (shared rows; optional for older facts). */
+    /** The fan's Superfan favorites' week, with ledger_stats copied from the matching frozen tournament row (if any). */
     weekly_player_totals?: Row[];
+    /** Snapshot of the editorial roster's canonical career highs, not its current levels. */
+    remember_highest_levels?: RememberCareerHigh[];
     /** The fan's favorites' transactions in the period (MLB's own words). */
     newsletter_transactions?: Row[];
   };
@@ -63,7 +69,6 @@ export type RenderedEdition = {
 };
 export const FINISHED_LAYOUT_VERSION = 'daily-digest-phone9-v1';
 export const WEEKLY_LAYOUT_VERSION = 'gazette-drawer-v3';
-const STATE_NAMES: Record<string, string> = { AL:'Alabama',AK:'Alaska',AZ:'Arizona',AR:'Arkansas',CA:'California',CO:'Colorado',CT:'Connecticut',DE:'Delaware',DC:'District of Columbia',FL:'Florida',GA:'Georgia',HI:'Hawaii',ID:'Idaho',IL:'Illinois',IN:'Indiana',IA:'Iowa',KS:'Kansas',KY:'Kentucky',LA:'Louisiana',ME:'Maine',MD:'Maryland',MA:'Massachusetts',MI:'Michigan',MN:'Minnesota',MS:'Mississippi',MO:'Missouri',MT:'Montana',NE:'Nebraska',NV:'Nevada',NH:'New Hampshire',NJ:'New Jersey',NM:'New Mexico',NY:'New York',NC:'North Carolina',ND:'North Dakota',OH:'Ohio',OK:'Oklahoma',OR:'Oregon',PA:'Pennsylvania',RI:'Rhode Island',SC:'South Carolina',SD:'South Dakota',TN:'Tennessee',TX:'Texas',UT:'Utah',VT:'Vermont',VA:'Virginia',WA:'Washington',WV:'West Virginia',WI:'Wisconsin',WY:'Wyoming' };
 const iso = (value: unknown) => value instanceof Date ? value.toISOString().slice(0, 10) : String(value).slice(0, 10);
 const dayAfter = (date: string, offset = 1) => new Date(Date.parse(date + 'T00:00:00Z') + offset * 86400000).toISOString().slice(0, 10);
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
@@ -140,7 +145,7 @@ function checkedPreferences(value: NewsletterPreferences, request: NewsletterPre
  * Production reads preferences from that transaction. The rehearsal supplies
  * the authenticated live source; the finished scores stay in its QA DB. */
 export async function readFinishedEdition(db: ReadDatabase, request: EditionRequest,
-  loadPreferences: NewsletterPreferenceLoader = r => readNewsletterPreferences(db,r)): Promise<FinishedEdition> {
+  loadPreferences: NewsletterPreferenceLoader = r => readNewsletterPreferences(db,r), runsSnapshot?: DailyRunsSnapshot | null): Promise<FinishedEdition> {
   dateOnly(request.date);
   if (!['daily', 'weekly'].includes(request.cadence) || !request.email || !request.seasonKey) throw new Error('Cadence, recipient and season are required');
   const readyRows = (await db.query('SELECT cadence, period_start::text, period_end::text, season_key, week, cutoff_at, ready_at, row_counts FROM edition_ready WHERE cadence=$1 AND period_start=$2', [request.cadence, request.date])).rows;
@@ -171,6 +176,13 @@ export async function readFinishedEdition(db: ReadDatabase, request: EditionRequ
     // that list exists for a season, the region's top scores.
     nearby = (await db.query("SELECT neighbor_hsid FROM school_nearest_schools WHERE season_key=$1 AND home_hsid=$2 ORDER BY rank", [request.seasonKey, Number(recipient.home_hsid)])
       .catch((err: { code?: string }) => { if (err?.code === '42P01') return { rows: [] as Row[] }; throw err; })).rows.map(row => Number(row.neighbor_hsid));
+    if (selected.length && nearby.length === 7 && scores.length === 512) {
+      const snapshot = runsSnapshot === undefined ? await readDailyRunsSnapshot(db, request.date, request.seasonKey, scores) : runsSnapshot;
+      if (snapshot && snapshot.date === request.date && snapshot.season === request.seasonKey) {
+        const board = dailyRunsBoard(snapshot, Number(recipient.home_hsid), nearby);
+        if (board) rows.daily_runs_leaderboard = board;
+      }
+    }
     const near = new Set(nearby);
     rows.daily_game_scores = nearby.length
       ? scores.filter(row => selected.includes(row) || near.has(Number(row.home_hsid)) || near.has(Number(row.away_hsid)))
@@ -180,8 +192,14 @@ export async function readFinishedEdition(db: ReadDatabase, request: EditionRequ
   } else {
     rows.weekly_player_lines = (await db.query('SELECT * FROM weekly_player_lines WHERE period_start=$1 AND hsid=$2 AND season_key=$3 ORDER BY sort_key, yatid', [request.date, Number(recipient.home_hsid), request.seasonKey])).rows;
     rows.weekly_player_lines.forEach(row => yat(row.yatid));
-    // The Gazette's Superfan favorites: shared weekly rows, read for this fan's YAT IDs.
-    rows.weekly_player_totals = favorites.length ? (await db.query('SELECT * FROM weekly_player_totals WHERE period_start=$1 AND yatid=ANY($2::text[]) ORDER BY yatid', [request.date, favorites])).rows : [];
+    // Pete, Dec 3 2026: favorites in the 1,024 field read the same finished Stat Ledger as the home alumni.
+    // Outside the field retain the saved counting stats; no adjusted metrics or club W-L are invented.
+    // DISTINCT permits identical school copies, but conflicting frozen stats fail instead of choosing one.
+    const weeklyFavoriteIds = recipient.is_superfan ? await readWeeklyStatsFavoriteIds(db,favorites) : [];
+    rows.remember_highest_levels = await readRememberCareerHighs(db,gazetteFeatures(Number(recipient.home_hsid)).remember);
+    rows.weekly_player_totals = weeklyFavoriteIds.length ? (await db.query(`SELECT t.*, (SELECT DISTINCT l.stats FROM weekly_player_lines l
+      WHERE l.period_start=t.period_start AND l.season_key=t.season_key AND l.yatid=t.yatid) AS ledger_stats
+      FROM weekly_player_totals t WHERE t.period_start=$1 AND t.yatid=ANY($2::text[]) AND t.season_key=$3 ORDER BY t.yatid`, [request.date, weeklyFavoriteIds, request.seasonKey])).rows : [];
     const boxes = (await db.query('SELECT * FROM weekly_box_scores WHERE period_start=$1 AND season_key=$2 AND week=$3 ORDER BY region, game_id', [request.date, request.seasonKey, ready.week])).rows;
     selected = homeGames(boxes, Number(recipient.home_hsid), request.region);
     const region = selected[0]?.region ?? request.region ?? null;
@@ -191,7 +209,7 @@ export async function readFinishedEdition(db: ReadDatabase, request: EditionRequ
   }
   // Pete, Nov 24 2026: the fan's favorites' transactions, in the Daily and the Weekly.
   rows.newsletter_transactions = favorites.length
-    ? (await db.query('SELECT * FROM newsletter_transactions WHERE cadence=$1 AND period_start=$2 AND yatid=ANY($3::text[]) ORDER BY effective_date, transaction_id', [request.cadence, request.date, favorites])).rows
+    ? (await db.query(`SELECT * FROM newsletter_transactions WHERE cadence=$1 AND period_start BETWEEN CASE WHEN $1='daily' THEN date_trunc('week',$2::date)::date ELSE $2::date END AND $2::date AND yatid=ANY($3::text[]) AND effective_date <= CASE WHEN $1='daily' THEN $2::date ELSE $2::date + 6 END ORDER BY effective_date, transaction_id`, [request.cadence, request.date, favorites])).rows
     : [];
   const links = await readLinks(db, rows, Number(recipient.home_hsid));
   return clone({ version: 'finished-publication-v1', ready, recipient, control: controls[0],
@@ -291,7 +309,7 @@ function nextGame(row: Row): string | undefined {
 }
 
 /** Deterministic layout of an immutable edition. Never reads or writes data. */
-export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl?: string; assetBaseUrl?: string; simulation?: boolean; imageEnv?: Record<string,string|undefined> } = {}): RenderedEdition {
+export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl?: string; assetBaseUrl?: string; simulation?: boolean; imageEnv?: Record<string,string|undefined>; dailyRunsImageReady?: boolean; gazetteEditionBannerReady?: boolean } = {}): RenderedEdition {
   const facts = clone(input), { ready, recipient, rows } = facts;
   if (options.baseUrl) {
     const url = new URL(options.baseUrl);
@@ -314,7 +332,7 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
   const ownSide = own[0] && (Number(own[0].home_hsid) === Number(recipient.home_hsid) ? 'home' : 'away');
   const school = publicText(recipient.home_school_name || rows.daily_game_stories[0]?.school_name || (ownSide ? sideLabel(own[0], ownSide) : ''), 'school');
   if (!school) throw new Error('The finished edition has no home school display name');
-  const title = cadence === 'daily' ? 'YAT?STATS Daily Digest' : 'YAT-A-BOY Weekly Gazette';
+  const title = cadence === 'daily' ? 'YAT?STATS Daily Digest' : GAZETTE_TITLE;
   const period = labelDate(iso(ready.period_start)) + (cadence === 'weekly' ? ' – ' + labelDate(iso(ready.period_end)) : '');
   const subject = ((options.simulation ? '[SIMULATION TEST] ' : '') + title + ' | ' + school.replace(/\n/g, ' ') + ' | ' + period).replace(/[\r\n]+/g, ' ');
   const body: string[] = [], plain: string[] = [title.toUpperCase(), school, period];
@@ -371,7 +389,7 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
       // Every school has a Remember story (Pete, Nov 30 2026): until it has its own, the generic one,
       // straight to its All-Time Next-Level List, with its crest.
       if (!f.remember && hub) { const name = publicText(school.split(' — ')[0], 'school'), x = defaultRemember(name);
-        built.remember = { kicker: x.kicker, title: x.title, body: x.paragraphs[0], url: featureHref('alltime', hub), cta: `See ${name}'s All-Time list`,
+        built.remember = { kicker: x.kicker, title: x.title, body: x.paragraphs[0] || '', url: featureHref('alltime', hub), cta: 'View the All-Time Next-Level List',
           imageUrl: schoolLogoUrl(Number(recipient.home_hsid)) || undefined, imageAlt: `${name} logo`, imageNarrow: true }; }
     }
     const presentation = { ...built, ...(facts.presentation?.daily || {}) };
@@ -395,6 +413,9 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
       story: story ? { title: publicText(story.title, 'story title'), story: publicText(story.story, 'story'),
         seriesNote: publicText(story.series_note, 'series note'), shoutouts: (story.shout_outs || []).map((row: Row) => publicText(row.line, 'shout-out')) } : undefined,
       slots: scores.slots,
+      runsLeaderboard: rows.daily_runs_leaderboard,
+      runsLeaderboardImage: rows.daily_runs_leaderboard && options.dailyRunsImageReady === true && newsletterImageBase('board', options.imageEnv)
+        ? `${newsletterImageBase('board', options.imageEnv)}/${dailyRunsFile(iso(ready.period_start), Number(recipient.home_hsid))}` : undefined,
       // The board picture, drawn once per school per day by
       // src/lib/newsletter/newsletterImages.ts (the 4 a.m. job; scripts/newsletter-draw-pictures.ts locally) (Pete's Nov 13 Gazette design).
       // The live asset bucket unless the environment names another copy (newsletterImageBase).
@@ -427,10 +448,11 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
     const madnessBase = newsletterImageBase('bracket', options.imageEnv);
     const leadersBase = newsletterImageBase('leaders', options.imageEnv);
     const gz: NonNullable<NonNullable<FinishedEdition['presentation']>['gazette']> = {
-      mastheadUrl: bannerBase ? `${bannerBase}/${homeHsid}.png` : undefined,
       scoreboardUrl: boardBase ? `${boardBase}/${iso(ready.period_end)}/${homeHsid}.png` : undefined,
       scoreboardAlt: `${publicText(school.split(' — ')[0], 'school')} and its 7 closest schools: final scores for the week`,
       ...(facts.presentation?.gazette || {}),
+      // Do not resurrect legacy artwork from archived inputs or an undated banner.
+      mastheadUrl: bannerBase && options.gazetteEditionBannerReady === true ? `${bannerBase}/${gazetteEditionBannerFile(homeHsid,iso(ready.period_start),dayAfter(iso(ready.period_end)))}` : undefined,
     };
     // Team logos: small PNGs drawn once per week by src/lib/newsletter/newsletterImages.ts
     // (email clients cannot all show the site's WebP art), unless the facts name a base.
@@ -478,12 +500,22 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
     const favRows = (rows.weekly_player_totals || []).filter(row => favoriteIds.has(yat(row.yatid)) && !alumniIds.has(yat(row.yatid)));
     const nameFav = shortNames(favRows.map(row => String(row.player_name || '')));
     const favSchool = (yatid: unknown) => facts.links?.playerSchools?.[String(yatid)];
-    const fBat = sortRows(favRows.filter(row => !row.pitcher).map(row => ({ full: String(row.player_name || ''), name: nameFav(String(row.player_name || '')), logo: logo(row.teamid), bold: true, url: profile(row.yatid, favSchool(row.yatid), row.player_name),
-      opsPlus: null, wl: null, b: Array.isArray(row.bat) ? row.bat.map(Number) : zero } as GazetteBatRow & { full: string })));
-    const fPit = sortRows(favRows.filter(row => row.pitcher).map(row => ({ full: String(row.player_name || ''), name: nameFav(String(row.player_name || '')), logo: logo(row.teamid), bold: true, url: profile(row.yatid, favSchool(row.yatid), row.player_name),
-      fipMinus: null, wl: null, ...pitchFrom(row.pit, null) } as GazettePitchRow & { full: string })));
+    // The saved ledger is authoritative when present, including the counting stats and real 0-0 club records.
+    // For non-tournament favorites the weekly totals are still shown, but never manufacture an adjusted value.
+    const fBat = sortRows(favRows.filter(row => row.ledger_stats
+      ? Array.isArray(row.ledger_stats.bat) || !Array.isArray(row.ledger_stats.pit) : !row.pitcher).map(row => {
+      const st = row.ledger_stats;
+      const b = st ? st.bat : row.bat;
+      return { full: String(row.player_name || ''), name: nameFav(String(row.player_name || '')), logo: logo(row.teamid), bold: true, url: profile(row.yatid, favSchool(row.yatid), row.player_name),
+        opsPlus: st?.ops_plus ?? null, wl: wlOf(st?.club_wl), b: Array.isArray(b) ? b.map(Number) : zero } as GazetteBatRow & { full: string };
+    }));
+    const fPit = sortRows(favRows.filter(row => row.ledger_stats ? Array.isArray(row.ledger_stats.pit) : row.pitcher).map(row => {
+      const st = row.ledger_stats;
+      return { full: String(row.player_name || ''), name: nameFav(String(row.player_name || '')), logo: logo(row.teamid), bold: true, url: profile(row.yatid, favSchool(row.yatid), row.player_name),
+        fipMinus: st?.fip_minus ?? null, wl: wlOf(st?.club_wl), ...pitchFrom(st ? st.pit : row.pit, typeof st?.pit?.[8] === 'number' ? st.pit[8] : null) } as GazettePitchRow & { full: string };
+    }));
     fBat.sort((a,b)=>b.b[0]-a.b[0]); fPit.sort((a,b)=>b.outs-a.outs);
-    const place = (facts.presentation?.schoolLocation || String(recipient.home_school_name || '').split(' — ').slice(1).join(' — ') || '').replace(/,\s*([A-Z]{2})$/, (_m: string, st: string) => ', ' + (STATE_NAMES[st] || st));
+    const place = gazettePlace(facts.presentation?.schoolLocation || String(recipient.home_school_name || '').split(' — ').slice(1).join(' — ') || '');
     const base = facts.presentation?.baseUrl;
     const drawer = base ? (() => { const u = new URL(base); u.hash = 'sec-fantasy'; return u.toString(); })() : undefined;
     gazetteLayout = renderWeeklyGazetteLayout({ subject, schoolName: publicText(school.split(' — ')[0], 'school'), schoolPlace: place, week: Number(ready.week),
@@ -497,7 +529,7 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
       promo: GAZETTE_PROMO_TEXT,
       sponsor: { name: 'American Solutions for Business', text: GAZETTE_SPONSOR_TEXT, link: { label: 'peteismyagent.com', url: 'https://peteismyagent.com' } },
       // SuperFans only (Pete, Nov 25 2026): their favorites from outside the home school.
-      favorites: recipient.is_superfan && favRows.length ? { count: favRows.length, tables: { batters: fBat, pitchers: fPit, teamOpsPlus: null, teamFipMinus: null, totalWl: [0, 0] } } : undefined,
+      favorites: recipient.is_superfan && favRows.length ? { count: favRows.length, tables: { batters: fBat, pitchers: fPit, teamOpsPlus: null, teamFipMinus: null, totalWl: null } } : undefined,
       linkBook: book, chrome,
       // Every scoreboard picture is one link, to the fan's school's tournament section (Pete, Dec 1 2026).
       links: { statDrawer: drawer, boards: drawer, hub, unsubscribe, readMore: (options.assetBaseUrl || base) ? blogUrl('tournament', TOURNAMENT, new URL('/', options.assetBaseUrl || base).toString()) : undefined },
@@ -508,7 +540,8 @@ export function renderFinishedEdition(input: FinishedEdition, options: { baseUrl
         const set = gazetteFeatures(homeHsid), out: Partial<Record<'connect' | 'contribute' | 'remember', GazetteFeature>> = {};
         // Every school has a Remember story: the generic one until it has its own (Pete, Nov 30 2026).
         if (!set.remember) set.remember = defaultRemember(publicText(school.split(' — ')[0], 'school'));
-        for (const key of ['connect', 'contribute', 'remember'] as const) { const f = set[key]; if (!f) continue;
+        for (const key of ['connect', 'contribute', 'remember'] as const) { const raw = set[key]; if (!raw) continue;
+          const f = key === 'remember' ? withRememberCareerHighs(raw, rows.remember_highest_levels) : raw;
           out[key] = { kicker: f.kicker, title: f.title, paragraphs: f.paragraphs, closing: f.closing, inset: f.inset,
             image: f.image ? { url: abs(f.image.path), alt: f.image.alt } : undefined,
             steps: f.steps?.map((st) => ({ title: st.title, text: st.text, images: st.images.map((m) => ({ url: abs(m.path), caption: m.caption })) })),

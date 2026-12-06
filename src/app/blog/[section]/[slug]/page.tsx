@@ -7,7 +7,8 @@
 // middleware.ts (blog.yatstats.com/connect/woods -> /blog/connect/woods).
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { blogStories, blogStory, BLOG_BASE, featureHref, rosterPlayerUrl, type FeatureHref } from '@/lib/newsletter/gazetteFeatures';
+import { blogStories, blogStory, BLOG_BASE, featureHref, rosterPlayerUrl, withRememberCareerHighs, readRememberCareerHighs, type FeatureHref } from '@/lib/newsletter/gazetteFeatures';
+import { query } from '@/lib/db';
 import { getSchoolCanonicalUrl } from '@/lib/schoolCanonical';
 import { BlogContact } from '../../BlogContact';
 
@@ -51,7 +52,10 @@ export default async function BlogStoryPage({ params, searchParams }: { params: 
   const { section, slug } = await params;
   const found = blogStory(section, slug);
   if (!found) notFound();
-  const { story, hsid } = found;
+  const { hsid } = found;
+  // The public article and Gazette both display the same recorded career highs.
+  const highs = await readRememberCareerHighs({query},found.story).catch(()=>[]);
+  const story = withRememberCareerHighs(found.story,highs);
   const url = `${BLOG_BASE}/${section}/${slug}`;
   const articleImage = story.image?.path || story.digestImage?.path || story.socialImage;
   const articleSchema = {

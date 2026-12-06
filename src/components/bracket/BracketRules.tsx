@@ -29,6 +29,7 @@ export default function BracketRules() {
           <li>1,024 high schools in 8 regions of 128, seeded 1–128 in each region.</li>
           <li>The 2027 season runs 34 weeks, Feb 1 – Sep 26. The bracket is weeks 1–30 (Feb 1 – Aug 29). Weeks run Monday–Sunday.</li>
           <li>10 bracket rounds of 3 weeks each. Every matchup is a best-of-3 series, one game per week, and all three games are always played. Win 2 to advance.</li>
+          <li>After Week 21, the eight regional bracket champions receive national seeds 1–8 based on season total runs, then run differential, then original regional seed. Round 8 pairs 1 vs. 8, 4 vs. 5, 3 vs. 6 and 2 vs. 7. National seeds remain fixed through Round 10, and the eight champions continue playing each other in the existing championship and consolation matchups.</li>
         </ul>
         <table className="ybr-sched">
           <tbody>

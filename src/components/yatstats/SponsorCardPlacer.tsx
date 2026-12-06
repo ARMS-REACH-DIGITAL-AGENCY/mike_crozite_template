@@ -38,7 +38,12 @@ function place(section: string) {
   const items = playerItems(grid);
   let before: HTMLElement | null;
   if (section === 'active') {
-    before = items.find(({ card }) => rank(card) > SPONSOR_AFTER_LEVEL_RANK)?.item || null;
+    if (sponsors.some(s => s.dataset.sponsorMlbTeamId)) {
+      // Keep the MLB sponsor after the last affiliated pro even if a user
+      // selects a different sort. Never reorder any player cards.
+      const lastPro = items.reduce((last, {card}, index) => rank(card) <= SPONSOR_AFTER_LEVEL_RANK ? index : last, -1);
+      before = items[lastPro + 1]?.item || null;
+    } else before = items.find(({ card }) => rank(card) > SPONSOR_AFTER_LEVEL_RANK)?.item || null;
   } else if (section === 'current') {
     before = items[1]?.item || null;
   } else {

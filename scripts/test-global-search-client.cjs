@@ -533,5 +533,18 @@ async function crestChecks() {
   await cacheChecks();
   await cleanupChecks();
   await crestChecks();
+  for (const [id,name] of [['2','Arizona Diamondbacks'],['14045','Greenville Drive']]) {
+    const env=createEnvironment({queryString:'?teamSearch='+id});env.mount();await env.flush();
+    assert.equal(env.requests.length,1);
+    assert.match(env.requests[0].url,new RegExp('^/api/teams/search\\?teamid='+id+'&limit='));
+    assert.equal(env.drawer.querySelector('[data-search-mode="team"]').classList.contains('active'),true);
+    assert.equal(env.body.classList.contains('drawer-left-open'),true);
+    await answer(env,env.requests[0],{teamName:name,teams:[{playerId:'123',firstName:'Sample',lastName:'Alumnus',currentTeamName:name,currentTeamId:id,schoolId:'5004',levelLabel:'MLB'}],hasMore:false,nextOffset:null});
+    assert.equal(env.input.value,name);
+    assert.ok(env.results.innerHTML.includes('Sample Alumnus'));
+    await env.tick(1000);assert.equal(env.requests.length,1);
+    env.unmount();
+  }
+  passed('Newsletter team links open Current Team, perform one exact TeamID request and render its players');
   console.log(JSON.stringify({ passed: true, actualSource: 'src/components/yatstats/SearchDrawerTabs.tsx', checks, isolation: 'Actual transpiled component/effect/renderer with minimal DOM, fake timer, controllable fetch. No live requests, React/browser instrumentation, or repository edits.' }, null, 2));
 })().catch(error => { console.error(error.stack || error.message); process.exitCode = 1; });

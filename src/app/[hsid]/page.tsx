@@ -5,6 +5,7 @@
 
 import type { Metadata } from "next";
 import { permanentRedirect, redirect, notFound } from "next/navigation";
+import { linkedTeamSearchId } from '@/lib/touchDrawerReset';
 import { headers } from "next/headers";
 import {
   getSchoolByHsid,
@@ -43,6 +44,7 @@ import SponsorFlipCard from "@/components/yatstats/SponsorFlipCard";
 import SponsorCardPlacer from "@/components/yatstats/SponsorCardPlacer";
 import { sponsorCardsFor, sponsorSlot, type SponsorFlipCard as SponsorCardData, type SponsorSection } from "@/lib/sponsorFlipCards";
 import { LEVEL_RANK, resolvedLevel } from "@/lib/playerUtils";
+import { getSponsorDemoForSchool } from "@/lib/sponsorDemoServer";
 
 export const runtime = "nodejs";
 
@@ -496,7 +498,8 @@ export default async function SchoolPage({
   try { micrositeHostOnly = micrositeUrl ? new URL(micrositeUrl).hostname.toLowerCase() : ''; } catch { /* keep serving */ }
   // Never redirect a visitor to the address they are already on: that loops.
   if (micrositeUrl && isNumericHsid && !isPreview && !isHostRewrite && micrositeHostOnly !== requestHostOnly) {
-    permanentRedirect(micrositeUrl.replace(/\/$/, ""));
+    const linkedTeam = linkedTeamSearchId(headersList.get('x-search') || '');
+    permanentRedirect(micrositeUrl.replace(/\/$/, "") + (linkedTeam ? '/?teamSearch='+encodeURIComponent(linkedTeam) : ''));
   }
   // A school's previous address forwards to its current one (Pete, Nov 2026:
   // schools that share a name in their state moved to school-city.state).
@@ -690,9 +693,21 @@ export default async function SchoolPage({
   const activeSortedRoster = sortActivePlayers(activeMerged);
   const levelRankOf = (row: Record<string, unknown>) => LEVEL_RANK[resolvedLevel(row)] ?? 99;
   const statusOf = (row: Record<string, unknown>) => row.status_label || row.status;
-  const activeSponsors = sponsorCardsFor(String(resolvedHsid), "active");
-  const currentSponsors = sponsorCardsFor(String(resolvedHsid), "current");
-  const allTimeSponsors = sponsorCardsFor(String(resolvedHsid), "alltime");
+  const schoolSponsorDemo = await getSponsorDemoForSchool(String(resolvedHsid)).catch(() => null);
+  // An assigned MLB club must not mask an independently published local sponsor.
+  const localSponsorDemo = schoolSponsorDemo?.mlb
+    ? await getSponsorDemoForSchool(String(resolvedHsid), true).catch(() => null)
+    : null;
+  const withDemo = (section: SponsorSection) => {
+    // Founding partners are additive and retain their original sections.
+    // An assigned MLB card may coexist with a school-local sponsor.
+    const partners = sponsorCardsFor(String(resolvedHsid), section);
+    const cards = schoolSponsorDemo?.mlb ? [schoolSponsorDemo, ...partners, localSponsorDemo] : [...partners, schoolSponsorDemo];
+    return cards.filter((card): card is SponsorCardData => card !== null && card.sections.includes(section));
+  };
+  const activeSponsors = withDemo("active");
+  const currentSponsors = withDemo("current");
+  const allTimeSponsors = withDemo("alltime");
   const activeSponsorAt = sponsorSlot("active", activeSortedRoster, levelRankOf, statusOf);
   const allRosterIds = Array.from(new Set([
     ...activeMerged.map((p) => String(p.playerid)),

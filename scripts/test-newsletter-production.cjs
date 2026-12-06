@@ -17,8 +17,11 @@ for (const ext of ['.ts', '.tsx']) require.extensions[ext] = (module, file) => {
 };
 require('../src/lib/bracket/storedPublication.test.ts');
 require('../src/lib/newsletter/finishedPublication.test.ts');
+require('../src/lib/newsletter/dailyRunsLeaderboard.test.ts');
+require('../src/components/bracket/bracketKnockouts.test.ts');
 require('../src/lib/newsletter/newsletterMasthead.test.ts');
 require('../src/lib/newsletter/scheduledPublication.test.ts');
+require('../src/lib/newsletterDeliveryAudit.test.ts');
 require('../src/lib/statLine.test.ts');
 require('../src/lib/nextGameLine.test.ts');
 require('./newsletter-season-line.test.ts');
@@ -30,6 +33,7 @@ require('../src/lib/newsletter/rehearsalDeliveryGuard.test.ts');
 require('../src/lib/newsletter/tournamentEditorial.test.ts');
 require('../src/lib/newsletter/weeklyStory.test.ts');
 require('../src/lib/newsletter/gazettePolish.test.ts');
+require('../src/lib/newsletter/rememberRoster.test.ts');
 
 
 // Blog SEO and public contact regression contract.

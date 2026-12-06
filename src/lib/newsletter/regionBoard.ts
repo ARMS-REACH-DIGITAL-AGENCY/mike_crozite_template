@@ -1,3 +1,4 @@
+import { bracketStatus, FOUR_TEAM_BRACKET_PATH } from '../bracket/knockoutStatus';
 /**
  * The region scoreboard image (Pete, Nov 24 2026: "This is the scoreboard
  * design that needs to be used in the Digest. It's also used in the
@@ -260,7 +261,7 @@ export function bracketMadnessGames<R extends Record<string, unknown>>(rows: R[]
  * runs; the fan's home school between red rules; a line for the rest; the
  * Round 10 note across the bottom.
  */
-export type LeaderRow = { place: number; seed: number | string | null; name: string; runs: number; framed?: boolean };
+export type LeaderRow = { place: number; seed: number | string | null; name: string; runs: number; framed?: boolean; bracketAlive?: boolean };
 export type LeaderSide = { label: string; rows: LeaderRow[]; summary: string };
 export type LeaderboardInput = { left: LeaderSide; right: LeaderSide; note: string; medallion?: string; fontCss: string };
 
@@ -290,8 +291,9 @@ export function runsLeaderboardHtml(input: LeaderboardInput): string {
       shapes.push(`<rect x="${x0}" y="${y + L_ROW - 2}" width="560" height="2" fill="${row.framed ? RED : RULE}"/>`);
       if (row.framed) shapes.push(`<rect x="${x0}" y="${y - 3}" width="560" height="5" fill="${RED}"/>`, `<rect x="${x0}" y="${y + L_ROW - 3}" width="560" height="5" fill="${RED}"/>`);
       const base = y + 51;
+      if (row.bracketAlive) parts.push(`<svg data-bracket-alive="true" viewBox="0 0 24 20" role="img" aria-label="Still in bracket" style="position:absolute;left:${x0+6}px;top:${y+16}px;width:42px;height:42px"><path d="${FOUR_TEAM_BRACKET_PATH}" fill="none" stroke="${YELLOW}" style="fill:none;stroke:${YELLOW};stroke-width:2px;stroke-linecap:square"/></svg>`);
       const seed = row.seed == null || row.seed === '' ? '' : `<span style="font-size:23px;font-weight:500;color:${YELLOW};vertical-align:12px;margin-right:9px">(#${esc(row.seed)})</span>`;
-      parts.push(`<div class="nm" style="position:absolute;top:${(base - ASC * 36).toFixed(2)}px;right:${W - (x0 + 462)}px;max-width:450px;text-align:right;font:500 36px/1 Oswald,sans-serif;letter-spacing:.4px;color:${WHITE};white-space:nowrap">${seed}${esc(row.name.toUpperCase())}</div>`);
+      parts.push(`<div class="nm" style="position:absolute;top:${(base - ASC * 36).toFixed(2)}px;right:${W - (x0 + 462)}px;max-width:${row.bracketAlive ? 400 : 450}px;text-align:right;font:500 36px/1 Oswald,sans-serif;letter-spacing:.4px;color:${WHITE};white-space:nowrap">${seed}${esc(row.name.toUpperCase())}</div>`);
       parts.push(text(String(row.runs), { size: 36, baseline: base, center: x0 + 516, width: 80, color: YELLOW, weight: 650 }));
     });
     const sy = L_TOP + n * L_ROW + 30;
@@ -305,7 +307,9 @@ export function runsLeaderboardHtml(input: LeaderboardInput): string {
     + `<body><div id="board" style="position:relative;width:${W}px;height:${H}px;overflow:hidden">${parts.join('')}</div></body></html>`;
 }
 
-export type RunStand = { hsid: number; region: number; seed: number; rf: number; ra: number; w: number };
+export type RunStand = { hsid: number; region: number; seed: number; rf: number; ra: number; w: number; bracketAlive?: boolean };
+export const compareRunStands = (x: RunStand, y: RunStand) => y.rf - x.rf || (y.rf - y.ra) - (x.rf - x.ra) || y.w - x.w || x.seed - y.seed;
+export const LEADERBOARD_NOTE = '* After Round 10 (Week 30), the team with the most runs in each of the 8 regions advances for the right to play the eventual 1,024-team bracket champion.';
 /**
  * A region's leaderboard rows, the site's order (src/components/bracket/gallery.tsx
  * rankRegion: most runs, then run differential, wins, seed). Places are shared by
@@ -315,7 +319,7 @@ export type RunStand = { hsid: number; region: number; seed: number; rf: number;
  */
 export function regionLeaders(stands: RunStand[], region: number, home: number | null, show = 10): { rows: (RunStand & { place: number })[]; summary: string } {
   const ranked = stands.filter(s => s.region === region)
-    .sort((x, y) => y.rf - x.rf || (y.rf - y.ra) - (x.rf - x.ra) || y.w - x.w || x.seed - y.seed);
+    .sort(compareRunStands);
   const placed = ranked.map((s, i) => ({ ...s, place: 0, i }));
   placed.forEach((s, i) => { s.place = i > 0 && s.rf === placed[i - 1].rf ? placed[i - 1].place : i + 1; });
   const top = placed.slice(0, show);
@@ -343,7 +347,13 @@ export function seasonStands(games: Record<string, any>[], throughWeek: number, 
     const hsid = Number(g[s + '_hsid']);
     if (hsid && !stands.has(hsid)) stands.set(hsid, { hsid, region: Number(g.region), seed: Number(g[s + '_seed']), rf: 0, ra: 0, w: 0 });
   }
-  for (const g of games.filter(g => counted(g) && Number(g.week) <= throughWeek)) {
+  return addStoredRunResults([...stands.values()], games.filter(g => counted(g) && Number(g.week) <= throughWeek));
+}
+
+/** Shared projection of already-posted scoreboard runs; it never scores an inning. */
+export function addStoredRunResults(field: RunStand[], games: Record<string, any>[]): RunStand[] {
+  const stands = new Map(field.map(s => [s.hsid, { ...s }]));
+  for (const g of games) {
     const h = stands.get(Number(g.home_hsid)), a = stands.get(Number(g.away_hsid));
     if (h) { h.rf += Number(g.home_runs) || 0; h.ra += Number(g.away_runs) || 0; if (Number(g.winner_hsid) === h.hsid) h.w++; }
     if (a) { a.rf += Number(g.away_runs) || 0; a.ra += Number(g.home_runs) || 0; if (Number(g.winner_hsid) === a.hsid) a.w++; }
@@ -362,4 +372,13 @@ export function standingOf(stands: RunStand[], hsid: number): Standing | undefin
   // The region's low end: the runs of the team a quarter of the way up from the bottom.
   const low = rows.length ? rows[Math.floor(rows.length * 0.75)].rf : 0;
   return { hsid, region: me.region, place: rows[i].place, runs: me.rf, teams: rows.length, low, ...(ahead ? { ahead: { hsid: ahead.hsid, place: ahead.place, runs: ahead.rf } } : {}) };
+}
+
+/** Same two-loss knockout rule as the website gallery. Only frozen bracket games
+ * through the requested publication cutoff may affect the marker. Runs-only games
+ * cannot eliminate a school; the last-round winner is no longer competing. */
+export function bracketAliveAt(games: Record<string, any>[], week: number): (hsid: number) => boolean {
+  const final = games.filter(g => g.winner_hsid != null && (g.stage != null ? g.stage === 'bracket' && g.status === 'final' : /^Round \d+$/.test(String(g.round_name))))
+    .map(g => ({ round:Number(g.round || String(g.round_name).match(/^Round (\d+)$/)?.[1]), week:Number(g.week), home:Number(g.home_hsid), away:Number(g.away_hsid), winner:Number(g.winner_hsid) }));
+  return bracketStatus(final, week).alive;
 }

@@ -16,8 +16,9 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { Pool } from 'pg';
 import { dailyDouble } from '../src/lib/newsletter/dailyDouble';
+import { gazetteIssueDate } from '../src/lib/newsletter/gazetteEditionMasthead';
 import {
-  NEWSLETTER_IMAGE_DIRS, bracketMadnessPictures, dailyBoardPictures, gazetteBannerPicture, digestMastheadPicture, dailyDoubleDefaultPictures, schoolRow2, gazetteTeamIds, imageDataUrl,
+  NEWSLETTER_IMAGE_DIRS, bracketMadnessPictures, dailyBoardPictures, gazetteEditionBannerPicture, gazetteSchoolIdentity, gazetteHubWordmark, digestMastheadPicture, dailyDoubleDefaultPictures, schoolRow2, gazetteTeamIds, imageDataUrl,
   loadAssets, runsLeaderboardPictures, schoolLogoUrl, teamArt, teamLogoPicture, type Picture,
 } from '../src/lib/newsletter/newsletterImages';
 
@@ -47,7 +48,12 @@ async function main() {
     }
     if (weekly) {
       const sunday = new Date(Date.parse(weekly + 'T12:00:00Z') + 6 * 86400000).toISOString().slice(0, 10);
-      for (const hsid of hsids) pictures.push(gazetteBannerPicture(hsid, await imageDataUrl(schoolLogoUrl(hsid)), assets));
+      const brand=await gazetteHubWordmark();
+      if(!brand)console.warn('Gazette masthead: hub wordmark unavailable; HTML fallback will be used');
+      else for(const hsid of hsids){
+        try{const school=await gazetteSchoolIdentity(pool,hsid);if(!school.name)throw Error('School identity missing');pictures.push(gazetteEditionBannerPicture(hsid,await imageDataUrl(schoolLogoUrl(hsid)),weekly,gazetteIssueDate(weekly),school,brand));}
+        catch(error){console.warn('Gazette masthead '+hsid+': '+String(error));}
+      }
       const teams = await gazetteTeamIds(pool, { periodStart: weekly, season, hsids });
       const noArt: string[] = [];
       for (const teamid of teams) { const art = await teamArt(teamid); if (!art) noArt.push(teamid); pictures.push(teamLogoPicture(teamid, art)); }

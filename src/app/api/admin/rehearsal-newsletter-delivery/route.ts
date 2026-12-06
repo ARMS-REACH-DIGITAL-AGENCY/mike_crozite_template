@@ -7,9 +7,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { readNewsletterPreferences } from '@/lib/newsletter/finishedPublication';
 import { deliverNewsletterEdition, newsletterPeriods, readNewsletterReview } from '@/lib/newsletter/scheduledPublication';
 import { getGHLLocationId, lookupGHLContactByEmail } from '@/lib/gohighlevel';
-import { sendDailyPilotEmail } from '@/lib/alumniEmailSender';
+import { sendDailyPilotEmailDetailed, type EmailSendReceipt } from '@/lib/alumniEmailSender';
+import { recordAuditObservation } from '@/lib/newsletterDeliveryAudit';
 import { FINISHED_LAYOUT_VERSION, WEEKLY_LAYOUT_VERSION } from '@/lib/newsletter/finishedPublication';
-import { canDeliverDay, parseDeliveryRequest, verifiedHost, QA_ENDPOINT, LIVE_ENDPOINT, SEASON, REVIEW_BASE, REHEARSAL_IMAGE_ENV } from '@/lib/newsletter/rehearsalDeliveryGuard';
+import { hasApprovedRecipientCounts, canDeliverDay, parseDeliveryRequest, verifiedHost, QA_ENDPOINT, LIVE_ENDPOINT, SEASON, REVIEW_BASE, REHEARSAL_IMAGE_ENV } from '@/lib/newsletter/rehearsalDeliveryGuard';
 
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
@@ -48,7 +49,7 @@ export async function POST(request:NextRequest) {
     if(!control)return configError('missing_simulation_approval');
     const {rows:[counts]}=await qa.query<{approved:number;excluded:number}>(`SELECT count(*) FILTER(WHERE approved)::int AS approved,
       count(*) FILTER(WHERE NOT approved)::int AS excluded FROM public.rehearsal_email_recipient_policy`);
-    if(counts?.approved!==30||counts.excluded!==9)return configError('recipient_approval_count_changed');
+    if(!hasApprovedRecipientCounts(counts))return configError('recipient_approval_count_changed');
     if(input.action==='preflight'){
       // Check access without sending or disclosing a contact, credential or email.
       const {rows:[priv]}=await qa.query(`SELECT bool_and(has_table_privilege(current_user,relation,'SELECT')
@@ -75,12 +76,22 @@ export async function POST(request:NextRequest) {
     const {rows:[proof]}=await qa.query<{summary:Array<{email:string;cadence:string;date:string;status:string}>}>(
       'SELECT summary FROM public.rehearsal_fan_proof_runs WHERE report_date=$1::date ORDER BY created_at DESC LIMIT 1',[input.day]);
     const {rows:[registered]}=await live.query('SELECT 1 FROM public.newsletter_recipients WHERE lower(btrim(email))=$1 LIMIT 1',[input.email]);
-    if(!registered)return reply({ok:true,statuses:newsletterPeriods(input.day).map(period=>({cadence:period.cadence,status:'not_a_registered_fan'}))});
+    // Audit evidence is best-effort and never changes newsletter eligibility or claims.
+    const observe=async(cadence:'daily'|'weekly',status:string,receipt?:EmailSendReceipt)=>{
+      try{await recordAuditObservation(qa!,input.day,{email:input.email,cadence,status,receipt});}
+      catch{console.error('[rehearsal-newsletter-delivery] audit observation unavailable');}
+    };
+    if(!registered){
+      for(const period of newsletterPeriods(input.day))await observe(period.cadence,'not_a_registered_fan');
+      return reply({ok:true,statuses:newsletterPeriods(input.day).map(period=>({cadence:period.cadence,status:'not_a_registered_fan'}))});
+    }
     const result:Array<{cadence:string;status:string}>=[];
     for(const period of newsletterPeriods(input.day)){
+      let receipt:EmailSendReceipt|undefined;
+      let auditStatus='edition_delivery_error';
       try {
         if(!Array.isArray(proof?.summary)||!proof.summary.some(x=>x.email===input.email&&x.cadence===period.cadence&&x.date===period.date&&x.status==='built')){
-          result.push({cadence:period.cadence,status:'proof_unavailable'});continue;
+          auditStatus='proof_unavailable';result.push({cadence:period.cadence,status:auditStatus});continue;
         }
         const livePool=live;
         const edition=await readNewsletterReview(qa,{...period,email:input.email,seasonKey:SEASON,reviewBaseUrl:REVIEW_BASE,
@@ -94,10 +105,15 @@ export async function POST(request:NextRequest) {
         // unsubscribe/format and approved layouts by the normal production helper.
         const sent=await deliverNewsletterEdition(qa,edition,{
           domainVerified:true,lookupContact:lookupGHLContactByEmail,
-          send:(contact,rendered,format)=>sendDailyPilotEmail(contact,rendered.subject,rendered.html,{format,text:rendered.text}),
+          send:async(contact,rendered,format)=>{
+            receipt=await sendDailyPilotEmailDetailed(contact,rendered.subject,rendered.html,{format,text:rendered.text});
+            if(receipt.outcome==='unknown')throw Error('unknown email outcome');
+            return receipt.outcome==='accepted';
+          },
         },live);
-        result.push({cadence:period.cadence,status:sent.status});
-      }catch{result.push({cadence:period.cadence,status:'edition_delivery_error'});}
+        auditStatus=sent.status;result.push({cadence:period.cadence,status:sent.status});
+      }catch{result.push({cadence:period.cadence,status:auditStatus});}
+      finally{await observe(period.cadence,auditStatus,receipt);}
     }
     const ok=result.every(x=>['queued','previously_queued','not_subscribed','not_a_registered_fan'].includes(x.status));
     return reply({ok,statuses:result},ok?200:503);

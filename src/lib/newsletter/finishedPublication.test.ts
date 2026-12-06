@@ -37,12 +37,12 @@ function fixture(): FinishedEdition {
     } };
 }
 const request = { cadence: 'daily' as const, date: '2026-03-25', email: 'fixture@example.invalid', seasonKey: '2027' };
-function database(facts = fixture()) {
+function database(facts = fixture(), favoriteCards?: Row[]) {
   const queries: string[] = [];
   return { queries, async query(sql: string, values: any[] = []) {
     queries.push(sql);
     assert.match(sql, /^SELECT /, 'publication helper must be read-only');
-    assert.doesNotMatch(sql, /\b(?:master_bracket|player_game_logs|stat_lines|flip_card_front_stage)\b/i, 'publication reader must not access raw or scoring data');
+    assert.doesNotMatch(sql, /\b(?:master_bracket|player_game_logs|stat_lines)\b/i, 'publication reader must not access raw or scoring data');
     if (sql.includes(' FROM edition_ready ')) return { rows: [facts.ready] };
     if (sql.startsWith('SELECT count(*)')) { const name = sql.match(/ FROM (\w+)/)![1]; return { rows: [{ count: facts.ready.row_counts[name] }] }; }
     if (sql.includes(' FROM newsletter_recipients ')) return { rows: [facts.recipient] };
@@ -53,7 +53,21 @@ function database(facts = fixture()) {
     // Where names link (Pete, Dec 1 2026): saved school addresses, and favorites' schools.
     if (sql.includes(' FROM school_success ')) return { rows: values[0].map((hsid: number) => ({ hsid, microsite_url: `https://school-${hsid}.example.invalid` })) };
     if (sql.includes(' FROM yat_school_links ')) return { rows: [] };
-    for (const [name, rows] of Object.entries(facts.rows)) if (sql.includes(' FROM ' + name + ' ')) {
+    // Read-only canonical card metadata, never raw or scoring data.
+    if (sql.includes('FROM public.flip_card_front_stage f')) {
+      assert.match(sql,/^SELECT DISTINCT ON \(f\.yatid\) f\.yatid,/);
+      assert.match(sql,/f\.yatid=ANY\(\$1::text\[\]\)/);
+      if (sql.includes('f.status_label,')) return {rows:(favoriteCards || values[0].map((yatid:string)=>({yatid,status_label:'ACTIVE',level_label:'MLB'}))).filter((r:Row)=>values[0].includes(r.yatid))};
+      assert.match(sql,/f\.highest_level_label/);
+      return {rows:[{yatid:'YAT110830',highest_level_label:'MLB'},{yatid:'YAT113675',highest_level_label:'TRIPLE-A'}]};
+    }
+    if (sql.includes('FROM weekly_player_totals t ')) {
+      assert.match(sql, /l\.period_start=t\.period_start AND l\.season_key=t\.season_key AND l\.yatid=t\.yatid/);
+      assert.equal(values[0], facts.ready.period_start);
+      assert.equal(values[2], facts.ready.season_key);
+      return { rows: (facts.rows.weekly_player_totals || []).filter(row => values[1].includes(row.yatid)) };
+    }
+    for (const [name, rows] of Object.entries(facts.rows)) if (Array.isArray(rows) && sql.includes(' FROM ' + name + ' ')) {
       if (name === 'daily_stat_lines') return { rows: rows.filter(row => values[1].includes(row.yatid)) };
       return { rows };
     }
@@ -203,9 +217,9 @@ test('no favorites and favorites with no appearances remain distinct; HTML is es
 test('the Gazette follows the approved TEST 3 proof (Pete, Nov 24 2026; docs/newsletter-reference/)', () => {
   const facts = fixture();
   facts.ready = { ...facts.ready, cadence: 'weekly', period_start: '2026-03-23', period_end: '2026-03-29', cutoff_at: '2026-03-30T11:00:00Z', week: 1,
-    row_counts: { weekly_player_lines: 3, weekly_box_scores: 1, weekly_player_totals: 2 } };
+    row_counts: { weekly_player_lines: 3, weekly_box_scores: 1, weekly_player_totals: 5 } };
   facts.rows.daily_stat_lines = []; facts.rows.daily_game_stories = []; facts.rows.daily_game_scores = [];
-  facts.selection.favorites = ['YAT000001', 'YAT000009'];
+  facts.selection.favorites = ['YAT000001', 'YAT000009', 'YAT000010', 'YAT000011', 'YAT000012'];
   facts.recipient = { ...facts.recipient, is_superfan: true };
   facts.presentation = { baseUrl: 'https://hamilton.az.yatstats.com/', schoolLocation: 'Chandler, AZ',
     gazette: { mastheadUrl: 'https://hamilton.az.yatstats.com/gazette-masthead.jpg', teamLogoBase: 'https://hamilton.az.yatstats.com/logo/' } };
@@ -217,7 +231,13 @@ test('the Gazette follows the approved TEST 3 proof (Pete, Nov 24 2026; docs/new
   ];
   facts.rows.weekly_player_totals = [
     { period_start: '2026-03-23', yatid: 'YAT000001', player_name: 'Cody Bellinger', teamid: '20', bat: [13, 11, 4, 0, 1, 0, 2, 0, 0], pit: null, pitcher: false },
-    { period_start: '2026-03-23', yatid: 'YAT000009', player_name: 'Kevin Ginkel', teamid: '29', bat: [0, 0, 0, 0, 0, 0, 0, 0, 0], pit: [9, 0, 2, 0, 6, 3, 1, 1, 0, 0], pitcher: true },
+    { period_start: '2026-03-23', yatid: 'YAT000009', player_name: 'Kevin Ginkel', teamid: '29', bat: [0, 0, 0, 0, 0, 0, 0, 0, 0], pit: [9, 0, 2, 0, 6, 3, 1, 1, 0, 0], pitcher: true, ledger_stats: null },
+    { period_start: '2026-03-23', yatid: 'YAT000010', player_name: 'Spencer Torkelson', teamid: '17', bat: [24,23,5,1,0,1,1,0,0], pit: null, pitcher: false,
+      ledger_stats: { bat: [24,23,5,1,0,1,1,0,0], pit: 0, ops_plus: 93, fip_minus: null, club_wl: [5,1] } },
+    { period_start: '2026-03-23', yatid: 'YAT000011', player_name: 'Paul Skenes', teamid: '22', bat: [0,0,0,0,0,0,0,0,0], pit: [9,0,2,0,6,3,1,1,0,0], pitcher: true,
+      ledger_stats: { bat: 0, pit: [9,0,2,0,6,3,1,1,2.13], ops_plus: null, fip_minus: 55, club_wl: [2,4] } },
+    { period_start: '2026-03-23', yatid: 'YAT000012', player_name: 'Idle Player', teamid: '23', bat: [0,0,0,0,0,0,0,0,0], pit: null, pitcher: false,
+      ledger_stats: { bat: [0,0,0,0,0,0,0,0,0], pit: 0, ops_plus: 0, fip_minus: null, club_wl: [0,0] } },
   ];
   const table = (total: string) => ({ columns: [], rows: [], totals: ['Totals', '', '0', '0', '0', '0', '0', '0', '0', '0', '0', total] });
   facts.rows.weekly_box_scores = [{ period_start: '2026-03-23', season_key: '2027', region: 7, game_id: 385, home_hsid: 5004, away_hsid: 7,
@@ -226,14 +246,13 @@ test('the Gazette follows the approved TEST 3 proof (Pete, Nov 24 2026; docs/new
     home_story: { title: 'Hamilton falls to Other School, 4-3.', paragraphs: ['No. 1 Hamilton lost to No. 128 Other School 3-4 in Week 1 of Round 1 (March 23–March 29). Other School leads the series 1-0.', 'Leading the way for the Huskies: Cody Bellinger (MLB) went 4-for-11 with 1 triple, 2 walks.'] },
     away_story: { title: 'x', paragraphs: [] } }];
   const result = renderFinishedEdition(facts);
-  assert.match(result.subject, /^YAT-A-BOY Weekly Gazette \| Hamilton/);
+  assert.match(result.subject, /^YAT\?STATS Gazette \| Hamilton/);
   // Pete, Nov 25 2026: banner, the home team's weekly stats, the SuperFan's other favorites,
   // then the home team's article, closing with the sponsor's thank-you and "See you online!".
-  const order = ['Yataboy Gazette', 'HAMILTON', 'Chandler, Arizona', 'WEEKLY EDITION · WEEK 1', 'Monday, March 30, 2026', 'Hamilton Alumni Weekly Stats',
-    'Week of March 23–March 29, 2026', 'Hamilton\'s 3 active alumni. Your favorites are in bold.', '>BATTERS<', '>PITCHERS<', 'See each day of the week in the stat drawer',
-    'SuperFan Weekly Stats', 'Your 1 favorites from outside Hamilton.', 'HAMILTON\'S WEEK',
+  const order = ['YAT?STATS Gazette', 'HAMILTON', 'Chandler, AZ', '>BATTERS<', '>PITCHERS<', 'See each day of the week in the stat drawer',
+    'SuperFan Weekly Stats', 'Your 4 favorites from outside Hamilton.', 'HAMILTON\'S WEEK',
     '>Hamilton falls to Other School, 4-3<', 'Hi Fixture,', 'leads the series 1-0', 'Leading the way for the Huskies',
-    'As always, this version of the YAT-A-BOY Weekly Gazette includes our three Connect, Contribute, and Remember Feature stories.', 'And finally, a special thanks needs to go out to your home team', '>peteismyagent.com</a>', 'See you online!'];
+    'As always, this version of the YAT?STATS Gazette includes our three Connect, Contribute, and Remember Feature stories.', 'And finally, a special thanks needs to go out to your home team', '>peteismyagent.com</a>', 'See you online!'];
   let at = -1;
   for (const piece of order) { const k = result.html.indexOf(piece.replace(/'/g, '&#x27;'), at + 1) >= 0 ? result.html.indexOf(piece.replace(/'/g, '&#x27;'), at + 1) : result.html.indexOf(piece, at + 1); assert.ok(k > at, 'Missing or out of order: ' + piece); at = k; }
   // The stat drawer's grid (Pete, Nov 25 2026): each row's cells as text, "|" between cells.
@@ -265,8 +284,14 @@ test('the Gazette follows the approved TEST 3 proof (Pete, Nov 24 2026; docs/new
   // Favorites: only those outside the home school (Bellinger is already in bold above).
   const favTable = result.html.slice(result.html.indexOf('SuperFan Weekly Stats'), result.html.indexOf('S WEEK'));
   assert.doesNotMatch(favTable, /Bellinger/);
-  // Favorites: dashes for OPS+/FIP-, their own week; no FIP on file for a pitcher: a dash.
-  assert.match(cells, /\|Ginkel\|—\|3\.0\|3\|1\|1\|0\|2\|0\|6\|1\.667\|3\.00\|—\|0-0/);
+  // Same frozen ledger for tournament favorites, ordinary counting stats only outside the field.
+  assert.match(cells, /\|Ginkel\|—\|3\.0\|3\|1\|1\|0\|2\|0\|6\|1\.667\|3\.00\|—\|—/);
+  assert.match(cells, /\|Torkelson\|93\|23\|5\|1\|0\|1\|1\|0\|0\|\.250\|\.391\|\.641\|5-1/);
+  assert.match(cells, /\|Skenes\|55\|3\.0\|3\|1\|1\|0\|2\|0\|6\|1\.667\|3\.00\|2\.13\|2-4/);
+  assert.match(cells, /\|Player\|—\|0\|0\|0\|0\|0\|0\|0\|0\|\.000\|\.000\|\.000\|0-0/);
+  assert.ok(result.text.includes('Torkelson | 93 | 23 | 5 | 1 | 0 | 1 | 1 | 0 | 0 | .250 | .391 | .641 | 5-1'));
+  assert.ok(result.text.includes('Ginkel | — | 3.0 | 3 | 1 | 1 | 0 | 2 | 0 | 6 | 1.667 | 3.00 | — | —'));
+  assert.ok(result.text.includes('Skenes | 55 | 3.0 | 3 | 1 | 1 | 0 | 2 | 0 | 6 | 1.667 | 3.00 | 2.13 | 2-4'));
   assert.doesNotMatch(result.html, /TEST REPLAY|pipeline|commissioner/i);
   assert.equal(result.layoutVersion, 'gazette-drawer-v3');
   // Pete, Nov 24 2026: the favorites' transactions that week, in MLB's words.
@@ -281,25 +306,48 @@ test('the Gazette follows the approved TEST 3 proof (Pete, Nov 24 2026; docs/new
   const db = database(facts);
   return readFinishedEdition(db, { ...request, cadence: 'weekly', date: '2026-03-23' }).then(read => {
     assert.equal(read.rows.weekly_player_lines.length, 3);
-    assert.deepEqual(read.selection.favorites, ['YAT000001', 'YAT000009']);
-    assert.equal(read.rows.weekly_player_totals?.length, 2);
+    assert.deepEqual(read.selection.favorites, ['YAT000001', 'YAT000009', 'YAT000010', 'YAT000011', 'YAT000012']);
+    assert.equal(read.rows.weekly_player_totals?.length, 5);
+    assert.equal(read.rows.weekly_player_totals?.find(row=>row.yatid==='YAT000010')?.ledger_stats.ops_plus,93);
+    assert.equal(read.rows.weekly_player_totals?.find(row=>row.yatid==='YAT000009')?.ledger_stats,null);
+    assert.deepEqual(read.rows.remember_highest_levels,[{yatid:'YAT110830',highest_level_label:'MLB'},{yatid:'YAT113675',highest_level_label:'TRIPLE-A'}]);
   });
+});
+
+test('SuperFan weekly reader removes retired, coaches, high school and unverified zero rows; favorites are preserved',async()=>{
+  const facts=fixture();
+  facts.ready={...facts.ready,cadence:'weekly',period_start:'2026-03-23',period_end:'2026-03-29',cutoff_at:'2026-03-30T11:00:00Z',row_counts:{weekly_player_lines:0,weekly_box_scores:0}};
+  facts.recipient={...facts.recipient,is_superfan:true};
+  facts.rows.daily_stat_lines=[];facts.rows.daily_game_stories=[];facts.rows.daily_game_scores=[];
+  const cards=[
+    {yatid:'YAT900001',status_label:'ACTIVE',level_label:'TRIPLE-A'},
+    {yatid:'YAT900002',status_label:'RETIRED',level_label:'MLB'},
+    {yatid:'YAT900003',status_label:'RETIRED - COACH',level_label:'HIGH SCHOOL'},
+    {yatid:'YAT900004',status_label:'COACH',level_label:'HIGH SCHOOL'},
+    {yatid:'YAT900005',status_label:'COMMIT',level_label:'HIGH SCHOOL'},
+    {yatid:'YAT900006',status_label:'ACTIVE',level_label:'HIGH SCHOOL'},
+    {yatid:'YAT900007',status_label:'UNKNOWN',level_label:null},
+    {yatid:'YAT900008',status_label:'ACTIVE',level_label:'NCAA-D1'},
+    {yatid:'YAT900009',status_label:'FREE AGENT',level_label:null,highest_level_label:'SINGLE-A'},
+    {yatid:'YAT900010',status_label:'RED SHIRT',level_label:'NCAA-D2'},
+  ];
+  facts.selection.favorites=cards.map(c=>c.yatid);
+  facts.rows.weekly_player_totals=cards.map(c=>({yatid:c.yatid,games:0,bat:[0,0,0,0,0,0,0,0,0]}));
+  const read=await readFinishedEdition(database(facts,cards),{...request,cadence:'weekly',date:'2026-03-23'});
+  assert.deepEqual(read.selection.favorites,cards.map(c=>c.yatid),'saved favorites remain unchanged');
+  assert.deepEqual(read.rows.weekly_player_totals?.map(r=>r.yatid),['YAT900001','YAT900008','YAT900009','YAT900010']);
 });
 
 test('the Digest lists the favorites\' transactions under My Favorites (Pete, Nov 24 2026)', () => {
   const facts = fixture();
   facts.rows.newsletter_transactions = [{ effective_date: '2026-03-25', transaction_type: 'Optioned', description: 'Cincinnati Reds optioned C Will Banfield to Louisville Bats.' }];
   const result = renderFinishedEdition(facts);
-  const fav = result.html.indexOf('MY FAVORITES'), tx = result.html.indexOf('>TRANSACTIONS<'), desk = result.html.indexOf('class="section fantasy"');
+  const fav = result.html.indexOf('MY FAVORITES'), tx = result.html.indexOf('>TRANSACTION<'), desk = result.html.indexOf('class="section fantasy"');
   assert.ok(fav > 0 && tx > fav && desk > tx, 'Transactions sit between My Favorites and the game story');
-  // Dated like My Favorites (Pete, Dec 2 2026).
-  const favDate = /MY FAVORITES<\/td><td[^>]*>([^<]+)<\/td>/.exec(result.html)?.[1];
-  assert.ok(favDate && result.html.includes(`>TRANSACTIONS</td><td align="right" class="fav-head" width="48%" bgcolor="#173b21" style="width:48%;background:#173b21;padding:7px 7px;font:`) , 'Transactions header has its date cell');
-  assert.equal(/>TRANSACTIONS<\/td><td[^>]*>([^<]+)<\/td>/.exec(result.html)?.[1], favDate);
   assert.match(result.html, /Cincinnati Reds optioned C Will Banfield to Louisville Bats\./);
-  assert.match(result.text, /TRANSACTIONS\nCincinnati Reds optioned C Will Banfield to Louisville Bats\./);
+  assert.match(result.text, /TRANSACTIONS\nMar 25: Cincinnati Reds optioned C Will Banfield to Louisville Bats\./);
   facts.rows.newsletter_transactions = [];
-  assert.doesNotMatch(renderFinishedEdition(facts).html, />TRANSACTIONS</);
+  assert.doesNotMatch(renderFinishedEdition(facts).html, />TRANSACTION</);
 });
 
 test('each favorite is two tight lines in one table, with no Next Game (Pete, Nov 24 2026)', () => {
@@ -363,7 +411,7 @@ test('the Gazette shows the school\'s banner and its final board of the week (Pe
   facts.ready = { ...facts.ready, cadence: 'weekly', period_start: '2026-03-23', period_end: '2026-03-29', cutoff_at: '2026-03-30T11:00:00Z', week: 1,
     row_counts: { weekly_player_lines: 0, weekly_box_scores: 1 } };
   facts.rows.daily_stat_lines = []; facts.rows.daily_game_stories = []; facts.rows.daily_game_scores = [];
-  facts.presentation = { baseUrl: 'https://hamilton.az.yatstats.com/' };
+  facts.presentation = { baseUrl: 'https://hamilton.az.yatstats.com/', schoolLocation: 'Chandler, AZ' };
   facts.rows.weekly_player_lines = [];
   facts.rows.weekly_box_scores = [{ period_start: '2026-03-23', season_key: '2027', region: 7, game_id: 385, home_hsid: 5004, away_hsid: 7,
     home_name: 'Hamilton', away_name: 'Other School', home_runs: 3, away_runs: 4, home_batting: {}, away_batting: {}, home_pitching: {}, away_pitching: {},
@@ -372,10 +420,17 @@ test('the Gazette shows the school\'s banner and its final board of the week (Pe
   process.env.NEWSLETTER_GAZETTE_BANNER_BASE = 'https://img.example.invalid/nl/gazette/banner/';
   process.env.NEWSLETTER_BOARD_IMAGE_BASE = 'https://img.example.invalid/nl/digest';
   try {
-    const html = renderFinishedEdition(facts).html;
-    const banner = html.indexOf('src="https://img.example.invalid/nl/gazette/banner/5004.png"');
+    const html = renderFinishedEdition(facts,{gazetteEditionBannerReady:true}).html;
+    const banner = html.indexOf('src="https://img.example.invalid/nl/gazette/banner/masthead-v5/2026-03-23/2026-03-30/5004.png"');
+    for (const options of [{}, {gazetteEditionBannerReady:false}]) {
+      const oldProof=renderFinishedEdition(facts,options).html;
+      assert.match(oldProof,/class="gazette-masthead" aria-label="YAT\?STATS Gazette"/);
+      assert.doesNotMatch(oldProof,/gazette\/banner\/5004\.png|gazette\/banner\/masthead-v5\//);
+    }
     const board = html.indexOf('src="https://img.example.invalid/nl/digest/2026-03-29/5004.png"');
-    assert.ok(banner >= 0 && banner < html.indexOf('WEEKLY EDITION'), 'banner first');
+    assert.ok(banner >= 0 && banner < html.indexOf('>BATTERS<'), 'banner immediately precedes stats');
+    assert.doesNotMatch(html,/class="gazette-school"|border-top:5px solid #19583f|YAT-A-BOY/);
+    assert.match(html,/class="gazette-masthead"[^>]*alt="YAT\?STATS Gazette[^>]*HAMILTON[^>]*\(Chandler, AZ\)/);
     // The article, its close (promo, sponsor, See you online!), then the local board (Pete, Nov 29 2026).
     assert.ok(html.indexOf('Leading the way') < html.indexOf('See you online!') && html.indexOf('See you online!') < board, 'board after Hamilton\'s Week and its close');
     assert.doesNotMatch(html, /Bracket Madness/);
@@ -392,7 +447,7 @@ test('the Gazette shows the school\'s banner and its final board of the week (Pe
     process.env.NEWSLETTER_RUNS_LEADERBOARD_BASE = 'https://img.example.invalid/nl/gazette/leaders';
     const withLeaders = renderFinishedEdition(facts, { baseUrl: 'https://hamilton.az.yatstats.com/' }).html;
     // Two regions per leaderboard, 1-2 to 7-8 (the fan's pair, 7-8, drawn for the school), with Connect, Contribute and Remember between them.
-    const lat = ['Bracket Madness<br>Around the Country', "It Ain't Over Till It's Over", 'Season runs through Week 1.', '/leaders/2026-03-29/pair-1-2.png', 'A Field That Will Forever Connect Generations',
+    const lat = ['Bracket Madness<br>Around the Country', "IT AIN&#39;T OVER UNTIL IT&#39;S OVER!", 'TOTAL RUNS THROUGH MARCH 29', '/leaders/2026-03-29/pair-1-2.png', 'A Field That Will Forever Connect Generations',
       '/leaders/2026-03-29/pair-3-4.png', 'How to Contribute a Photo', '/leaders/2026-03-29/pair-5-6.png', 'The 2017 State Championship Team', '/leaders/2026-03-29/5004.png']
       .map(piece => withLeaders.indexOf(piece));
     assert.ok(lat.every((k, i) => k >= 0 && (i === 0 || k > lat[i - 1])), 'leaderboard order: ' + lat);
@@ -456,6 +511,7 @@ test('live weekly review selects updated favorites from the same production quer
   saved.ready={...saved.ready,cadence:'weekly',period_start:'2026-03-23',period_end:'2026-03-29',cutoff_at:'2026-03-30T11:00:00Z',row_counts:{weekly_player_lines:0,weekly_box_scores:0}};
   saved.rows.weekly_player_totals=[{yatid:'YAT000002'}];
   live.selection.favorites=['YAT000002'];
+  live.recipient={...live.recipient,is_superfan:true};
   const qa=database(saved),prod=database(live);
   const weekly=await readFinishedEdition(qa,{...request,cadence:'weekly',date:'2026-03-23'},r=>readNewsletterPreferences(prod,r));
   assert.deepEqual(weekly.selection.favorites,['YAT000002']);
@@ -512,4 +568,17 @@ test('the default program card links to the school\'s Active Alumni News page', 
   assert.match(html, /<a href="https:\/\/dobson\.az\.yatstats\.com\/[^"#]*#sec-news"[^>]*><img src="[^"]*2623-dd-left\.png"/);
   assert.match(html, /See Active Alumni News\./);
   assert.doesNotMatch(html, /teamSearch=C2623/);
+});
+
+test('December 4: current-level slash line is displayed first and weekly transactions use dated rows',()=>{
+  const facts=fixture();
+  facts.rows.daily_stat_lines=[{...facts.rows.daily_stat_lines[0],player_name:'Nolan Gorman',team_name:'Memphis Redbirds',level:'TRIPLE-A',line:'2-4\nMLB|.184/.272/.308\nTRIPLE-A|.182/.328/.430'}];
+  facts.rows.newsletter_transactions=[{effective_date:'2026-03-23',transaction_type:'Optioned',description:'Earlier move.'},{effective_date:'2026-03-25',transaction_type:'Recalled',description:'Latest move.'}];
+  const result=renderFinishedEdition(facts);
+  const current=result.html.indexOf('TRIPLE-A SEASON'), prior=result.html.indexOf('MLB SEASON');
+  assert.ok(current >= 0 && prior > current, 'both saved season lines must be present, current level first');
+  assert.match(result.html,/>DATE<\/td><td[^>]*>TRANSACTION<\/td>/);
+  assert.match(result.html,/>Mar 23<\/td><td[^>]*>Earlier move\./);
+  assert.match(result.html,/>Mar 25<\/td><td[^>]*>Latest move\./);
+  assert.match(result.html,/white-space:nowrap;color:#f5c842">CONNECT\. CONTRIBUTE\. REMEMBER\./);
 });
