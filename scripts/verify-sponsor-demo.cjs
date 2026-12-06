@@ -96,3 +96,10 @@ const sponsorTicketSource = require('node:fs').readFileSync(require('node:path')
 const fullSeasonTicketIds = [...sponsorTicketSource.matchAll(/\b(\d+):\{url:'https:\/\/www\.(?:mlb|milb)\.com\/[^/]+\/tickets',label:'BUY TICKETS'\}/g)].map(m=>m[1]);
 if(fullSeasonTicketIds.length!==150 || new Set(fullSeasonTicketIds).size!==150) throw new Error('Expected 150 unique official professional club ticket destinations');
 console.log('PASS 150 unique official ticket destinations');
+
+// Staged MLB artwork must never be visible on a production deployment.
+assert.match(auth,/const includeStagedMlb = process\.env\.VERCEL_ENV === 'preview'/);
+assert.ok(auth.includes("d.active OR ($2::boolean AND d.mlb_team_id IS NOT NULL AND d.front_key LIKE 'sponsor-demos/mlb/%')"));
+assert.ok(auth.includes("[hsid, includeStagedMlb]"));
+assert.ok(auth.includes("includeStagedMlb ? 'preview' : 'published'"));
+console.log('PASS staged MLB artwork preview-only guard');

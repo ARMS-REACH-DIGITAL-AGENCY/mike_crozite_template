@@ -38,6 +38,9 @@ async function clubStanding(teamId: number) {
 
 export async function getSponsorDemoForSchool(hsid: string): Promise<SponsorFlipCard | null> {
   if (!validSponsorHsid(hsid)) return null;
+  // Allow the newly staged club artwork only on Vercel preview deployments.
+  // Production continues to require active sponsor records.
+  const includeStagedMlb = process.env.VERCEL_ENV === 'preview';
   return unstable_cache(async () => {
     const { rows } = await query<DemoRow>(`SELECT d.id::text, d.sponsor_name, d.message, d.destination_url, d.front_key, d.back_key,
         d.mlb_team_id, club.team_name, club.logo_teamid, m.established_year, m.world_series_years,
@@ -48,7 +51,7 @@ export async function getSponsorDemoForSchool(hsid: string): Promise<SponsorFlip
         SELECT d.id, d.sponsor_name, d.message, d.destination_url,
                d.front_key, d.back_key, d.mlb_team_id
         FROM public.sponsor_gallery_demos d
-        WHERE d.active AND (
+        WHERE (d.active OR ($2::boolean AND d.mlb_team_id IS NOT NULL AND d.front_key LIKE 'sponsor-demos/mlb/%')) AND (
           (s.preferred_mlb_team_id IS NOT NULL AND d.mlb_team_id=s.preferred_mlb_team_id)
           OR (d.hsid=s.hsid::text AND d.mlb_team_id IS NULL)
         )
@@ -74,7 +77,7 @@ export async function getSponsorDemoForSchool(hsid: string): Promise<SponsorFlip
         WHERE hsid=s.hsid::text AND d.mlb_team_id IS NOT NULL AND nullif(trim(school_timezone),'') IS NOT NULL
         GROUP BY school_timezone ORDER BY count(*) DESC,school_timezone LIMIT 1
       ) tz ON true
-      WHERE s.hsid=$1::integer LIMIT 1`, [hsid]);
+      WHERE s.hsid=$1::integer LIMIT 1`, [hsid, includeStagedMlb]);
     const row = rows[0];
     let mlb: SponsorFlipCard['mlb'];
     const logoId = normalizeTeamLogoId(row?.logo_teamid);
@@ -100,5 +103,5 @@ export async function getSponsorDemoForSchool(hsid: string): Promise<SponsorFlip
       destinationUrl: row.destination_url || undefined, schoolIds: [hsid],
       sections: mlb ? ['active'] : ['active', 'current', 'alltime'], demo: true, demoMessage: row.message, mlb,
     } satisfies SponsorFlipCard : null;
-  }, ['sponsor-gallery-demo-v5', hsid], { revalidate: 60, tags: [sponsorDemoTag(hsid)] })();
+  }, ['sponsor-gallery-demo-v6', hsid, includeStagedMlb ? 'preview' : 'published'], { revalidate: 60, tags: [sponsorDemoTag(hsid)] })();
 }
