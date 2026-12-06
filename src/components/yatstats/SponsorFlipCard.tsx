@@ -33,10 +33,14 @@ export default function SponsorFlipCard({ sponsor, section, eager = false }: {
       data-player-card-wrap="true"
       data-sponsor-wrap={section}
       data-sponsor-id={sponsor.id}
+      data-sponsor-mlb-team-id={sponsor.mlb?.teamId}
+      data-sponsor-team-logo={sponsor.mlb?.logoUrl}
+      data-sponsor-team-name={sponsor.mlb?.teamName}
     >
       <article
         className={'yat-card yat-sponsor-card' + (flipped ? ' is-flipped' : '')}
         data-sponsor-card="true"
+        id={`sponsor-${section}-${sponsor.id}`}
         data-sponsor-id={sponsor.id}
         role={flipped && sponsor.mlb ? undefined : 'button'}
         tabIndex={flipped && sponsor.mlb ? -1 : 0}

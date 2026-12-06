@@ -27,6 +27,7 @@ export default function SponsorMlbCardBack({sponsor,visible,onFlipBack}:{sponsor
   const name=affiliate?.name||(level==='MLB'?teamName:roster?.[level]?.[0]?.team||level+' AFFILIATE');
   const url=affiliate?.destinationUrl||(level==='MLB'&&teamId!==109?sponsor.destinationUrl:undefined);
   const label=affiliate?.destinationLabel||(url?'BUY TICKETS':undefined);
+  const logoUrl=affiliate?.logoUrl||(level==='MLB'?sponsor.mlb?.logoUrl:undefined);
   const next=affiliate?.nextGame;
   const game=sponsorGameDisplay(next,sponsor.mlb?.schoolTimeZone);
   const fact=payload?.fact;
@@ -37,7 +38,7 @@ export default function SponsorMlbCardBack({sponsor,visible,onFlipBack}:{sponsor
     {/* Coordinates measured against Pete's supplied reference: 1062 x 370
         usable banner pixels. Logo 2/10/29/73%, schedule 37/23%, wordmark
         75/5/22%, running-field YaTi 73/25%, CTA 2/84%. The card and other players are unchanged. */}
-    {affiliate?.logoUrl?<img key={affiliate.id} className="mlb-banner-logo" src={affiliate.logoUrl} alt="" aria-label={name+' logo'} loading="eager" onError={e=>{e.currentTarget.style.visibility='hidden';}}/>:<span className="mlb-banner-logo-fallback" aria-hidden="true">{level}</span>}
+    {logoUrl&&<img key={logoUrl} className="mlb-banner-logo" src={logoUrl} alt="" aria-label={name+' logo'} loading="eager" onError={e=>{e.currentTarget.style.visibility='hidden';}}/>}
     <div className="mlb-banner-game" title={next?.springTraining?'Spring Training':undefined}>{next&&game?<><span>NEXT GAME</span><span>{game.dateLine}</span><span>{next.home?'vs.':'@'} {next.opponent}</span><span className="mlb-banner-time">{game.timeLine}</span></>:<><span>NEXT GAME</span><span>{error?'Schedule unavailable':payload?'Schedule TBD':'Loading schedule…'}</span></>}</div>
     <img className="mlb-banner-wordmark" src="https://yatstats-assets.s3.us-west-2.amazonaws.com/yatstats/yslogo.png" alt="YAT?STATS"/>
     <div className="mlb-banner-yati-frame" aria-hidden="true"><img className="mlb-banner-yati" src="/img/yati-placeholders/yati-running-field.webp" alt="" loading="eager"/></div>
@@ -98,16 +99,18 @@ export default function SponsorMlbCardBack({sponsor,visible,onFlipBack}:{sponsor
         .mlb-roster-panel .yat-search-fav-btn.is-favorited{color:#a77412}
         .yat-mlb-sponsor-back .mlb-homestand{position:absolute;inset:0;color:#fff;isolation:isolate;overflow:hidden;font-family:Arial,sans-serif}
         .yat-mlb-sponsor-back .mlb-banner-scene,.yat-mlb-sponsor-back .mlb-banner-shade{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1}
-        .yat-mlb-sponsor-back .mlb-banner-shade{background:linear-gradient(90deg,rgba(2,3,8,.63),rgba(2,3,8,.38) 58%,rgba(2,3,8,.1))}
-        .yat-mlb-sponsor-back .mlb-homestand--day .mlb-banner-shade{background:linear-gradient(90deg,rgba(6,28,58,.18),rgba(6,28,58,.52) 49%,rgba(6,28,58,.15))}
+        .yat-mlb-sponsor-back .mlb-banner-shade{background:linear-gradient(90deg,rgba(2,3,8,.82) 0%,rgba(2,3,8,.74) 32%,rgba(2,3,8,.4) 50%,rgba(2,3,8,.3) 62%,rgba(2,3,8,.6) 80%,rgba(2,3,8,.72) 100%)}
+        .yat-mlb-sponsor-back .mlb-homestand--day .mlb-banner-shade{background:linear-gradient(90deg,rgba(6,28,58,.82) 0%,rgba(6,28,58,.74) 32%,rgba(6,28,58,.45) 50%,rgba(6,28,58,.35) 62%,rgba(6,28,58,.62) 80%,rgba(6,28,58,.72) 100%)}
         .yat-mlb-sponsor-back .mlb-banner-logo,.yat-mlb-sponsor-back .mlb-banner-logo-fallback{position:absolute;left:2%;top:10%;width:29.3%;height:73%;object-fit:contain;object-position:center;filter:drop-shadow(0 1px 2px #1118)}
         .yat-mlb-sponsor-back .mlb-banner-logo-fallback{display:grid;place-items:center;font:700 6cqi/1 Arial,sans-serif}
         .yat-mlb-sponsor-back .mlb-banner-game{position:absolute;left:36.8%;top:23.5%;width:35.8%;display:flex;flex-direction:column;align-items:flex-start;gap:.55cqi;color:#fff;font:500 2.95cqi/1.23 Arial,sans-serif;letter-spacing:-.035em;text-shadow:0 1px 2px #000}
         .yat-mlb-sponsor-back .mlb-banner-game span{max-width:100%;overflow-wrap:normal;word-break:normal}
         .yat-mlb-sponsor-back .mlb-banner-time{font-weight:500;white-space:nowrap}
-        .yat-mlb-sponsor-back .mlb-banner-wordmark{position:absolute;left:75.2%;top:5.1%;width:21.8%;height:9%;object-fit:contain;object-position:center}
-        .yat-mlb-sponsor-back .mlb-banner-yati-frame{position:absolute;left:73%;top:24.4%;width:27%;bottom:0;overflow:hidden;pointer-events:none}
-        .yat-mlb-sponsor-back .mlb-banner-yati{display:block;width:100%;height:auto;min-height:100%;object-fit:cover;object-position:center top}
+        .yat-mlb-sponsor-back .mlb-banner-wordmark{position:absolute;right:2.3%;top:5.1%;width:21.8%;height:10%;object-fit:contain;object-position:right top;filter:invert(1);z-index:2}
+        .yat-mlb-sponsor-back .mlb-banner-yati-frame{position:absolute;right:0;top:21%;width:27%;bottom:0;overflow:hidden;pointer-events:none}
+        .yat-mlb-sponsor-back .mlb-banner-yati{display:block;width:100%;height:auto;min-height:100%;object-fit:cover;object-position:right bottom}
+        .yat-mlb-sponsor-back .mlb-banner-yati-frame::after{content:"";position:absolute;inset:auto 0 0;height:9%;pointer-events:none;background:linear-gradient(to bottom,transparent,rgba(2,3,8,.36))}
+        .yat-mlb-sponsor-back .mlb-homestand--day .mlb-banner-yati-frame::after{background:linear-gradient(to bottom,transparent,rgba(6,28,58,.35))}
         .yat-mlb-sponsor-back .mlb-banner-cta{position:absolute;left:1.8%;bottom:3%;width:71.2%;display:flex;align-items:center;gap:.8cqi;color:#fff;text-transform:uppercase;font:800 3.8cqi/1.06 var(--yat-font-compact,"Barlow Condensed","Arial Narrow",sans-serif);letter-spacing:-.015em;text-align:left;white-space:normal;text-shadow:0 1px 2px #000;background:none;padding:0}
         .yat-mlb-sponsor-back .mlb-ticket-icon{width:3.6cqi;height:2.4cqi;flex-shrink:0}
         .yat-mlb-sponsor-back .mlb-banner-cta span{color:#fff;min-width:0;overflow-wrap:normal}

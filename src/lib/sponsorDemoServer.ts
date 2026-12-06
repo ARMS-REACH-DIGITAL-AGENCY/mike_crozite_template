@@ -5,6 +5,7 @@ import type { Contributor } from '@/lib/contributeServer';
 import { storyAssetUrl } from '@/lib/storyAssets';
 import type { SponsorFlipCard } from '@/lib/sponsorFlipCards';
 import { cardNextGameLines } from '@/lib/nextGameLine';
+import { normalizeTeamLogoId } from '@/lib/teamLogo';
 
 export const sponsorDemoTag = (hsid: string) => 'sponsor-demo:' + hsid;
 export const isSponsorDemoAdmin = (who: Contributor | null) => Boolean(who?.publishingRoles?.some(
@@ -12,7 +13,7 @@ export const isSponsorDemoAdmin = (who: Contributor | null) => Boolean(who?.publ
 ));
 export const validSponsorHsid = (hsid: string) => /^\d{1,10}$/.test(hsid);
 export const sponsorDemoId = (id: string) => 'SPR' + String(id).padStart(6, '0');
-type DemoRow = { id: string; sponsor_name: string; message: string; destination_url: string | null; front_key: string | null; back_key: string | null; mlb_team_id: number | null; team_name: string | null; established_year: number | null; world_series_years: number[] | null; game_date: string | null; game_time_utc: string | null; home_away: string | null; opponent: string | null; school_timezone: string | null };
+type DemoRow = { id: string; sponsor_name: string; message: string; destination_url: string | null; front_key: string | null; back_key: string | null; mlb_team_id: number | null; team_name: string | null; logo_teamid: string | null; established_year: number | null; world_series_years: number[] | null; game_date: string | null; game_time_utc: string | null; home_away: string | null; opponent: string | null; school_timezone: string | null };
 type Standing = { team?: { id?: number }; divisionRank?: string; gamesPlayed?: number; leagueRecord?: { wins?: number; losses?: number } };
 const readStandings = (season: number) => unstable_cache(async () => {
   const response = await fetch('https://statsapi.mlb.com/api/v1/standings?leagueId=103,104&standingsTypes=regularSeason&season=' + season, { signal: AbortSignal.timeout(2000) });
@@ -39,12 +40,20 @@ export async function getSponsorDemoForSchool(hsid: string): Promise<SponsorFlip
   if (!validSponsorHsid(hsid)) return null;
   return unstable_cache(async () => {
     const { rows } = await query<DemoRow>(`SELECT d.id::text, d.sponsor_name, d.message, d.destination_url, d.front_key, d.back_key,
-        d.mlb_team_id, club.team_name, m.established_year, m.world_series_years,
+        d.mlb_team_id, club.team_name, club.logo_teamid, m.established_year, m.world_series_years,
         g.game_date, g.game_time_utc, g.home_away, g.opponent, tz.school_timezone
-      FROM public.sponsor_gallery_demos d
+      FROM public.school_success s
+      JOIN LATERAL (
+        SELECT * FROM public.sponsor_gallery_demos d
+        WHERE d.active AND (
+          (s.preferred_mlb_team_id IS NOT NULL AND d.mlb_team_id=s.preferred_mlb_team_id)
+          OR (d.hsid=s.hsid::text AND d.mlb_team_id IS NULL)
+        )
+        ORDER BY (d.mlb_team_id IS NOT NULL) DESC, d.id LIMIT 1
+      ) d ON true
       LEFT JOIN public.mlb_sponsor_mascots m ON m.mlb_team_id=d.mlb_team_id
       LEFT JOIN LATERAL (
-        SELECT u.current_team_name AS team_name
+        SELECT u.current_team_name AS team_name, u.teamid::text AS logo_teamid
         FROM public.team_id_map t JOIN public.teamid_universe_mapping u ON u.teamid=t.tbc_teamid
         WHERE t.mlb_stats_api_id=d.mlb_team_id AND upper(u.level_label)='MLB'
         ORDER BY u.teamid LIMIT 1
@@ -59,14 +68,17 @@ export async function getSponsorDemoForSchool(hsid: string): Promise<SponsorFlip
       ) g ON true
       LEFT JOIN LATERAL (
         SELECT school_timezone FROM public.flip_card_front_stage
-        WHERE hsid=d.hsid AND d.mlb_team_id IS NOT NULL AND nullif(trim(school_timezone),'') IS NOT NULL
+        WHERE hsid=s.hsid::text AND d.mlb_team_id IS NOT NULL AND nullif(trim(school_timezone),'') IS NOT NULL
         GROUP BY school_timezone ORDER BY count(*) DESC,school_timezone LIMIT 1
       ) tz ON true
-      WHERE d.hsid=$1 AND d.active LIMIT 1`, [hsid]);
+      WHERE s.hsid=$1::integer LIMIT 1`, [hsid]);
     const row = rows[0];
     let mlb: SponsorFlipCard['mlb'];
-    if (row?.mlb_team_id && row.team_name) {
-      mlb = { teamId: row.mlb_team_id, teamName: row.team_name, schoolTimeZone: row.school_timezone || undefined, establishedYear: row.established_year || undefined,
+    const logoId = normalizeTeamLogoId(row?.logo_teamid);
+    // Do not turn an unmapped MLB record into a traditional artwork sponsor.
+    if (row?.mlb_team_id && (!row.team_name || !logoId)) return null;
+    if (row?.mlb_team_id && row.team_name && logoId) {
+      mlb = { teamId: row.mlb_team_id, teamName: row.team_name, logoUrl: '/api/sponsors/artwork?kind=team&id=' + logoId, schoolTimeZone: row.school_timezone || undefined, establishedYear: row.established_year || undefined,
         championshipYears: [...new Set(row.world_series_years || [])].sort((a,b) => a-b),
         ...await clubStanding(row.mlb_team_id) };
       if (row.game_date && row.game_time_utc && row.opponent) {
@@ -85,5 +97,5 @@ export async function getSponsorDemoForSchool(hsid: string): Promise<SponsorFlip
       destinationUrl: row.destination_url || undefined, schoolIds: [hsid],
       sections: mlb ? ['active'] : ['active', 'current', 'alltime'], demo: true, demoMessage: row.message, mlb,
     } satisfies SponsorFlipCard : null;
-  }, ['sponsor-gallery-demo-v3', hsid], { revalidate: 60, tags: [sponsorDemoTag(hsid)] })();
+  }, ['sponsor-gallery-demo-v4', hsid], { revalidate: 60, tags: [sponsorDemoTag(hsid)] })();
 }

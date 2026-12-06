@@ -262,10 +262,63 @@ function dedupeSlots(slots: HTMLElement[]): Map<string, HTMLElement> {
   return slotByPlayerId;
 }
 
+// A sponsor is a separate rail anchor, never a synthetic player or News filter.
+// It mirrors the rendered sponsor's position without changing player order.
+function syncSponsorSlot(stripInner: HTMLElement, sectionKey: string, visibleCards: HTMLElement[]) {
+  const wrapper = sectionKey === 'active' ? document.querySelector<HTMLElement>('#active-grid > [data-sponsor-wrap="active"][data-sponsor-mlb-team-id][data-sponsor-team-logo]') : null;
+  const card = wrapper?.querySelector<HTMLElement>('.yat-card[data-sponsor-card="true"]');
+  const logo = wrapper?.dataset.sponsorTeamLogo;
+  const teamName = wrapper?.dataset.sponsorTeamName;
+  let slot = stripInner.querySelector<HTMLAnchorElement>('[data-row3-sponsor="true"]');
+  if (!wrapper || !card || !card.id || !logo || !teamName || !isCardVisible(card)) { slot?.remove(); return; }
+  if (!slot) {
+    slot = document.createElement('a');
+    slot.className = 'gallery-slot gallery-slot-link';
+    slot.dataset.row3Sponsor = 'true';
+    const media = document.createElement('div');
+    media.className = 'gallery-slot-media';
+    const image = document.createElement('img');
+    image.className = 'gallery-slot-img gallery-slot-img--contain';
+    image.alt = ''; image.loading = 'lazy'; image.decoding = 'async';
+    const label = document.createElement('div');
+    label.className = 'gallery-slot-name-overlay';
+    media.append(image); slot.append(media, label);
+    const anchor = slot;
+    anchor.addEventListener('click', event => {
+      if (getVisibleSectionKey() !== 'active') return;
+      const target = document.getElementById(anchor.dataset.sponsorTarget || '');
+      if (!target || !isCardVisible(target)) return;
+      event.preventDefault(); event.stopPropagation();
+      anchor.closest('.gallery-strip-inner')?.querySelectorAll('.gallery-slot.is-active').forEach(item => {item.classList.remove('is-active'); item.removeAttribute('aria-current');});
+      anchor.classList.add('is-active'); anchor.setAttribute('aria-current', 'true');
+      alignPlayerBelowRow3(target);
+    });
+  }
+  slot.dataset.sponsorTarget = card.id;
+  slot.dataset.sponsorMlbTeamId = wrapper.dataset.sponsorMlbTeamId;
+  slot.dataset.row3MirrorVisible = 'true';
+  const href = '#' + card.id;
+  if (slot.getAttribute('href') !== href) slot.setAttribute('href', href);
+  if (slot.title !== teamName) { slot.title = teamName; slot.setAttribute('aria-label', teamName + ' sponsor card'); }
+  const image = slot.querySelector<HTMLImageElement>('img');
+  if (image && image.getAttribute('src') !== logo) { image.style.visibility = ''; image.src = logo; }
+  const label = slot.querySelector<HTMLElement>('.gallery-slot-name-overlay');
+  // Full club name is accessible; the small caption follows the surname rail.
+  const shortName = teamName.split(' ').at(-1)?.toUpperCase() || teamName.toUpperCase();
+  if (label && label.textContent !== shortName) label.textContent = shortName;
+  const preceding = visibleCards.filter(player => !!(player.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING)).length;
+  // Players have integer visual orders; an appended sponsor with the same
+  // order as the preceding player appears immediately after that player.
+  const order = String(preceding - 1);
+  if (slot.style.order !== order) slot.style.order = order;
+  if (slot.parentElement !== stripInner || slot !== stripInner.lastElementChild) stripInner.appendChild(slot);
+}
+
 function syncRow3VisualOrderAndImages(): void {
   const strip = getReactOwnedStrip();
   if (!strip) return;
   const sectionKey = getVisibleSectionKey();
+  if (sectionKey !== 'active') strip.querySelectorAll('[data-row3-sponsor="true"]').forEach(slot => slot.remove());
   // All-Time Row 3 is a year filter rail, not a mirror of the player cards.
   if (sectionKey === 'alltime') {
     // Remove only guard-created headshots left behind when switching from a player gallery.
@@ -361,6 +414,7 @@ function syncRow3VisualOrderAndImages(): void {
     }
   });
 
+  syncSponsorSlot(stripInner, sectionKey, visibleCards);
   strip.dataset.row5Synced = 'true';
 }
 
@@ -470,6 +524,9 @@ export default function Row3MirrorGuard() {
         overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
       }
       body.light-theme .gallery-strip[data-react-mirrors-row5="true"] [data-row3-synthetic="true"] .gallery-slot-name-overlay { color:#555; }
+      .gallery-strip[data-react-mirrors-row5="true"] [data-row3-sponsor="true"] .gallery-slot-media { background:transparent; }
+      .gallery-strip[data-react-mirrors-row5="true"] [data-row3-sponsor="true"] .gallery-slot-img { object-fit:contain; padding:5px; box-sizing:border-box; }
+      .gallery-strip[data-react-mirrors-row5="true"] [data-row3-sponsor="true"] .gallery-slot-name-overlay { text-overflow:ellipsis; }
     `}</style>
   );
 }

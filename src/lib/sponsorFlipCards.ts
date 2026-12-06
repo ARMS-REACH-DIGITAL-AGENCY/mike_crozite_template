@@ -41,6 +41,8 @@ export type SponsorFlipCard = {
   mlb?: {
     teamId: number;
     teamName: string;
+    /** The mapped club's exact canonical artwork; never a generic MLB logo. */
+    logoUrl: string;
     schoolTimeZone?: string;
     establishedYear?: number;
     championshipYears: number[];
