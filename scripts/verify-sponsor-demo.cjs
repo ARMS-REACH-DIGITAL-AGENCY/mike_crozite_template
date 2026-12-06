@@ -12,7 +12,7 @@ assert.ok(route.indexOf('if (!isSponsorDemoAdmin(who)') < route.indexOf('await r
 assert.match(drawer, /sponsorAllowed && <button[^>]+type="button"/);
 assert.match(card, /sponsor\.demo \? 'DEMO' : 'FOUNDING PARTNER'/);
 assert.match(page, /sponsorCardsFor\(String\(resolvedHsid\), section\)/);
-assert.match(page, /schoolSponsorDemo\.sections\.includes\(section\)/);
+assert.match(page, /card\.sections\.includes\(section\)/);
 assert.match(auth, /public\.mlb_sponsor_mascots/);
 assert.match(auth, /public\.team_schedules/);
 assert.match(auth, /public\.flip_card_front_stage/);
@@ -100,6 +100,28 @@ console.log('PASS 150 unique official ticket destinations');
 // Staged MLB artwork must never be visible on a production deployment.
 assert.match(auth,/const includeStagedMlb = process\.env\.VERCEL_ENV === 'preview'/);
 assert.ok(auth.includes("d.active OR ($2::boolean AND d.mlb_team_id IS NOT NULL AND d.front_key LIKE 'sponsor-demos/mlb/%')"));
-assert.ok(auth.includes("[hsid, includeStagedMlb]"));
+assert.ok(auth.includes("[hsid, includeStagedMlb, localOnly]"));
 assert.ok(auth.includes("includeStagedMlb ? 'preview' : 'published'"));
 console.log('PASS staged MLB artwork preview-only guard');
+
+// A local sponsor must remain visible when a shared MLB sponsor is selected.
+assert.ok(auth.includes("AND (NOT $3::boolean OR d.mlb_team_id IS NULL)"));
+assert.ok(auth.includes("localOnly ? 'local' : 'preferred'"));
+assert.ok(page.includes("getSponsorDemoForSchool(String(resolvedHsid), true)"));
+// Execute the actual gallery selection body with independent fixtures.
+const selection = page.match(/const withDemo = \(section: SponsorSection\) => \{([\s\S]*?)\n  \};/);
+assert.ok(selection, 'Gallery selection function must exist');
+const select = new Function('section', 'sponsorCardsFor', 'resolvedHsid', 'schoolSponsorDemo', 'localSponsorDemo', selection[1].replace('(card): card is SponsorCardData =>', '(card) =>'));
+const partner = {id:'payroll-impact-2026', sections:['active','current','alltime']};
+const local = {id:'SPR000002', sections:['active','current','alltime']};
+const mlb = {id:'SPR000001', mlb:{teamId:109}, sections:['active']};
+const choose = (section, demo, localDemo, partners=[partner]) => select(section, () => partners, '1450', demo, localDemo).map(card=>card.id);
+assert.deepEqual(choose('active', mlb, local), [mlb.id, partner.id, local.id]);
+assert.deepEqual(choose('current', mlb, local), [partner.id, local.id]);
+assert.deepEqual(choose('alltime', mlb, local), [partner.id, local.id]);
+assert.deepEqual(choose('active', mlb, null), [mlb.id, partner.id]);
+assert.deepEqual(choose('active', local, null), [partner.id, local.id]);
+assert.deepEqual(choose('active', null, null), [partner.id]);
+assert.deepEqual(choose('active', null, null, []), []);
+assert.deepEqual(choose('current', mlb, null), [partner.id]);
+console.log('PASS MLB, founding partner and local sponsors coexist without changing original gallery scopes');

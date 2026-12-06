@@ -694,12 +694,16 @@ export default async function SchoolPage({
   const levelRankOf = (row: Record<string, unknown>) => LEVEL_RANK[resolvedLevel(row)] ?? 99;
   const statusOf = (row: Record<string, unknown>) => row.status_label || row.status;
   const schoolSponsorDemo = await getSponsorDemoForSchool(String(resolvedHsid)).catch(() => null);
+  // An assigned MLB club must not mask an independently published local sponsor.
+  const localSponsorDemo = schoolSponsorDemo?.mlb
+    ? await getSponsorDemoForSchool(String(resolvedHsid), true).catch(() => null)
+    : null;
   const withDemo = (section: SponsorSection) => {
-    // Only the MLB demo occupies the Active Alumni slot. All unrelated
-    // sponsor placements keep their original behavior.
+    // Founding partners are additive and retain their original sections.
+    // An assigned MLB card may coexist with a school-local sponsor.
     const partners = sponsorCardsFor(String(resolvedHsid), section);
-    if (schoolSponsorDemo?.mlb) return schoolSponsorDemo.sections.includes(section) ? [schoolSponsorDemo] : partners;
-    return [...partners, ...(schoolSponsorDemo ? [schoolSponsorDemo] : [])];
+    const cards = schoolSponsorDemo?.mlb ? [schoolSponsorDemo, ...partners, localSponsorDemo] : [...partners, schoolSponsorDemo];
+    return cards.filter((card): card is SponsorCardData => card !== null && card.sections.includes(section));
   };
   const activeSponsors = withDemo("active");
   const currentSponsors = withDemo("current");
