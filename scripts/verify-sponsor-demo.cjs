@@ -85,3 +85,8 @@ assert.match(rail,/preceding - 1/);
 assert.match(read('src/components/yatstats/SponsorCardPlacer.tsx'),/items\[lastPro \+ 1\]/);
 assert.match(mlbBack,/level==='MLB'\?sponsor\.mlb\?\.logoUrl/);
 console.log('PASS database-linked MLB sponsor and independent Row 3 navigation guards');
+
+// The website role can read published artwork only, not private admin columns.
+assert.doesNotMatch(auth,/SELECT\s+(?:d\.)?\*\s+FROM public\.sponsor_gallery_demos/i);
+assert.match(auth,/SELECT d\.id, d\.sponsor_name, d\.message, d\.destination_url,\s+d\.front_key, d\.back_key, d\.mlb_team_id\s+FROM public\.sponsor_gallery_demos d/);
+console.log('PASS sponsor lookup uses published columns only');

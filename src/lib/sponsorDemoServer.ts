@@ -44,7 +44,10 @@ export async function getSponsorDemoForSchool(hsid: string): Promise<SponsorFlip
         g.game_date, g.game_time_utc, g.home_away, g.opponent, tz.school_timezone
       FROM public.school_success s
       JOIN LATERAL (
-        SELECT * FROM public.sponsor_gallery_demos d
+        -- Match the public runtime's column-level SELECT grants.
+        SELECT d.id, d.sponsor_name, d.message, d.destination_url,
+               d.front_key, d.back_key, d.mlb_team_id
+        FROM public.sponsor_gallery_demos d
         WHERE d.active AND (
           (s.preferred_mlb_team_id IS NOT NULL AND d.mlb_team_id=s.preferred_mlb_team_id)
           OR (d.hsid=s.hsid::text AND d.mlb_team_id IS NULL)
@@ -97,5 +100,5 @@ export async function getSponsorDemoForSchool(hsid: string): Promise<SponsorFlip
       destinationUrl: row.destination_url || undefined, schoolIds: [hsid],
       sections: mlb ? ['active'] : ['active', 'current', 'alltime'], demo: true, demoMessage: row.message, mlb,
     } satisfies SponsorFlipCard : null;
-  }, ['sponsor-gallery-demo-v4', hsid], { revalidate: 60, tags: [sponsorDemoTag(hsid)] })();
+  }, ['sponsor-gallery-demo-v5', hsid], { revalidate: 60, tags: [sponsorDemoTag(hsid)] })();
 }
