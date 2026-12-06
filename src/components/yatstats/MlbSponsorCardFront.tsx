@@ -16,6 +16,9 @@ export default function MlbSponsorCardFront({sponsor,eager}:{sponsor:SponsorFlip
       <div className="yat-front-left-meta">
         <div className="yat-name yat-front-name"><span>{sponsor.sponsorName}</span></div>
         <div className="yat-front-team-name">{club.teamName}</div>
+        {/* Match the existing player card's organization-line height so a
+            one-word mascot aligns with a player's surname and team line. */}
+        <div className="yat-front-org-name yat-sponsor-org-spacer" aria-hidden="true">&nbsp;</div>
         <div className="yat-front-chip-stack">
           <span className="front-chip" title={club.standingsSeason?club.standingsSeason+' division standings':undefined}>{club.divisionPlace||'STANDINGS TBD'}</span>
           <span className="front-chip">MLB</span>
@@ -305,15 +308,16 @@ export default function MlbSponsorCardFront({sponsor,eager}:{sponsor:SponsorFlip
       
       .yat-mlb-sponsor-front .yat-front-content{box-sizing:border-box;z-index:3}
       .yat-mlb-sponsor-front .yat-sponsor-badge{top:calc(var(--yat-corner) + 3px);right:calc(var(--yat-corner) + 3px);z-index:4}
-      .yat-mlb-sponsor-front .yat-front-name{font-size:clamp(15px,10cqi,40px);overflow-wrap:anywhere}
+      .yat-mlb-sponsor-front .yat-sponsor-org-spacer{visibility:hidden}
+      .yat-mlb-sponsor-front .yat-front-team-name{white-space:nowrap}
+      .yat-mlb-sponsor-front .yat-front-name{overflow-wrap:anywhere}
       .yat-mlb-sponsor-front .yat-front-flip-button{text-align:center;white-space:normal}
       @container yat-front (max-width:230px){
         .yat-mlb-sponsor-front .yat-front-bottom-row{grid-template-columns:minmax(0,1fr) minmax(0,42%);gap:3px}
-        .yat-mlb-sponsor-front .yat-front-content{padding:8px clamp(8px,5cqi,12px) clamp(9px,5cqi,12px)}
         .yat-mlb-sponsor-front .yat-front-next-game{display:flex}
         .yat-mlb-sponsor-front .yat-front-next-game-text{display:flex;font-size:clamp(5px,2.8cqi,9px);overflow-wrap:anywhere}
         .yat-mlb-sponsor-front .yat-front-right-meta{align-items:flex-end}
-        .yat-mlb-sponsor-front .yat-front-chip-stack .front-chip,.yat-mlb-sponsor-front .yat-front-next-game .front-chip{font-size:clamp(6px,3cqi,8px);padding:2px 3px}
+        .yat-mlb-sponsor-front .yat-front-next-game .front-chip{font-size:clamp(6px,3cqi,8px);padding:2px 3px}
         .yat-mlb-sponsor-front .yat-front-flip-button{font-size:clamp(6px,3cqi,8px);padding:0 3px;min-height:15px}
       }
     `}</style>
