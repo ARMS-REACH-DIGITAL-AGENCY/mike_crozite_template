@@ -41,6 +41,7 @@ export type SponsorFlipCard = {
   mlb?: {
     teamId: number;
     teamName: string;
+    schoolTimeZone?: string;
     establishedYear?: number;
     championshipYears: number[];
     divisionPlace?: string;

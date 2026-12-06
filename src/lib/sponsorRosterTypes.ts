@@ -4,7 +4,7 @@ export type SponsorRosterPlayer={id:string;name:string;team:string;school:string
 export type SponsorRoster=Record<SponsorRosterLevel,SponsorRosterPlayer[]>;
 
 export type SponsorFunFact={player:string;other:string;school:string;schoolId:string;schoolUrl:string};
-export type SponsorNextGame={date:string;opponent:string;home:boolean;springTraining:boolean};
-export type SponsorAffiliate={id:number;name:string;nextGame:SponsorNextGame|null;destinationUrl?:string;destinationLabel?:'BUY TICKETS'|'TICKETS & SCHEDULE'|'VIEW SCHEDULE'};
+export type SponsorNextGame={date:string;timeUtc:string|null;opponent:string;home:boolean;springTraining:boolean};
+export type SponsorAffiliate={id:number;name:string;logoUrl:string|null;nextGame:SponsorNextGame|null;destinationUrl?:string;destinationLabel?:'BUY TICKETS'|'TICKETS & SCHEDULE'|'VIEW SCHEDULE'};
 export type SponsorAffiliates=Record<SponsorRosterLevel,SponsorAffiliate[]>;
 export type SponsorRosterPayload={roster:SponsorRoster;fact:SponsorFunFact|null;affiliates:SponsorAffiliates};

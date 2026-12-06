@@ -66,7 +66,7 @@ export async function getSponsorDemoForSchool(hsid: string): Promise<SponsorFlip
     const row = rows[0];
     let mlb: SponsorFlipCard['mlb'];
     if (row?.mlb_team_id && row.team_name) {
-      mlb = { teamId: row.mlb_team_id, teamName: row.team_name, establishedYear: row.established_year || undefined,
+      mlb = { teamId: row.mlb_team_id, teamName: row.team_name, schoolTimeZone: row.school_timezone || undefined, establishedYear: row.established_year || undefined,
         championshipYears: [...new Set(row.world_series_years || [])].sort((a,b) => a-b),
         ...await clubStanding(row.mlb_team_id) };
       if (row.game_date && row.game_time_utc && row.opponent) {
@@ -85,5 +85,5 @@ export async function getSponsorDemoForSchool(hsid: string): Promise<SponsorFlip
       destinationUrl: row.destination_url || undefined, schoolIds: [hsid],
       sections: mlb ? ['active'] : ['active', 'current', 'alltime'], demo: true, demoMessage: row.message, mlb,
     } satisfies SponsorFlipCard : null;
-  }, ['sponsor-gallery-demo-v2', hsid], { revalidate: 60, tags: [sponsorDemoTag(hsid)] })();
+  }, ['sponsor-gallery-demo-v3', hsid], { revalidate: 60, tags: [sponsorDemoTag(hsid)] })();
 }

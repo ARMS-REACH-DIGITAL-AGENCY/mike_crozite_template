@@ -41,3 +41,14 @@ assert.match(read('src/lib/mlbSponsorRoster.ts'),/public\.mlb_sponsor_mascots/);
 assert.doesNotMatch(read('src/lib/mlbSponsorRoster.ts'),/\b(?:INSERT INTO|UPDATE public\.|DELETE FROM)\b/i);
 
 assert.doesNotMatch(read('src/components/yatstats/MlbSponsorCardFront.tsx'), /^\s*\.yat-front-/m, 'Sponsor CSS must not change player faces');
+
+assert.match(sponsorRoster,/logoUrl:teamLogoPath\(row\.teamid\)/);
+assert.match(sponsorRoster,/g\.game_time_utc/);
+assert.match(mlbBack,/game\.timeLine/);
+assert.match(mlbBack,/affiliate\?\.logoUrl/);
+assert.match(mlbBack,/SponsorBallparkBackdrop scene=/);
+assert.match(auth,/schoolTimeZone: row\.school_timezone/);
+const display=read('src/lib/sponsorGameDisplay.ts');
+assert.match(display,/timeZoneName:'short'/);
+assert.match(display,/hour>=6&&hour<17\?'day':'night'/);
+assert.match(read('src/components/yatstats/SponsorBallparkBackdrop.tsx'),/useId\(\)/);

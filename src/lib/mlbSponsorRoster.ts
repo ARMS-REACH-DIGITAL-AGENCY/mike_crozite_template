@@ -9,6 +9,7 @@ import type {SponsorRoster,SponsorRosterLevel,SponsorFunFact,SponsorAffiliate,Sp
 import {getBatchPlayerHeadshots} from '@/lib/playerHeadshots';
 import {getPlayerHeadshotSources,playerPhotoId} from '@/lib/playerImage';
 import {getSchoolCrestUrl} from '@/lib/schoolAssets';
+import {teamLogoPath} from '@/lib/teamLogo';
 
 const levels:Record<string,SponsorRosterLevel>={'MLB':'MLB','TRIPLE-A':'AAA','DOUBLE-A':'AA','HIGH-A':'A+','SINGLE-A':'A','ROOKIE':'ROOKIE'};
 type Row={teamid:string;playerid:string;yatid:string|null;hsid:string;display_name:string|null;first_name:string|null;last_name:string|null;level:string;team_name:string;hsname:string;hslocation:string|null;microsite_url:string;status:string};
@@ -74,12 +75,12 @@ export async function getMlbSponsorRoster(id:number):Promise<SponsorRosterPayloa
       return emptyAffiliates();
     });
     return {roster,fact,affiliates};
-  },['mlb-sponsor-roster-v3',String(id)],{revalidate:300})();
+  },['mlb-sponsor-roster-v4',String(id)],{revalidate:300})();
 }
 
 // Sponsor-only display data. No player, team-map or schedule writes.
 function emptyAffiliates():SponsorAffiliates{return {MLB:[],AAA:[],AA:[],'A+':[],A:[],ROOKIE:[]};}
-type AffiliateRow={teamid:string;id:number;name:string;level:string;game_date:string|null;opponent:string|null;home:boolean|null;game_type:string|null};
+type AffiliateRow={teamid:string;id:number;name:string;level:string;game_date:string|null;game_time_utc:string|null;opponent:string|null;home:boolean|null;game_type:string|null};
 // Official destinations checked for the Hamilton/Baxter proof. Other
 // organizations can add reviewed links without changing the card or player tables.
 const officialDestinations:Record<number,{url:string;label:NonNullable<SponsorAffiliate['destinationLabel']>}>={
@@ -107,9 +108,9 @@ async function readAffiliateHeaders(id:number,clubName:string,players:Row[]):Pro
       AND t.mlb_stats_api_id IS NOT NULL
       AND upper(trim(u.level_label))=ANY($3::text[])
     ORDER BY t.mlb_stats_api_id,u.teamid
-  ) SELECT c.*,g.game_date,g.opponent,g.home,g.game_type FROM clubs c
+  ) SELECT c.*,g.game_date,g.game_time_utc,g.opponent,g.home,g.game_type FROM clubs c
     LEFT JOIN LATERAL (
-      SELECT game_date::text,CASE WHEN home_team_id=c.id THEN away_team_name ELSE home_team_name END AS opponent,
+      SELECT game_date::text,game_time_utc::text,CASE WHEN home_team_id=c.id THEN away_team_name ELSE home_team_name END AS opponent,
         home_team_id=c.id AS home,game_type
       FROM public.team_schedules
       WHERE (home_team_id=c.id OR away_team_id=c.id)
@@ -125,8 +126,8 @@ async function readAffiliateHeaders(id:number,clubName:string,players:Row[]):Pro
   for(const row of rows){
     const level=levels[row.level];if(!level)continue;
     const destination=destinationFor(row);
-    result[level].push({id:row.id,name:row.name,
-      nextGame:row.game_date&&row.opponent?{date:row.game_date,opponent:row.opponent,home:row.home===true,springTraining:row.game_type==='S'}:null,
+    result[level].push({id:row.id,name:row.name,logoUrl:teamLogoPath(row.teamid),
+      nextGame:row.game_date&&row.opponent?{date:row.game_date,timeUtc:row.game_time_utc?new Date(row.game_time_utc).toISOString():null,opponent:row.opponent,home:row.home===true,springTraining:row.game_type==='S'}:null,
       destinationUrl:destination?.url,destinationLabel:destination?.label});
   }
   // Show roster-relevant teams first. Multiple Rookie affiliates can exist;
