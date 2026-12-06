@@ -8,6 +8,8 @@
 // count) only look at cards with a playerid, so they leave it alone.
 import { useCallback, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import type { SponsorFlipCard as Sponsor, SponsorSection } from '@/lib/sponsorFlipCards';
+import MlbSponsorCardFront from './MlbSponsorCardFront';
+import SponsorMlbCardBack from './SponsorMlbCardBack';
 
 export default function SponsorFlipCard({ sponsor, section, eager = false }: {
   sponsor: Sponsor; section: SponsorSection; eager?: boolean;
@@ -15,13 +17,13 @@ export default function SponsorFlipCard({ sponsor, section, eager = false }: {
   const [flipped, setFlipped] = useState(false);
   const toggle = useCallback(() => setFlipped((v) => !v), []);
   const onClick = (event: MouseEvent<HTMLElement>) => {
-    if ((event.target as Element).closest('a')) return;
+    if ((event.target as Element).closest('a,button,[data-sponsor-interactive]')) { event.stopPropagation(); return; }
     // The page also has a delegated card-click handler; this card flips itself.
     event.stopPropagation();
     toggle();
   };
   const onKey = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.key !== 'Enter' && event.key !== ' ') return;
+    if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return;
     event.preventDefault();
     toggle();
   };
@@ -31,31 +33,35 @@ export default function SponsorFlipCard({ sponsor, section, eager = false }: {
       data-player-card-wrap="true"
       data-sponsor-wrap={section}
       data-sponsor-id={sponsor.id}
+      data-sponsor-mlb-team-id={sponsor.mlb?.teamId}
+      data-sponsor-team-logo={sponsor.mlb?.logoUrl}
+      data-sponsor-team-name={sponsor.mlb?.teamName}
     >
       <article
         className={'yat-card yat-sponsor-card' + (flipped ? ' is-flipped' : '')}
         data-sponsor-card="true"
+        id={`sponsor-${section}-${sponsor.id}`}
         data-sponsor-id={sponsor.id}
-        role="button"
-        tabIndex={0}
-        aria-pressed={flipped}
+        role={flipped && sponsor.mlb ? undefined : 'button'}
+        tabIndex={flipped && sponsor.mlb ? -1 : 0}
+        aria-pressed={flipped && sponsor.mlb ? undefined : flipped}
         aria-label={`${sponsor.sponsorName} sponsor card. Tap to flip.`}
         onClick={onClick}
         onKeyDown={onKey}
       >
         <div className="yat-card-inner">
           <div className="yat-flip">
-            <div className="yat-face yat-front yat-sponsor-face">
+            {sponsor.mlb ? <MlbSponsorCardFront sponsor={sponsor} eager={eager}/> : <div className="yat-face yat-front yat-sponsor-face">
               {sponsor.frontImage ? <img src={sponsor.frontImage} alt={sponsor.frontAlt} loading={eager ? 'eager' : 'lazy'} decoding="async" /> : <div className="yat-sponsor-demo-art"><small>YAT?STATS</small><strong>{sponsor.sponsorName}</strong><span>PARTNER CARD</span></div>}
               <span className="yat-sponsor-badge">{sponsor.demo ? 'DEMO' : 'FOUNDING PARTNER'}</span>
-            </div>
-            <div className="yat-face yat-back yat-sponsor-face">
+            </div>}
+            {sponsor.mlb ? <SponsorMlbCardBack key={sponsor.mlb.teamId} sponsor={sponsor} visible={flipped} onFlipBack={toggle}/> : <div className="yat-face yat-back yat-sponsor-face">
               {sponsor.backImage ? <img src={sponsor.backImage} alt={sponsor.backAlt} loading="lazy" decoding="async" /> : <div className="yat-sponsor-demo-art is-back"><small>{sponsor.sponsorName}</small><strong>{sponsor.demoMessage || 'Supporting hometown baseball'}</strong>{url && <span>LEARN MORE</span>}</div>}
               {url && (
                 <a className="yat-sponsor-cta" href={url} target="_blank" rel="noopener sponsored"
                   aria-label={`${sponsor.sponsorName}: ${sponsor.demo ? 'learn more' : 'see if you qualify'}`} />
               )}
-            </div>
+            </div>}
           </div>
         </div>
       </article>

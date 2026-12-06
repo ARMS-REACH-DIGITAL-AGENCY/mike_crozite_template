@@ -37,6 +37,19 @@ export type SponsorFlipCard = {
   endsAt?: string;
   demo?: boolean;
   demoMessage?: string;
+  /** Optional MLB sponsor presentation data. Never a player identity. */
+  mlb?: {
+    teamId: number;
+    teamName: string;
+    /** The mapped club's exact canonical artwork; never a generic MLB logo. */
+    logoUrl: string;
+    schoolTimeZone?: string;
+    establishedYear?: number;
+    championshipYears: number[];
+    divisionPlace?: string;
+    standingsSeason?: number;
+    nextGame?: { dateLine: string; opponentLine: string; timeLine: string };
+  };
 };
 
 export const sponsorFlipCards: SponsorFlipCard[] = [

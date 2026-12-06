@@ -694,10 +694,13 @@ export default async function SchoolPage({
   const levelRankOf = (row: Record<string, unknown>) => LEVEL_RANK[resolvedLevel(row)] ?? 99;
   const statusOf = (row: Record<string, unknown>) => row.status_label || row.status;
   const schoolSponsorDemo = await getSponsorDemoForSchool(String(resolvedHsid)).catch(() => null);
-  const withDemo = (section: SponsorSection) => [
-    ...sponsorCardsFor(String(resolvedHsid), section),
-    ...(schoolSponsorDemo ? [schoolSponsorDemo] : []),
-  ];
+  const withDemo = (section: SponsorSection) => {
+    // Only the MLB demo occupies the Active Alumni slot. All unrelated
+    // sponsor placements keep their original behavior.
+    const partners = sponsorCardsFor(String(resolvedHsid), section);
+    if (schoolSponsorDemo?.mlb) return schoolSponsorDemo.sections.includes(section) ? [schoolSponsorDemo] : partners;
+    return [...partners, ...(schoolSponsorDemo ? [schoolSponsorDemo] : [])];
+  };
   const activeSponsors = withDemo("active");
   const currentSponsors = withDemo("current");
   const allTimeSponsors = withDemo("alltime");
