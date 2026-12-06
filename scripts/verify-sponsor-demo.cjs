@@ -100,6 +100,13 @@ console.log('PASS 150 unique official ticket destinations');
 // Staged MLB artwork must never be visible on a production deployment.
 assert.match(auth,/const includeStagedMlb = process\.env\.VERCEL_ENV === 'preview'/);
 assert.ok(auth.includes("d.active OR ($2::boolean AND d.mlb_team_id IS NOT NULL AND d.front_key LIKE 'sponsor-demos/mlb/%')"));
-assert.ok(auth.includes("[hsid, includeStagedMlb]"));
+assert.ok(auth.includes("[hsid, includeStagedMlb, localOnly]"));
 assert.ok(auth.includes("includeStagedMlb ? 'preview' : 'published'"));
 console.log('PASS staged MLB artwork preview-only guard');
+
+// A local sponsor must remain visible when a shared MLB sponsor is selected.
+assert.ok(auth.includes("AND (NOT $3::boolean OR d.mlb_team_id IS NULL)"));
+assert.ok(auth.includes("localOnly ? 'local' : 'preferred'"));
+assert.ok(page.includes("getSponsorDemoForSchool(String(resolvedHsid), true)"));
+assert.ok(page.includes('if (section === "current" && localSponsorDemo && !localSponsorDemo.mlb) return [localSponsorDemo]'));
+console.log('PASS assigned MLB sponsor cannot suppress independently published Current Team local sponsor');
