@@ -8,8 +8,14 @@ import {schoolHostnamePattern} from '@/lib/schoolDirectoryRouting';
 import type {SponsorRoster,SponsorRosterLevel,SponsorFunFact,SponsorAffiliate,SponsorAffiliates,SponsorRosterPayload} from '@/lib/sponsorRosterTypes';
 import {getBatchPlayerHeadshots} from '@/lib/playerHeadshots';
 import {getPlayerHeadshotSources,playerPhotoId} from '@/lib/playerImage';
-import {getSchoolCrestUrl} from '@/lib/schoolAssets';
-import {teamLogoPath} from '@/lib/teamLogo';
+import {normalizeTeamLogoId} from '@/lib/teamLogo';
+
+// Use a sponsor-only same-origin image reader, not cross-origin redirects.
+// The shared player image, school crest and team logo paths are unchanged.
+function sponsorArtwork(kind:'team'|'school',id:unknown):string{
+  const key=normalizeTeamLogoId(id);
+  return key?'/api/sponsors/artwork?kind='+kind+'&id='+key:'/img/yatstats-logo-circle.png';
+}
 
 const levels:Record<string,SponsorRosterLevel>={'MLB':'MLB','TRIPLE-A':'AAA','DOUBLE-A':'AA','HIGH-A':'A+','SINGLE-A':'A','ROOKIE':'ROOKIE'};
 type Row={teamid:string;playerid:string;yatid:string|null;hsid:string;display_name:string|null;first_name:string|null;last_name:string|null;level:string;team_name:string;hsname:string;hslocation:string|null;microsite_url:string;status:string};
@@ -52,7 +58,7 @@ export async function getMlbSponsorRoster(id:number):Promise<SponsorRosterPayloa
       const prefix=schoolHostnamePattern(site.hostname)?.type==='named'?'':'/'+encodeURIComponent(row.hsid);
       const playerId=/^YAT\d{6,}$/.test(row.yatid||'')?row.yatid!:row.playerid;
       const [city,...state]=String(row.hslocation||'').split(',');
-      roster[level].push({id:playerId,name,team:row.team_name||club.name,school:row.hsname||'',href:site.origin+prefix+'/player/'+encodeURIComponent(playerId)+'/'+slug,playerId:row.playerid,yatId:row.yatid||'',schoolId:row.hsid,displayName:name,firstName:row.first_name||first,lastName:row.last_name||rest.join(' '),slug,schoolName:row.hsname||'',city:city.trim(),state:state.join(',').trim(),micrositeUrl:site.origin+prefix,currentTeamName:row.team_name||club.name,statusLabel:row.status,crestUrl:getSchoolCrestUrl(row.hsid),headshotSources:getPlayerHeadshotSources(playerPhotoId(row.yatid,row.playerid),headshots.get(row.playerid)?.image_url)});
+      roster[level].push({id:playerId,name,team:row.team_name||club.name,school:row.hsname||'',href:site.origin+prefix+'/player/'+encodeURIComponent(playerId)+'/'+slug,playerId:row.playerid,yatId:row.yatid||'',schoolId:row.hsid,displayName:name,firstName:row.first_name||first,lastName:row.last_name||rest.join(' '),slug,schoolName:row.hsname||'',city:city.trim(),state:state.join(',').trim(),micrositeUrl:site.origin+prefix,currentTeamName:row.team_name||club.name,statusLabel:row.status,crestUrl:sponsorArtwork('school',row.hsid),headshotSources:getPlayerHeadshotSources(playerPhotoId(row.yatid,row.playerid),headshots.get(row.playerid)?.image_url)});
     }
     for(const list of Object.values(roster))list.sort((a,b)=>a.lastName.localeCompare(b.lastName)||a.firstName.localeCompare(b.firstName));
     // Pick a real shared HSID, never a generated or same-name school match.
@@ -75,7 +81,7 @@ export async function getMlbSponsorRoster(id:number):Promise<SponsorRosterPayloa
       return emptyAffiliates();
     });
     return {roster,fact,affiliates};
-  },['mlb-sponsor-roster-v4',String(id)],{revalidate:300})();
+  },['mlb-sponsor-roster-v5',String(id)],{revalidate:300})();
 }
 
 // Sponsor-only display data. No player, team-map or schedule writes.
@@ -126,7 +132,7 @@ async function readAffiliateHeaders(id:number,clubName:string,players:Row[]):Pro
   for(const row of rows){
     const level=levels[row.level];if(!level)continue;
     const destination=destinationFor(row);
-    result[level].push({id:row.id,name:row.name,logoUrl:teamLogoPath(row.teamid),
+    result[level].push({id:row.id,name:row.name,logoUrl:sponsorArtwork('team',row.teamid),
       nextGame:row.game_date&&row.opponent?{date:row.game_date,timeUtc:row.game_time_utc?new Date(row.game_time_utc).toISOString():null,opponent:row.opponent,home:row.home===true,springTraining:row.game_type==='S'}:null,
       destinationUrl:destination?.url,destinationLabel:destination?.label});
   }

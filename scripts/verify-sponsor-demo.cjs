@@ -25,7 +25,8 @@ console.log('PASS school-scoped admin sponsor demo source guards');
 
 const mlbBack = read('src/components/yatstats/SponsorMlbCardBack.tsx');
 assert.match(mlbBack,/renderPlayerRows\(roster\[level\]/);
-assert.match(mlbBack,/NEXT GAME · SPRING TRAINING/);
+assert.match(mlbBack,/NEXT GAME/);
+assert.match(mlbBack,/next\?\.springTraining\?'Spring Training'/);
 assert.match(mlbBack,/payload\?\.affiliates\?\.\[level\]/);
 assert.match(mlbBack,/affiliate\?\.destinationUrl/);
 assert.match(mlbBack,/setSelectedAffiliate\(null\);setLevel\(tab\)/);
@@ -42,7 +43,18 @@ assert.doesNotMatch(read('src/lib/mlbSponsorRoster.ts'),/\b(?:INSERT INTO|UPDATE
 
 assert.doesNotMatch(read('src/components/yatstats/MlbSponsorCardFront.tsx'), /^\s*\.yat-front-/m, 'Sponsor CSS must not change player faces');
 
-assert.match(sponsorRoster,/logoUrl:teamLogoPath\(row\.teamid\)/);
+assert.match(sponsorRoster,/logoUrl:sponsorArtwork\('team',row\.teamid\)/);
+assert.match(sponsorRoster,/crestUrl:sponsorArtwork\('school',row\.hsid\)/);
+const sponsorArt=read('src/app/api/sponsors/artwork/route.ts');
+assert.match(sponsorArt,/yatstats\/YaTi\.png/);
+assert.match(sponsorArt,/new NextResponse\(data,/);
+assert.doesNotMatch(sponsorArt,/searchParams\.get\('url'\)/);
+assert.match(mlbBack,/left:36\.8%;top:35\.6%/);
+assert.match(mlbBack,/left:1\.8%;top:86\.4%/);
+assert.match(mlbBack,/left:75\.2%;top:5\.1%/);
+assert.match(mlbBack,/left:73%;top:24\.4%/);
+assert.match(mlbBack,/kind=mascot/);
+assert.doesNotMatch(mlbBack,/yati-standing-hips/);
 assert.match(sponsorRoster,/g\.game_time_utc/);
 assert.match(mlbBack,/game\.timeLine/);
 assert.match(mlbBack,/affiliate\?\.logoUrl/);
