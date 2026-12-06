@@ -16,8 +16,15 @@ export function linkedTeamSearchId(search: string): string | null {
   return params.get('join')!=='1' && /^[A-Za-z0-9_-]{1,40}$/.test(id) ? id : null;
 }
 
+/** ?search=1 (Pete, Dec 6 2026: the outreach email's "Search thousands of high school baseball
+ *  programs" links): the hub opens with Global Search open. A JOIN link wins. */
+export function linkedGlobalSearch(search: string): boolean {
+  const params=new URLSearchParams(search);
+  return params.get('search')==='1' && params.get('join')!=='1';
+}
+
 export function touchLoadDrawerClassesToClear(search: string): string[] {
   const joining = new URLSearchParams(search).get('join') === '1';
-  const team = linkedTeamSearchId(search);
-  return TOUCH_LOAD_CLEARED.filter(name=>!(joining&&name==='drawer-account-open')&&!(team&&(name==='drawer-left-open'||name==='yat-left-search-mode')));
+  const keepSearch = Boolean(linkedTeamSearchId(search)) || linkedGlobalSearch(search);
+  return TOUCH_LOAD_CLEARED.filter(name=>!(joining&&name==='drawer-account-open')&&!(keepSearch&&(name==='drawer-left-open'||name==='yat-left-search-mode')));
 }

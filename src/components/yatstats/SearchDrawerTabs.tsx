@@ -914,6 +914,10 @@ export default function SearchDrawerTabs() {
         })
         .finally(() => { if (controller === activeController) controller = null; });
     } else {
+      // ?search=1 (Pete, Dec 6 2026): the hub opens with Global Search open.
+      // Same rule as linkedGlobalSearch (lib/touchDrawerReset.ts): a JOIN link wins.
+      const opening = new URLSearchParams(window.location.search);
+      if (opening.get('search') === '1' && opening.get('join') !== '1') document.body.classList.add('drawer-open', 'drawer-left-open', 'yat-left-search-mode');
       updateMode(mode);
       requestSearch(true);
     }

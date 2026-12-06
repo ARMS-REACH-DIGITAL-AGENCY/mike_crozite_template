@@ -10,7 +10,7 @@ const file = path.resolve(__dirname, '../src/lib/touchDrawerReset.ts');
 const js = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2021 } }).outputText;
 const out = { exports: {} };
 vm.runInNewContext(js, { exports: out.exports, URLSearchParams }, { filename: 'touchDrawerReset.js' });
-const { touchLoadDrawerClassesToClear: clear, linkedTeamSearchId } = out.exports;
+const { touchLoadDrawerClassesToClear: clear, linkedTeamSearchId, linkedGlobalSearch } = out.exports;
 
 for (const name of ['drawer-left-open','yat-left-search-mode']) {
   assert.ok(!clear('?teamSearch=2&utm_source=newsletter').includes(name),'Explicit team-search handoff survives mobile load');
@@ -19,6 +19,12 @@ for (const name of ['drawer-left-open','yat-left-search-mode']) {
 assert.equal(linkedTeamSearchId('?teamSearch=14045'),'14045');
 assert.equal(linkedTeamSearchId('?join=1&teamSearch=2'),null);
 assert.ok(clear('?teamSearch=2').includes('drawer-account-open'));
+// ?search=1 (Pete, Dec 6 2026): the outreach email opens the hub with Global Search open.
+assert.equal(linkedGlobalSearch('?search=1&utm_source=personal_outreach'), true);
+assert.equal(linkedGlobalSearch('?join=1&search=1'), false);
+assert.equal(linkedGlobalSearch('?search=0'), false);
+for (const name of ['drawer-left-open','yat-left-search-mode']) assert.ok(!clear('?search=1').includes(name),'Global search link survives mobile load');
+assert.ok(clear('?search=1').includes('drawer-account-open'));
 
 
 assert.ok(clear('').includes('drawer-account-open'), 'a plain load still closes the account drawer');
