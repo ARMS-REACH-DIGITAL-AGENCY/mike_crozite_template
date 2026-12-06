@@ -701,7 +701,7 @@ export default async function SchoolPage({
   const withDemo = (section: SponsorSection) => {
     const partners = sponsorCardsFor(String(resolvedHsid), section);
     if (schoolSponsorDemo?.mlb) {
-      if (schoolSponsorDemo.sections.includes(section)) return [schoolSponsorDemo];
+      if (schoolSponsorDemo.sections.includes(section)) return [schoolSponsorDemo, ...(localSponsorDemo && !localSponsorDemo.mlb && localSponsorDemo.sections.includes(section) ? [localSponsorDemo] : [])];
       // Local sponsor owns the Current Team slot; preserve other galleries.
       if (section === "current" && localSponsorDemo && !localSponsorDemo.mlb) return [localSponsorDemo];
       return partners;

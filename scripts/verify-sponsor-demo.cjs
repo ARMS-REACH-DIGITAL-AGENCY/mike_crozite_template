@@ -110,3 +110,7 @@ assert.ok(auth.includes("localOnly ? 'local' : 'preferred'"));
 assert.ok(page.includes("getSponsorDemoForSchool(String(resolvedHsid), true)"));
 assert.ok(page.includes('if (section === "current" && localSponsorDemo && !localSponsorDemo.mlb) return [localSponsorDemo]'));
 console.log('PASS assigned MLB sponsor cannot suppress independently published Current Team local sponsor');
+
+// Owner-approved exception: a local sponsor may coexist with the MLB sponsor in Active Alumni.
+assert.ok(page.includes('return [schoolSponsorDemo, ...(localSponsorDemo && !localSponsorDemo.mlb && localSponsorDemo.sections.includes(section) ? [localSponsorDemo] : [])]'));
+console.log('PASS active gallery supports MLB and local sponsor together');
