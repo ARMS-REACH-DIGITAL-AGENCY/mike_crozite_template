@@ -700,12 +700,14 @@ export default async function SchoolPage({
   const statusOf = (row: Record<string, unknown>) => row.status_label || row.status;
   const [schoolSponsorDemo, galleryAssignments] = await sponsorSelection;
   const withDemo = (section: SponsorSection) => {
-    // Exactly one card per gallery for the current defaults rollout. The
-    // future explicit Add option will be implemented separately.
-    const assigned = galleryAssignments.find(card => card.sections.includes(section));
-    if (assigned) return [assigned];
-    if (section === 'active') return schoolSponsorDemo?.mlb ? [schoolSponsorDemo] : [];
-    return sponsorCardsFor(String(resolvedHsid), section).slice(0, 1);
+    const eligible = galleryAssignments.filter(card => card.sections.includes(section));
+    const local = eligible.filter(card => card.schoolIds !== '*');
+    const global = eligible.filter(card => card.schoolIds === '*');
+    const replacement = local.find(card => card.placement !== 'add');
+    const defaultCard = global.find(card => card.placement !== 'add') ||
+      (section === 'active' ? (schoolSponsorDemo?.mlb ? schoolSponsorDemo : null) : sponsorCardsFor(String(resolvedHsid), section)[0]);
+    const selected = [replacement || defaultCard, ...local.filter(card => card.placement === 'add')].filter(Boolean);
+    return Array.from(new Map(selected.flatMap(card => card ? [[card.id, card] as const] : [])).values());
   };
   const activeSponsors = withDemo("active");
   const currentSponsors = withDemo("current");

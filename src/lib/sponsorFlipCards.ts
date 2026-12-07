@@ -12,6 +12,7 @@
 // SponsorCardPlacer keeps it there when the gallery scripts re-sort.
 
 import FANTASY_BRACKET_HSIDS from './fantasyBracketHsids.json';
+import type { Placement, SponsorDesign } from './sponsorCardDesign';
 
 export type SponsorSection = 'active' | 'current' | 'alltime';
 
@@ -37,6 +38,8 @@ export type SponsorFlipCard = {
   endsAt?: string;
   demo?: boolean;
   demoMessage?: string;
+  placement?: Placement;
+  design?: SponsorDesign;
   /** Optional MLB sponsor presentation data. Never a player identity. */
   mlb?: {
     teamId: number;

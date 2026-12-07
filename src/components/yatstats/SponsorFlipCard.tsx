@@ -10,6 +10,7 @@ import { useCallback, useState, type KeyboardEvent, type MouseEvent } from 'reac
 import type { SponsorFlipCard as Sponsor, SponsorSection } from '@/lib/sponsorFlipCards';
 import MlbSponsorCardFront from './MlbSponsorCardFront';
 import SponsorMlbCardBack from './SponsorMlbCardBack';
+import SponsorArtworkFace from './SponsorArtworkFace';
 
 export default function SponsorFlipCard({ sponsor, section, eager = false }: {
   sponsor: Sponsor; section: SponsorSection; eager?: boolean;
@@ -51,11 +52,11 @@ export default function SponsorFlipCard({ sponsor, section, eager = false }: {
       >
         <div className="yat-card-inner">
           <div className="yat-flip">
-            {sponsor.mlb ? <MlbSponsorCardFront sponsor={sponsor} eager={eager}/> : <div className="yat-face yat-front yat-sponsor-face">
+            {sponsor.mlb ? <MlbSponsorCardFront sponsor={sponsor} eager={eager}/> : sponsor.design ? <SponsorArtworkFace image={sponsor.frontImage} alt={sponsor.frontAlt} design={sponsor.design.front} side="front" eager={eager}/> : <div className="yat-face yat-front yat-sponsor-face">
               {sponsor.frontImage ? <img src={sponsor.frontImage} alt={sponsor.frontAlt} loading={eager ? 'eager' : 'lazy'} decoding="async" /> : <div className="yat-sponsor-demo-art"><small>YAT?STATS</small><strong>{sponsor.sponsorName}</strong><span>PARTNER CARD</span></div>}
               <span className="yat-sponsor-badge">{sponsor.demo ? 'DEMO' : 'FOUNDING PARTNER'}</span>
             </div>}
-            {sponsor.mlb ? <SponsorMlbCardBack key={sponsor.mlb.teamId} sponsor={sponsor} visible={flipped} onFlipBack={toggle}/> : <div className="yat-face yat-back yat-sponsor-face">
+            {sponsor.mlb ? <SponsorMlbCardBack key={sponsor.mlb.teamId} sponsor={sponsor} visible={flipped} onFlipBack={toggle}/> : sponsor.design ? <SponsorArtworkFace image={sponsor.backImage} alt={sponsor.backAlt} design={sponsor.design.back} side="back" url={url}/> : <div className="yat-face yat-back yat-sponsor-face">
               {sponsor.backImage ? <img src={sponsor.backImage} alt={sponsor.backAlt} loading="lazy" decoding="async" /> : <div className="yat-sponsor-demo-art is-back"><small>{sponsor.sponsorName}</small><strong>{sponsor.demoMessage || 'Supporting hometown baseball'}</strong>{url && <span>LEARN MORE</span>}</div>}
               {url && (
                 <a className="yat-sponsor-cta" href={url} target="_blank" rel="noopener sponsored"

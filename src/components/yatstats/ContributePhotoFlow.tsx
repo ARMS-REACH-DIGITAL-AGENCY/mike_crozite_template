@@ -20,6 +20,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { auth } from '@/lib/firebase';
 import FanConfirm from '@/components/yatstats/FanConfirm';
+import { Fragment } from 'react';
+import SponsorDemoForm from '@/components/yatstats/SponsorDemoForm';
 import PhotoCropper from '@/components/yatstats/PhotoCropper';
 import ContributeProof from '@/components/yatstats/ContributeProof';
 import ContributeSearch from '@/components/yatstats/ContributeSearch';
@@ -49,6 +51,7 @@ type HeroSlot = ExistingHero & { canEdit:boolean };
 
 export default function ContributePhotoFlow({
   hubSchool,
+  sponsorAllowed = false,
   signedIn,
   email,
   initialPlayer,
@@ -57,6 +60,7 @@ export default function ContributePhotoFlow({
   onClose,
 }: {
   hubSchool: ContributeSchool | null;
+  sponsorAllowed?: boolean;
   signedIn: boolean;
   email?: string;
   initialPlayer?: ContributePlayer | null;
@@ -65,6 +69,7 @@ export default function ContributePhotoFlow({
   onClose: () => void;
 }) {
   const router = useRouter();
+  const [sponsorMode,setSponsorMode] = useState(false);
   // 1. The picture
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState('');
@@ -520,6 +525,7 @@ export default function ContributePhotoFlow({
   const needsSeason = Boolean(type?.asks === 'season' && main && pick === 'player');
   const sending = stage === 'sending';
 
+  if (sponsorMode && sponsorAllowed && hubSchool) return <div className="ypf-flow"><button type="button" className="ycd-link" onClick={()=>setSponsorMode(false)}>Back to photo options</button><SponsorDemoForm hsid={hubSchool.hsid} schoolName={hubSchool.name}/></div>;
   return (
     <div className="ypf-flow">
       {manageHeroMode && (
@@ -732,10 +738,13 @@ export default function ContributePhotoFlow({
         <div className="ycd-label"><span className="ycd-step">2</span> Where will this image go?</div>
         <div className="ypf-types" role="radiogroup" aria-label="Purpose">
           {PHOTO_TYPES.map((t) => (
+            <Fragment key={t.id}>
+            {t.id === 'other_photo' && sponsorAllowed && hubSchool && <label className="ypf-type"><input type="radio" name="ypf-type" checked={false} onChange={()=>setSponsorMode(true)}/><span><b>SPONSOR FLIP CARD</b><small>CREATE OR EDIT SPONSOR ARTWORK</small></span></label>}
             <label className={`ypf-type${purpose === t.id ? ' is-on' : ''}`} key={t.id}>
               <input type="radio" name="ypf-type" checked={purpose === t.id} onChange={() => choosePurpose(t.id)} />
               <span><b>{t.label}</b><small>{t.prefix}{t.id === 'team_logo' ? ' · COLLEGE OR PRO TEAM LOGO' : t.id === 'school_logo' ? ' · HIGH SCHOOL CREST' : ''}</small>{purpose === t.id ? <small>{t.spec}</small> : null}</span>
             </label>
+            </Fragment>
           ))}
         </div>
       </section> : null}
