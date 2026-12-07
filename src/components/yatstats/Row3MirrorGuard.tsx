@@ -303,9 +303,8 @@ function syncSponsorSlot(stripInner: HTMLElement, sectionKey: string, visibleCar
   const image = slot.querySelector<HTMLImageElement>('img');
   if (image && image.getAttribute('src') !== logo) { image.style.visibility = ''; image.src = logo; }
   const label = slot.querySelector<HTMLElement>('.gallery-slot-name-overlay');
-  // Full club name is accessible; the small caption follows the surname rail.
-  const shortName = teamName.split(' ').at(-1)?.toUpperCase() || teamName.toUpperCase();
-  if (label && label.textContent !== shortName) label.textContent = shortName;
+  // All MLB partners share one visible caption; keep the club name accessible.
+  if (label && label.textContent !== 'Partner') label.textContent = 'Partner';
   const preceding = visibleCards.filter(player => !!(player.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING)).length;
   // Players have integer visual orders; an appended sponsor with the same
   // order as the preceding player appears immediately after that player.
