@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   pilot:
-    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Repair outreach gallery captures with Trinity pilot and verify 85 unobstructed galleries'
+    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Recapture live Active Alumni galleries for coach outreach and verify S3 images'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -19,7 +19,7 @@ jobs:
       AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
       HSIDS: '1959'
-      CAPTURE_KINDS: alltime
+      CAPTURE_KINDS: active
       UPLOAD: 'true'
     steps:
       - uses: actions/checkout@v4
@@ -32,21 +32,21 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/coach-outreach" --no-package-lock --no-audit --no-fund playwright@1.58.2 @aws-sdk/client-s3@3.955.0 pg@8.20.0 sharp@0.34.5
           cp scripts/coach-outreach-capture.mjs "$RUNNER_TEMP/coach-outreach/"
           "$RUNNER_TEMP/coach-outreach/node_modules/.bin/playwright" install --with-deps chromium
-      - name: Repair Trinity and verify unobstructed gallery
+      - name: Capture Trinity Active Alumni and verify unobstructed gallery
         run: |
           node "$RUNNER_TEMP/coach-outreach/coach-outreach-capture.mjs"
           node --input-type=module <<'JS'
           import {readFile} from 'node:fs/promises';
           const rows=JSON.parse(await readFile('outreach-proof/manifest.json','utf8'));
           const img=rows[0]?.images?.[0];
-          const res=await fetch('https://yatstats-assets.s3.us-west-2.amazonaws.com/coach-outreach/v3/1959/alltime.jpg?v=4',{method:'HEAD',signal:AbortSignal.timeout(15000)});
-          if(rows.length!==1||String(rows[0].hsid)!=='1959'||img?.captureVersion!=='v4-gallery'||!res.ok||res.headers.get('x-amz-meta-captureversion')!=='v4-gallery'||res.headers.get('x-amz-meta-splash')!=='absent'||Number(res.headers.get('x-amz-meta-visiblecards'))<3)throw Error('Trinity gallery repair gate failed');
-          console.log('TRINITY_GALLERY_REPAIR_VERIFIED',res.headers.get('x-amz-meta-visiblecards'));
+          const res=await fetch('https://yatstats-assets.s3.us-west-2.amazonaws.com/coach-outreach/v3/1959/active.jpg?v=5',{method:'HEAD',signal:AbortSignal.timeout(15000)});
+          if(rows.length!==1||String(rows[0].hsid)!=='1959'||img?.captureVersion!=='v5-active'||!res.ok||res.headers.get('x-amz-meta-captureversion')!=='v5-active'||res.headers.get('x-amz-meta-splash')!=='absent'||Number(res.headers.get('x-amz-meta-visiblecards'))<3)throw Error('Trinity gallery repair gate failed');
+          console.log('TRINITY_ACTIVE_GALLERY_VERIFIED',res.headers.get('x-amz-meta-visiblecards'));
           JS
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: trinity-corrected-gallery-proof
+          name: trinity-active-gallery-proof
           path: outreach-proof/
           if-no-files-found: error
   capture:
@@ -91,7 +91,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: outreach-v4-shard-${{ matrix.shard }}
+          name: outreach-v5-shard-${{ matrix.shard }}
           path: outreach-proof/
           if-no-files-found: error
           retention-days: 14
@@ -108,7 +108,7 @@ jobs:
           node-version: '22'
       - uses: actions/download-artifact@v4
         with:
-          pattern: outreach-v4-shard-*
+          pattern: outreach-v5-shard-*
           path: shards
       - name: Verify exact school manifest and all 170 public S3 image URLs
         shell: bash
@@ -125,7 +125,7 @@ jobs:
           let failures=[],verified=[];
           for(const hsid of expected){
             const row=matched.get(hsid);
-            for(const kind of ['alltime','bracket']){
+            for(const kind of ['active','bracket']){
               const image=row?.images?.find(i=>i.kind===kind);
               const url=base+hsid+'/'+kind+'.jpg';
               if(!image||image.url!==url||!['captured','skipped'].includes(image.status)){
@@ -133,10 +133,10 @@ jobs:
                 continue;
               }
               try{
-                const res=await fetch(kind==='alltime'?url+'?v=4':url,{method:'HEAD',signal:AbortSignal.timeout(15000)});
+                const res=await fetch(kind==='active'?url+'?v=5':url,{method:'HEAD',signal:AbortSignal.timeout(15000)});
                 if(!res.ok||res.headers.get('content-type')!=='image/jpeg'||Number(res.headers.get('content-length'))<15000)throw Error('Invalid public image: '+res.status);
-                if(kind==='alltime'&&(image.captureVersion!=='v4-gallery'||res.headers.get('x-amz-meta-captureversion')!=='v4-gallery'||res.headers.get('x-amz-meta-splash')!=='absent'||Number(res.headers.get('x-amz-meta-visiblecards'))<3))throw Error('Gallery not repaired or obstructed');
-                verified.push({hsid,school:row.school,kind,url,bytes:Number(res.headers.get('content-length')),captureVersion:res.headers.get('x-amz-meta-captureversion'),visibleCards:kind==='alltime'?Number(res.headers.get('x-amz-meta-visiblecards')):null});
+                if(kind==='active'&&(image.captureVersion!=='v5-active'||res.headers.get('x-amz-meta-captureversion')!=='v5-active'||res.headers.get('x-amz-meta-splash')!=='absent'||Number(res.headers.get('x-amz-meta-visiblecards'))<3))throw Error('Active gallery not current or obstructed');
+                verified.push({hsid,school:row.school,kind,url,bytes:Number(res.headers.get('content-length')),captureVersion:res.headers.get('x-amz-meta-captureversion'),visibleCards:kind==='active'?Number(res.headers.get('x-amz-meta-visiblecards')):null});
               }catch(e){failures.push({hsid,kind,error:String(e)});}
             }
           }
@@ -149,7 +149,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: outreach-v4-verified-manifest
+          name: outreach-v5-verified-manifest
           path: verified/
           if-no-files-found: error
           retention-days: 30
