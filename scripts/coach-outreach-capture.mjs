@@ -10,9 +10,9 @@ const region=process.env.YATSTATS_AWS_REGION||'us-west-2';
 const shortName = name => name.split(' (')[0].replace(/\bPreparatory\b/gi,'Prep').replace(/\s+High School$/i,'').replace(/\s+Prep School$/i,' Prep').trim();
 const prefix='coach-outreach/v3/';
 const upload=process.env.UPLOAD==='true';
-const kinds=(process.env.CAPTURE_KINDS||'alltime,bracket').split(',');
-if(!kinds.length||kinds.some(k=>!['alltime','bracket'].includes(k))||new Set(kinds).size!==kinds.length)throw Error('Invalid capture kinds');
-const version=kind=>kind==='alltime'?'v4-gallery':'v3';
+const kinds=(process.env.CAPTURE_KINDS||'active,bracket').split(',');
+if(!kinds.length||kinds.some(k=>!['active','bracket'].includes(k))||new Set(kinds).size!==kinds.length)throw Error('Invalid capture kinds');
+const version=kind=>kind==='active'?'v5-active':'v3';
 const selection=(process.env.HSIDS||'5004').trim();
 if(selection!=='all'&&!/^\d+(,\d+)*$/.test(selection)) throw Error('HSIDS must be all or comma-separated numeric IDs');
 const s3=new S3Client({region});
@@ -44,8 +44,8 @@ async function assertUnobstructed(page,kind){
    const splash=document.querySelector('#yatSplash');
    const css=splash&&getComputedStyle(splash);
    const splashVisible=!!(splash&&css.display!=='none'&&css.visibility!=='hidden'&&Number(css.opacity)>0.01&&splash.getBoundingClientRect().width>0&&splash.getBoundingClientRect().height>0);
-   const section=document.querySelector(kind==='alltime'?'#sec-alltime':'#sec-fantasy');
-   const cards=kind==='alltime'?[...document.querySelectorAll('#alltime-grid .yat-card[data-playerid]')]:[];
+   const section=document.querySelector(kind==='active'?'#sec-active':'#sec-fantasy');
+   const cards=kind==='active'?[...document.querySelectorAll('#active-grid .yat-card[data-playerid]')]:[];
    const visibleCards=cards.filter(card=>{
      const r=card.getBoundingClientRect();
      const x=r.x+r.width/2,y=r.y+r.height/2;
@@ -53,9 +53,9 @@ async function assertUnobstructed(page,kind){
      const top=document.elementFromPoint(x,y);
      return top&&(top===card||card.contains(top));
    });
-   return {splashVisible,sectionVisible:!!(section&&getComputedStyle(section).display!=='none'&&section.getBoundingClientRect().height>0),visiblePlayerCards:visibleCards.length,playerIds:visibleCards.slice(0,8).map(c=>c.getAttribute('data-playerid')),loading:kind==='alltime'&&!!document.querySelector('#alltime-grid .yat-gallery-loading')};
+   return {splashVisible,sectionVisible:!!(section&&getComputedStyle(section).display!=='none'&&section.getBoundingClientRect().height>0),visiblePlayerCards:visibleCards.length,playerIds:visibleCards.slice(0,8).map(c=>c.getAttribute('data-playerid')),loading:kind==='active'&&!!document.querySelector('#active-grid .yat-gallery-loading')};
  },kind);
- if(proof.splashVisible||!proof.sectionVisible||proof.loading||(kind==='alltime'&&proof.visiblePlayerCards<3))throw Error('Unobstructed capture gate failed: '+JSON.stringify(proof));
+ if(proof.splashVisible||!proof.sectionVisible||proof.loading||(kind==='active'&&proof.visiblePlayerCards<3))throw Error('Unobstructed capture gate failed: '+JSON.stringify(proof));
  return proof;
 }
 async function capture(s,kind){
@@ -69,16 +69,21 @@ async function capture(s,kind){
  if(u.protocol!=='https:'||!u.hostname.endsWith('.yatstats.com'))throw Error('Unexpected school URL');
  // Match the existing server and client splash-cookie contract before navigation.
  await context.addCookies([{name:'yat_splash_seen',value:'1',url:u.origin+'/'},{name:'yat_ga_internal',value:'1',url:u.origin+'/'}]);
- if(kind==='alltime'){u.searchParams.set('view','alltime');u.hash='sec-alltime';}else u.hash='sec-fantasy';
+ if(kind==='active'){u.searchParams.delete('view');u.hash='sec-active';}else u.hash='sec-fantasy';
  const response=await page.goto(u.href,{waitUntil:'domcontentloaded',timeout:90000});
  if(!response?.ok()||new URL(page.url()).hostname!==u.hostname)throw Error('Wrong or failed school page');
- const section=page.locator(kind==='alltime'?'#sec-alltime':'#sec-fantasy');
+ const section=page.locator(kind==='active'?'#sec-active':'#sec-fantasy');
  await section.waitFor({state:'visible',timeout:90000});
  await page.locator('#yatSplash').waitFor({state:'hidden',timeout:30000});
  await page.waitForFunction(()=>document.documentElement.classList.contains('light-theme')&&document.body.classList.contains('light-theme'),{},{timeout:15000});
- if(kind==='alltime'){
- await section.locator('#alltime-grid .yat-card[data-playerid]:visible').first().waitFor({timeout:90000});
- await section.locator('#alltime-grid .yat-card[data-playerid]:visible').first().scrollIntoViewIfNeeded();
+ if(kind==='active'){
+ await section.locator('#active-grid .yat-card[data-playerid]:visible').first().waitFor({timeout:90000});
+ const sponsor=section.locator('#active-grid > [data-sponsor-wrap="active"][data-sponsor-mlb-team-id]');
+ await sponsor.first().waitFor({state:'attached',timeout:45000});
+ const mlbId=await sponsor.first().getAttribute('data-sponsor-mlb-team-id');
+ if(!/^\d+$/.test(mlbId||''))throw Error('MLB sponsor is not live for '+s.hsid);
+ console.log('ACTIVE_MLB_SPONSOR '+JSON.stringify({hsid:s.hsid,mlbId}));
+ await section.locator('#active-grid .yat-card[data-playerid]:visible').first().scrollIntoViewIfNeeded();
  }else{
  const team=section.locator('.yfp-green-row.me:visible .yfp-green-team').first();
  await team.waitFor({timeout:90000});
@@ -103,7 +108,7 @@ async function capture(s,kind){
  const jpg=await sharp(raw).resize({width:1920,withoutEnlargement:true}).jpeg({quality:88,mozjpeg:true}).toBuffer();
  if(jpg.length<15000)throw Error('Capture unexpectedly small');
  await writeFile(out+'/'+s.hsid+'-'+kind+'.jpg',jpg);
- if(upload){await s3.send(new PutObjectCommand({Bucket:bucket,Key:key,Body:jpg,ContentType:'image/jpeg',CacheControl:kind==='alltime'?'public,max-age=300':'public,max-age=86400',Metadata:{captureversion:version(kind),hsid:String(s.hsid),...(kind==='alltime'?{visiblecards:String(proof.visiblePlayerCards),splash:'absent'}:{})}}));await publicCheck(key);}
+ if(upload){await s3.send(new PutObjectCommand({Bucket:bucket,Key:key,Body:jpg,ContentType:'image/jpeg',CacheControl:kind==='active'?'public,max-age=300':'public,max-age=86400',Metadata:{captureversion:version(kind),hsid:String(s.hsid),...(kind==='active'?{visiblecards:String(proof.visiblePlayerCards),splash:'absent'}:{})}}));await publicCheck(key);}
  return {kind,url:upload?publicUrl(key):null,status:'captured',bytes:jpg.length,captureVersion:version(kind),proof};
  }finally{await context.close();}
 }
