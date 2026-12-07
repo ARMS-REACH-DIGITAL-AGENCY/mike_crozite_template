@@ -21,7 +21,7 @@ type AssignmentRow = {hsid:string|null;gallery:string;graphics:Record<string,unk
 const registryFields = 'id::text, hsid, sponsor_name, message, destination_url, front_key, back_key, mlb_team_id';
 const registryId = (value:string) => /^SPR\d{6,}$/.test(value) ? value.slice(3).replace(/^0+(?=\d)/,'') : '';
 const canWrite = async () => {
-  // Preview is an approval/proof environment, never a writer to the live database.
+  // Only the live deployment can publish; the authenticated publisher's submit is authorization.
   if(process.env.VERCEL_ENV==='preview') return false;
   const result=await query("SELECT to_regclass('public.sponsor_gallery_cards_one_active_assignment') IS NOT NULL AND to_regclass('public.sponsor_gallery_cards_one_active_replacement') IS NOT NULL AND to_regclass('public.sponsor_gallery_demos_one_active_mlb') IS NOT NULL AS ready");
   return result.rows[0]?.ready===true;
@@ -68,11 +68,10 @@ export async function POST(req: NextRequest) {
   if (!isSponsorDemoAdmin(who) || !who) return fail('Administrator permission required.',403);
   try {
     const form=await req.formData();
-    const dryRun=process.env.VERCEL_ENV==='preview'||form.get('dryRun')==='yes';
-    if(!dryRun&&!(await canWrite()))return fail('Publishing requires the reviewed production migration.',409);
+    if(!(await canWrite()))return fail('Publishing is unavailable in this environment. Use the live website.',409);
     const action=String(form.get('action')||'');
     const existing=registryId(String(form.get('id')||''));
-    if(form.get('approved')!=='yes'|| !['create','edit','edit-mlb-image','edit-artwork'].includes(action) || (action!=='create'&&!existing))return fail('Review and approve the sponsor proof first.');
+    if(!['create','edit','edit-mlb-image','edit-artwork'].includes(action) || (action!=='create'&&!existing) || (action==='create'&&existing))return fail('Invalid sponsor action or Sponsor ID.');
     const hsid=String(form.get('hsid')||'');
     const name=String(form.get('name')||'').trim();
     const message=String(form.get('message')||'').trim();
@@ -90,7 +89,7 @@ export async function POST(req: NextRequest) {
     const placements=raw&&typeof raw==='object'?raw as Record<string,unknown>:{};
     const chosen=SPONSOR_SECTIONS.filter(g=>placements[g]==='add'||placements[g]==='replace');
     const design=readSponsorDesign(rawDesign);
-    if(action!=='edit-mlb-image'&&action!=='edit-artwork'&&(!chosen.length||!design))return fail('Select at least one gallery and preview both card faces.');
+    if(action!=='edit-mlb-image'&&action!=='edit-artwork'&&(!chosen.length||!design))return fail('Select at least one gallery.');
     let front:Buffer|null,back:Buffer|null;
     try{[front,back]=await Promise.all([artwork(form.get('front')),artwork(form.get('back'))]);}catch(error){return fail(error instanceof Error?error.message:'Invalid artwork.');}
     if(action==='edit-mlb-image'&&(!front||back))return fail('Choose a new MLB front image only.');
@@ -99,7 +98,6 @@ export async function POST(req: NextRequest) {
     const frontKey=front?key+'/front.webp':previous?.front_key||null;
     const backKey=back?key+'/back.webp':previous?.back_key||null;
     if(action==='create'&&(!frontKey||!backKey))return fail('A front and back image are required for a new card.');
-    if(dryRun)return reply({ok:true,dryRun:true,sprid:existing?sponsorDemoId(existing):null,frontChanged:Boolean(front),backChanged:Boolean(back)});
     if(front&&frontKey)await storeSponsorDemoArt(frontKey,front);
     if(back&&backKey)await storeSponsorDemoArt(backKey,back);
     const result=await writerIndyGameTransaction(async(tx)=>{
