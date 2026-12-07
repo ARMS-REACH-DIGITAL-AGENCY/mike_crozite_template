@@ -51,7 +51,7 @@ export async function GET(req: NextRequest) {
 
 async function artwork(value: FormDataEntryValue | null): Promise<Buffer | null> {
   if (!value || typeof value === 'string' || value.size === 0) return null;
-  if (value.size > MAX_FILE || !['image/jpeg', 'image/png', 'image/webp'].includes(value.type)) {
+  if (value.size > MAX_FILE) {
     throw new Error('Use JPG, PNG or WebP artwork up to 1.5 MB per side.');
   }
   const image = sharp(Buffer.from(await value.arrayBuffer()), { limitInputPixels: 16000000, failOn: 'error' });
@@ -66,12 +66,13 @@ async function artwork(value: FormDataEntryValue | null): Promise<Buffer | null>
 export async function POST(req: NextRequest) {
   const who=await identifyContributor(req).catch(()=>null);
   if (!isSponsorDemoAdmin(who) || !who) return fail('Administrator permission required.',403);
-  if(!(await canWrite()))return fail('Proof only: publishing requires the reviewed production migration.',409);
   try {
     const form=await req.formData();
+    const dryRun=process.env.VERCEL_ENV==='preview'||form.get('dryRun')==='yes';
+    if(!dryRun&&!(await canWrite()))return fail('Publishing requires the reviewed production migration.',409);
     const action=String(form.get('action')||'');
     const existing=registryId(String(form.get('id')||''));
-    if(form.get('approved')!=='yes'|| !['create','edit','edit-mlb-image'].includes(action) || (action!=='create'&&!existing))return fail('Review and approve the sponsor proof first.');
+    if(form.get('approved')!=='yes'|| !['create','edit','edit-mlb-image','edit-artwork'].includes(action) || (action!=='create'&&!existing))return fail('Review and approve the sponsor proof first.');
     const hsid=String(form.get('hsid')||'');
     const name=String(form.get('name')||'').trim();
     const message=String(form.get('message')||'').trim();
@@ -89,14 +90,16 @@ export async function POST(req: NextRequest) {
     const placements=raw&&typeof raw==='object'?raw as Record<string,unknown>:{};
     const chosen=SPONSOR_SECTIONS.filter(g=>placements[g]==='add'||placements[g]==='replace');
     const design=readSponsorDesign(rawDesign);
-    if(action!=='edit-mlb-image'&&(!chosen.length||!design))return fail('Select at least one gallery and preview both card faces.');
+    if(action!=='edit-mlb-image'&&action!=='edit-artwork'&&(!chosen.length||!design))return fail('Select at least one gallery and preview both card faces.');
     let front:Buffer|null,back:Buffer|null;
     try{[front,back]=await Promise.all([artwork(form.get('front')),artwork(form.get('back'))]);}catch(error){return fail(error instanceof Error?error.message:'Invalid artwork.');}
     if(action==='edit-mlb-image'&&(!front||back))return fail('Choose a new MLB front image only.');
+    if(action==='edit-artwork'&&!front&&!back)return fail('Choose at least one new image.');
     const key='sponsor-demos/'+randomUUID();
     const frontKey=front?key+'/front.webp':previous?.front_key||null;
     const backKey=back?key+'/back.webp':previous?.back_key||null;
-    if(action!=='edit-mlb-image'&&(!frontKey||!backKey))return fail('A front and back image are required for a new card.');
+    if(action==='create'&&(!frontKey||!backKey))return fail('A front and back image are required for a new card.');
+    if(dryRun)return reply({ok:true,dryRun:true,sprid:existing?sponsorDemoId(existing):null,frontChanged:Boolean(front),backChanged:Boolean(back)});
     if(front&&frontKey)await storeSponsorDemoArt(frontKey,front);
     if(back&&backKey)await storeSponsorDemoArt(backKey,back);
     const result=await writerIndyGameTransaction(async(tx)=>{
@@ -105,6 +108,14 @@ export async function POST(req: NextRequest) {
         const changed=await tx('UPDATE public.sponsor_gallery_demos SET front_key=$2 WHERE id=$1::bigint AND active AND mlb_team_id IS NOT NULL AND front_key IS NOT DISTINCT FROM $3 RETURNING id::text',[existing,frontKey,previous!.front_key]);
         if(!changed.rows.length)throw Error('Sponsor changed. Reload the proof and try again.');
         return {id:existing,affected:[previous!.hsid],mlb:true};
+      }
+      if(action==='edit-artwork'){
+        // A one-sided artwork update must not recreate the sponsor, change text/design,
+        // or modify any gallery assignments. Update only the selected asset keys.
+        const changed=await tx('UPDATE public.sponsor_gallery_demos SET front_key=$2,back_key=$3 WHERE id=$1::bigint AND active AND mlb_team_id IS NULL AND front_key IS NOT DISTINCT FROM $4 AND back_key IS NOT DISTINCT FROM $5 RETURNING id::text',[existing,frontKey,backKey,previous!.front_key,previous!.back_key]);
+        if(!changed.rows.length)throw Error('Sponsor changed. Reload the proof and try again.');
+        const affected=await tx('UPDATE public.sponsor_gallery_cards SET front_key=CASE WHEN $4 THEN $2 ELSE front_key END,back_key=CASE WHEN $5 THEN $3 ELSE back_key END WHERE active AND legacy_demo_id=$1::bigint RETURNING hsid',[existing,frontKey,backKey,Boolean(front),Boolean(back)]);
+        return {id:existing,affected:[previous!.hsid,...affected.rows.map(r=>r.hsid?String(r.hsid):'')],mlb:false};
       }
       let id=existing;
       if(action==='create'){

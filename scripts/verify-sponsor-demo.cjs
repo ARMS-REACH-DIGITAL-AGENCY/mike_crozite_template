@@ -149,3 +149,17 @@ assert.doesNotMatch(route,/UPDATE public\.sponsor_gallery_demos SET active=false
 assert.match(read('migrations/20261206_sponsor_manager_assignments.sql'),/sponsor_gallery_cards_one_active_assignment/);
 assert.doesNotMatch(read('migrations/20261206_sponsor_manager_assignments.sql'),/CREATE TABLE/i);
 console.log('PASS explicit add/replace, existing identity edit and proof-only preview guards');
+
+const prepare=read('src/lib/prepareSponsorImage.ts');
+assert.match(prepare,/WEBP/);
+assert.match(prepare,/canvas\.toBlob/);
+assert.match(manager,/prepareSponsorImage\(file\)/);
+assert.match(manager,/uploadBlocked/);
+assert.match(manager,/Baseball card text/);
+assert.match(manager,/Position \/ status/);
+assert.match(manager,/Approve & test submission/);
+assert.ok(route.indexOf('if(dryRun)return reply')<route.indexOf('await storeSponsorDemoArt('),'Preview submission must never write artwork or database records');
+assert.match(route,/action==='edit-artwork'/);
+assert.match(route,/SET front_key=\$2,back_key=\$3 WHERE id=\$1::bigint/);
+assert.match(route,/CASE WHEN \$4 THEN \$2 ELSE front_key END/);
+console.log('PASS actual file normalization, front-only editing and safe preview submit guards');

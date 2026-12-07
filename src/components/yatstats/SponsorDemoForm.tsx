@@ -1,5 +1,6 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { prepareSponsorImage } from '@/lib/prepareSponsorImage';
 import { auth } from '@/lib/firebase';
 import ContributeSearch from './ContributeSearch';
 import SponsorArtworkFace from './SponsorArtworkFace';
@@ -12,7 +13,7 @@ type Entry={id:string;name:string;mlb:boolean};
 type Existing={id:string;name:string;message:string;destination:string;frontImage:string;backImage:string;school:ContributeSchool|null;mlb?:Sponsor['mlb'];mlbTeamId:number|null;assignments:{hsid:string|null;gallery:SponsorSection;placement:Placement}[];design?:SponsorDesign};
 const labels={active:'Active Alumni',alltime:'All-Time Alumni',current:'2027 Current Team'};
 const defaults={active:'MLB mascot',alltime:'No Errors Sports',current:'PCMP / AW Sales'};
-const textFields=[['name','Primary name'],['secondary','Secondary name'],['description','Description / affiliation'],['chip1','Chip 1'],['chip2','Chip 2'],['chip3','Chip 3'],['heading','Promotional heading'],['message','Promotional message'],['cta','CTA button text'],['designation','Partner designation']] as const;
+const textFields=[['name','Name'],['secondary','Team / business name'],['description','Organization / affiliation'],['chip1','Position / status'],['chip2','Level'],['chip3','Class year / other chip'],['heading','Right-side heading (e.g. NEXT GAME)'],['message','Right-side details'],['cta','Flip / CTA button text'],['designation','Partner designation']] as const;
 const controls=[['imageX','Image horizontal',0,100],['imageY','Image vertical',0,100],['zoom','Image zoom',100,200],['leftX','Left text horizontal',-30,30],['leftY','Left text vertical',-30,30],['rightX','Right text horizontal',-30,30],['rightY','Right text vertical',-30,30]] as const;
 
 async function call(path:string,body?:FormData) {
@@ -48,10 +49,18 @@ export default function SponsorDemoForm({hsid,schoolName}:{hsid:string;schoolNam
   const [approved,setApproved]=useState(false);
   const [canPublish,setCanPublish]=useState(false);
   const [busy,setBusy]=useState(false);
+  const uploadVersion=useRef({front:0,back:0});
+  const [uploadState,setUploadState]=useState<{front:string;back:string}>({front:'',back:''});
+  const [uploadError,setUploadError]=useState<{front:string;back:string}>({front:'',back:''});
+  const baseline=useRef('');
+  const [submitted,setSubmitted]=useState(false);
   const [notice,setNotice]=useState<{text:string;error:boolean}|null>(null);
   const frontUrl=useFileUrl(front,originalFront),backUrl=useFileUrl(back,originalBack);
   const isMlb=Boolean(existing?.mlbTeamId);
-  const dirty=()=>{setProof(false);setApproved(false);setNotice(null);};
+  const dirty=()=>{setProof(false);setApproved(false);setNotice(null);setSubmitted(false);};
+  const clearUploads=()=>{uploadVersion.current.front++;uploadVersion.current.back++;setUploadState({front:'',back:''});setUploadError({front:'',back:''});};
+  const metadata=()=>JSON.stringify({school:school?.hsid,name,message,destination,assignments,design});
+  const imageOnly=Boolean(existing&&(front||back)&&metadata()===baseline.current);
   const fail=(error:unknown)=>setNotice({error:true,text:error instanceof Error?error.message:String(error)});
   useEffect(()=>{let live=true;call('').then(data=>{if(live)setCanPublish(Boolean(data.canPublish));}).catch(()=>{});return()=>{live=false;};},[]);
   useEffect(()=>{
@@ -60,7 +69,7 @@ export default function SponsorDemoForm({hsid,schoolName}:{hsid:string;schoolNam
     return()=>{live=false;window.clearTimeout(timer);};
   },[query,mode]);
   function reset(next:'create'|'edit'){
-    setMode(next);setExisting(null);setSchool({hsid,name:schoolName});setName('');setMessage('');setDestination('');setAssignments({});setDesign(blankDesign());setOriginalFront('');setOriginalBack('');setFront(null);setBack(null);setSide('front');dirty();
+    clearUploads();baseline.current='';setMode(next);setExisting(null);setSchool({hsid,name:schoolName});setName('');setMessage('');setDestination('');setAssignments({});setDesign(blankDesign());setOriginalFront('');setOriginalBack('');setFront(null);setBack(null);setSide('front');dirty();
   }
   function chooseSchool(s:ContributeSchool|null){
     setSchool(s);const next:Partial<Record<SponsorSection,Placement>>={};
@@ -68,35 +77,53 @@ export default function SponsorDemoForm({hsid,schoolName}:{hsid:string;schoolNam
     setAssignments(next);dirty();
   }
   async function load(id:string){
-    setBusy(true);dirty();
+    clearUploads();setBusy(true);dirty();
     try{
       const data=await call('?id='+encodeURIComponent(id));const sp=data.sponsor as Existing;
       setExisting(sp);setSchool(sp.school||{hsid,name:schoolName});setName(sp.name);setMessage(sp.message);setDestination(sp.destination);
       setOriginalFront(sp.frontImage);setOriginalBack(sp.backImage);setFront(null);setBack(null);setDesign(sp.design||blankDesign());
       const next:Partial<Record<SponsorSection,Placement>>={};for(const a of sp.assignments)if(a.hsid===(sp.school?.hsid||hsid))next[a.gallery]=a.placement;
       setAssignments(next);setSide('front');setCanPublish(Boolean(data.canPublish));
+      baseline.current=JSON.stringify({school:sp.school?.hsid||hsid,name:sp.name,message:sp.message,destination:sp.destination,assignments:next,design:sp.design||blankDesign()});
     }catch(error){fail(error);}finally{setBusy(false);}
   }
-  function chooseFile(which:'front'|'back',file:File|null){
-    dirty();if(file&&(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>1500*1024)){fail('Choose JPG, PNG or WebP up to 1.5 MB per side.');return;}
-    if(which==='front')setFront(file);else setBack(file);
+  async function chooseFile(which:'front'|'back',file:File|null){
+    const version=++uploadVersion.current[which];
+    dirty();setUploadError(old=>({...old,[which]:''}));
+    if(which==='front')setFront(null);else setBack(null);
+    if(!file){setUploadState(old=>({...old,[which]:''}));return;}
+    setUploadState(old=>({...old,[which]:'Preparing '+file.name}));
+    try{
+      const prepared=await prepareSponsorImage(file);
+      if(uploadVersion.current[which]!==version)return;
+      if(which==='front')setFront(prepared);else setBack(prepared);
+      setUploadState(old=>({...old,[which]:'New image selected: '+file.name}));
+    }catch(error){
+      if(uploadVersion.current[which]!==version)return;
+      setUploadState(old=>({...old,[which]:''}));
+      setUploadError(old=>({...old,[which]:error instanceof Error?error.message:'Image could not be prepared.'}));
+    }
   }
+  const preparing=Object.values(uploadState).some(s=>s.startsWith('Preparing '));
+  const uploadBlocked=preparing||Boolean(uploadError.front||uploadError.back);
   function changeFace<K extends keyof FaceDesign>(key:K,value:FaceDesign[K]){
     dirty();setDesign(old=>({...old,[side]:{...old[side],[key]:value}}));
   }
   async function publish(){
-    if(!proof||!approved||!canPublish||!school)return;
+    if(!proof||!approved||!school||uploadBlocked||submitted)return;
     setBusy(true);
     try{
-      const data=new FormData();data.set('action',isMlb?'edit-mlb-image':existing?'edit':'create');
+      const data=new FormData();data.set('action',isMlb?'edit-mlb-image':imageOnly?'edit-artwork':existing?'edit':'create');
+      if(!canPublish)data.set('dryRun','yes');
       data.set('id',existing?.id||'');data.set('hsid',school.hsid);data.set('name',name);data.set('message',message);data.set('destination',destination);
       data.set('assignments',JSON.stringify(assignments));data.set('design',JSON.stringify(design));data.set('approved','yes');
       if(front)data.set('front',front);if(back&&!isMlb)data.set('back',back);
       const result=await call('',data);
+      if(result.dryRun){setSubmitted(true);setNotice({error:false,text:'Preview submission validated. '+(result.sprid||'New sponsor')+' · '+(result.frontChanged?'new front accepted':'front retained')+' · '+(result.backChanged?'new back accepted':'back retained')+'. Nothing published to production.'});return;}
       setMode('edit');await load(result.sprid);setNotice({error:false,text:result.sprid+' saved. Existing Sponsor ID and unchanged artwork preserved.'});
     }catch(error){fail(error);}finally{setBusy(false);}
   }
-  const valid=Boolean(school&&name.trim()&&frontUrl&&(isMlb?front&&existing?.mlb:backUrl&&SPONSOR_SECTIONS.some(g=>assignments[g]))&&(!destination||/^https:\/\//i.test(destination)));
+  const valid=Boolean(!uploadBlocked&&school&&name.trim()&&(isMlb?front&&existing?.mlb:imageOnly?(front||back):frontUrl&&backUrl&&SPONSOR_SECTIONS.some(g=>assignments[g]))&&(!destination||/^https:\/\//i.test(destination)));
   const mlbProof=existing?.mlb&&existing?{id:existing.id,sponsorName:name,frontImage:frontUrl,backImage:backUrl,frontAlt:name,backAlt:name,schoolIds:[school?.hsid||hsid],sections:['active'] as SponsorSection[],mlb:existing.mlb}:null;
   return <div className="ycd-sponsor-manager">
     <div className="ycd-label">Sponsor Manager</div>
@@ -129,26 +156,27 @@ export default function SponsorDemoForm({hsid,schoolName}:{hsid:string;schoolNam
         <div className="ycd-field"><label className="ycd-label" htmlFor="sprName">Internal sponsor name</label><input id="sprName" value={name} maxLength={80} onChange={e=>{dirty();setName(e.target.value);}}/></div>
         <div className="ycd-field"><label className="ycd-label" htmlFor="sprLink">Website / call to action URL (optional)</label><input id="sprLink" value={destination} type="url" placeholder="https://" onChange={e=>{dirty();setDestination(e.target.value);}}/></div>
       </>}
-      <div className="ycd-field"><label className="ycd-label" htmlFor="sprFront">Front image {existing?'(leave blank to retain)':''}</label><input key={'front-'+(existing?.id||mode)} id="sprFront" type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>chooseFile('front',e.target.files?.[0]||null)}/></div>
-      {!isMlb&&<div className="ycd-field"><label className="ycd-label" htmlFor="sprBack">Back image {existing?'(leave blank to retain)':''}</label><input key={'back-'+(existing?.id||mode)} id="sprBack" type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>chooseFile('back',e.target.files?.[0]||null)}/></div>}
-      <p className="ycd-muted ycd-small">5×7 portrait; JPG, PNG or WebP; 1.5 MB max per side.</p>
+      <div className="ycd-field"><label className="ycd-label" htmlFor="sprFront">Front image {existing?'(leave blank to retain)':''}</label><input key={'front-'+(existing?.id||mode)} id="sprFront" type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>void chooseFile('front',e.target.files?.[0]||null)}/>{uploadState.front&&<p role="status">{uploadState.front}</p>}{uploadError.front&&<p role="alert" className="ycd-error">{uploadError.front} <button type="button" className="ycd-btn" onClick={()=>void chooseFile('front',null)}>Keep existing front</button></p>}</div>
+      {!isMlb&&<div className="ycd-field"><label className="ycd-label" htmlFor="sprBack">Back image {existing?'(leave blank to retain)':''}</label><input key={'back-'+(existing?.id||mode)} id="sprBack" type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>void chooseFile('back',e.target.files?.[0]||null)}/>{uploadState.back&&<p role="status">{uploadState.back}</p>}{uploadError.back&&<p role="alert" className="ycd-error">{uploadError.back} <button type="button" className="ycd-btn" onClick={()=>void chooseFile('back',null)}>Keep existing back</button></p>}</div>}
+      <p className="ycd-muted ycd-small">JPG, PNG or WebP. Automatically prepared at 5×7; leave either image blank to keep the existing side.</p>
       {!isMlb&&<>
         <div className="ycd-switch"><button type="button" className={side==='front'?'is-on':''} onClick={()=>setSide('front')}>Front</button><button type="button" className={side==='back'?'is-on':''} onClick={()=>setSide('back')}>Back</button></div>
-        <details><summary className="ycd-label">Optional text overlays · {side}</summary>{textFields.map(([key,label])=><div className="ycd-field" key={key}><label className="ycd-label" htmlFor={'spr-'+key}>{label}</label><input id={'spr-'+key} value={design[side][key]} maxLength={key==='message'?140:80} onChange={e=>changeFace(key,e.target.value)}/></div>)}</details>
-        <details><summary className="ycd-label">Adjust text and image placement</summary>{controls.map(([key,label,min,max])=><div className="ycd-field" key={key}><label htmlFor={'spr-'+key}>{label}: {design[side][key]}</label><input id={'spr-'+key} type="range" min={min} max={max} value={design[side][key]} onChange={e=>changeFace(key,Number(e.target.value))}/></div>)}</details>
+        <div className="ycd-field"><div className="ycd-label">Baseball card text · {side} (all optional)</div>{textFields.map(([key,label])=><div className="ycd-field" key={key}><label className="ycd-label" htmlFor={'spr-'+key}>{label}</label><input id={'spr-'+key} value={design[side][key]} maxLength={key==='message'?140:80} onChange={e=>changeFace(key,e.target.value)}/></div>)}</div>
+        <details><summary className="ycd-label">Adjust placement (optional)</summary>{controls.map(([key,label,min,max])=><div className="ycd-field" key={key}><label htmlFor={'spr-'+key}>{label}: {design[side][key]}</label><input id={'spr-'+key} type="range" min={min} max={max} value={design[side][key]} onChange={e=>changeFace(key,Number(e.target.value))}/></div>)}</details>
       </>}
       <div className="ycd-label">Live card proof</div>
       {isMlb?mlbProof&&<div style={{width:'min(100%,280px)',margin:'8px auto'}}><SponsorFlipCard sponsor={mlbProof} section="active" eager/></div>:
       <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:6,margin:'8px 0'}}>
-        {(['front','back'] as const).map(which=><div key={which}><div className="ycd-muted ycd-small">{which==='front'?'Front':'Back'}</div><div style={{position:'relative',aspectRatio:'5/7',overflow:'hidden',background:'#111'}}><SponsorArtworkFace image={which==='front'?frontUrl:backUrl} alt={name||'Sponsor proof'} design={design[which]} side={which} eager preview/></div></div>)}
+        {(['front','back'] as const).map(which=><div key={which}><div className="ycd-muted ycd-small">{which==='front'?'Front':'Back'} · {uploadError[which]?'upload failed':uploadState[which].startsWith('Preparing ')?'preparing':(which==='front'?front:back)?'NEW IMAGE':'Existing image'}</div><div style={{position:'relative',aspectRatio:'5/7',overflow:'hidden',background:'#111'}}>{uploadError[which]||uploadState[which].startsWith('Preparing ')?<div role="status" style={{color:'#fff',padding:8}}>{uploadError[which]?'Select a valid image to see its proof.':'Preparing new image…'}</div>:<SponsorArtworkFace image={which==='front'?frontUrl:backUrl} alt={name||'Sponsor proof'} design={design[which]} side={which} eager preview/>}</div></div>)}
       </div>}
       <button type="button" className="ycd-btn" disabled={!valid||busy} onClick={()=>{setProof(true);setApproved(false);}}>Review both sides and assignments</button>
       {proof&&<div className="ycd-field">
         <div className="ycd-label">{existing?'Update '+existing.id:'Create new Sponsor ID'} · {name}</div>
+        {imageOnly&&<p>{front?'Replace front':'Keep front'} · {back?'Replace back':'Keep back'} · All text and gallery assignments retained.</p>}
         {isMlb?<p>Update the shared MLB front image. All existing club assignments and ticket data remain unchanged.</p>:<><p>{school?.name} · {SPONSOR_SECTIONS.filter(g=>assignments[g]).map(g=>labels[g]+' ('+assignments[g]+')').join(', ')}</p><p className="ycd-muted ycd-small">Review the front and back above. Existing sponsor IDs and other school assignments are retained.</p></>}
         <label><input type="checkbox" checked={approved} onChange={e=>setApproved(e.target.checked)}/> I approve this proof and these assignments.</label>
-        <button type="button" className="ycd-btn ycd-btn-primary" disabled={!approved||!canPublish||busy} onClick={()=>void publish()}>{busy?'Saving…':existing?'Approve & update sponsor':'Approve & publish sponsor'}</button>
-        {!canPublish&&<p className="ycd-muted ycd-small">Preview only. Publishing is disabled until the approved production migration is active.</p>}
+        <button type="button" className="ycd-btn ycd-btn-primary" disabled={!approved||busy||uploadBlocked||submitted} onClick={()=>void publish()}>{busy?'Checking…':submitted?'Proof validated':!canPublish?'Approve & test submission':existing?'Approve & update sponsor':'Approve & publish sponsor'}</button>
+        {!canPublish&&<p className="ycd-muted ycd-small">This preview validates your submission without writing to the live website.</p>}
       </div>}
     </>}
     {notice&&<div role={notice.error?'alert':'status'} className={notice.error?'ycd-error':'ycd-muted'}>{notice.text}</div>}
