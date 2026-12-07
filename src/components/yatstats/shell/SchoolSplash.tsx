@@ -71,6 +71,7 @@ const SPLASH_CSS = `
 #yatSplash .yat-splash-credit{font-size:clamp(11px,2.6vw,15px);line-height:1.35}
 #yatSplash .yat-splash-compliments{font-weight:500}
 #yatSplash .yat-splash-partner-slot{display:flex;align-items:center;justify-content:center;height:clamp(42px,7vh,80px);margin:clamp(4px,1vh,10px) 0}
+#yatSplash .yat-splash-partner-link{display:flex;align-items:center;justify-content:center;height:100%}
 #yatSplash .yat-splash-partner{display:block;max-height:100%;max-width:min(58vw,340px);width:auto;object-fit:contain}
 #yatSplash .yat-splash-partner-name{font-weight:600;text-transform:uppercase}
 #yatSplash .yat-splash-city{margin-top:2px!important;font-size:clamp(9px,1.3vw,11px);font-weight:400;line-height:1.2;letter-spacing:.02em;color:rgba(255,255,255,.8)}
@@ -203,10 +204,15 @@ export default function SchoolSplash({ crestUrl, schoolName, location = '', part
       <div className="yat-splash-place yat-splash-place-credit yat-splash-credit" id="yatSplashSponsor" data-school={schoolId}>
         <p className="yat-splash-compliments">compliments of</p>
         <div className="yat-splash-partner-slot">
-          {partner ? (
+          {partner ? (partner.websiteUrl ? (
+            <a className="yat-splash-partner-link" href={partner.websiteUrl} target="_blank" rel="noopener">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img className="yat-splash-partner" src={partner.logoUrl} alt={partner.name} fetchPriority="high" />
+            </a>
+          ) : (
             // eslint-disable-next-line @next/next/no-img-element
             <img className="yat-splash-partner" src={partner.logoUrl} alt={partner.name} fetchPriority="high" />
-          ) : null}
+          )) : null}
         </div>
         
       </div>
