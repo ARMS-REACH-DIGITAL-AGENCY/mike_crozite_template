@@ -306,7 +306,6 @@ export default function MlbSponsorCardFront({sponsor,eager}:{sponsor:SponsorFlip
         }
       
       .yat-mlb-sponsor-front .yat-front-content{box-sizing:border-box;z-index:3}
-      .yat-mlb-sponsor-front .yat-sponsor-badge{top:calc(var(--yat-corner) + 3px);right:calc(var(--yat-corner) + 3px);z-index:4}
       .yat-mlb-sponsor-front .yat-sponsor-org-spacer{visibility:hidden}
       .yat-mlb-sponsor-front .yat-front-team-name{white-space:nowrap}
       .yat-mlb-sponsor-front .yat-front-name{overflow-wrap:anywhere}
