@@ -15,15 +15,15 @@ export default function SponsorArtworkFace({image,alt,design,side,eager=false,pr
       <div className={'yat-front-content'+(side==='back'?' yat-sponsor-design-back-content':'')}>
         <div className="yat-front-bottom-row">
           <div className="yat-front-left-meta" style={left}>
-            {design.name&&<div className={'yat-name yat-front-name'+(side==='back'?' ybm-name':'')}><span>{design.name}</span></div>}
+            {design.name&&<div className={'yat-name yat-front-name'+(side==='back'?' ybm-name':'')}><span>{design.name}</span>{design.lastName&&<span>{design.lastName}</span>}</div>}
             {design.secondary&&<div className={'yat-front-team-name'+(side==='back'?' ybm-team':'')}>{design.secondary}</div>}
             {design.description&&<div className="yat-front-org-name">{design.description}</div>}
             <div className="yat-front-chip-stack">{[design.chip1,design.chip2,design.chip3].filter(Boolean).map((v,i)=><span key={i} className="front-chip" style={{width:'fit-content'}}>{v}</span>)}</div>
           </div>
           <div className="yat-front-right-meta" style={right}>
             <div className="yat-front-next-game">
-              {design.heading&&<span className="front-chip">{design.heading}</span>}
-              {design.message&&<div className="yat-front-next-game-text"><span>{design.message}</span></div>}
+              {(design.heading||design.eventDate||design.message||design.eventTime)&&<span className="front-chip" style={{width:'fit-content'}}>{design.heading||'NEXT GAME'}</span>}
+              {(design.eventDate||design.message||design.eventTime)&&<div className="yat-front-next-game-text">{design.eventDate&&<span>{design.eventDate}</span>}{design.message&&<span>{design.message}</span>}{design.eventTime&&<span>{design.eventTime}</span>}</div>}
             </div>
             {design.cta&&(side==='back'&&url&&!preview?<a className="yat-front-flip-button" href={url} target="_blank" rel="noopener sponsored">{design.cta}</a>:<span className="yat-front-flip-button">{design.cta}</span>)}
           </div>
@@ -282,16 +282,16 @@ export default function SponsorArtworkFace({image,alt,design,side,eager=false,pr
           }
 
           .yat-sponsor-art-design .yat-front-bottom-row {
-            grid-template-columns: 1fr;
+            grid-template-columns: minmax(0, 1fr) minmax(60px, 34%);
             gap: 6px;
           }
 
           .yat-sponsor-art-design .yat-front-right-meta {
-            align-items: flex-start;
+            align-items: flex-end;
           }
 
           .yat-sponsor-art-design .yat-front-next-game {
-            display: none;
+            display: flex;
           }
 
           .yat-sponsor-art-design .yat-front-name {
@@ -306,9 +306,9 @@ export default function SponsorArtworkFace({image,alt,design,side,eager=false,pr
       .yat-sponsor-art-design{overflow:hidden;background:#0b0b0b;color:#fff;position:absolute;inset:0;container-type:inline-size;container-name:yat-front}
       .yat-sponsor-art-design .yat-sponsor-design-image{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
       .yat-sponsor-art-design .yat-front-content{position:relative;box-sizing:border-box;z-index:3}
-      .yat-sponsor-art-design .yat-front-name{overflow-wrap:anywhere;color:#fff}
-      .yat-sponsor-art-design .yat-front-flip-button{background:#8a1538;border:1px solid rgba(255,255,255,.38);white-space:normal;text-align:center;text-decoration:none}
-      .yat-sponsor-art-design .yat-front-next-game-text{display:flex;overflow-wrap:anywhere}
+      .yat-sponsor-art-design .yat-front-name{overflow-wrap:normal;color:#fff}
+      .yat-sponsor-art-design .yat-front-flip-button{background:#8a1538;border:1px solid rgba(255,255,255,.38);white-space:nowrap;text-align:center;text-decoration:none;overflow:hidden;text-overflow:ellipsis}
+      .yat-sponsor-art-design .yat-front-next-game-text{overflow-wrap:anywhere}
       .yat-sponsor-art-design .yat-sponsor-design-back-content{justify-content:flex-start}
       .yat-sponsor-art-design .yat-sponsor-design-back-content .yat-front-bottom-row{height:100%;align-items:start}
       .yat-sponsor-art-design .yat-sponsor-design-back-content .yat-front-right-meta{align-self:end}
