@@ -1,0 +1,79 @@
+name: Sponsor outreach screenshot assets
+on:
+  push:
+    branches: [sponsor-outreach-capture-20261207]
+    paths: ['.github/workflows/sponsor-outreach-capture.yml', 'scripts/sponsor-outreach-capture.mjs']
+  workflow_dispatch:
+    inputs:
+      hsids:
+        description: Comma-separated designated tournament HSIDs
+        default: '13562'
+        type: string
+      sponsor_ids:
+        description: JSON mapping HSID to expected SPR identity
+        default: '{"13562":"SPR000034"}'
+        type: string
+      gallery:
+        description: Gallery containing the designated sponsor
+        type: choice
+        default: alltime
+        options: [alltime, active, current]
+permissions:
+  contents: read
+concurrency:
+  group: sponsor-outreach-capture
+  cancel-in-progress: false
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      HSIDS: ${{ inputs.hsids || '13562' }}
+      EXPECTED_SPONSOR_IDS: ${{ inputs.sponsor_ids || '{"13562":"SPR000034"}' }}
+      SPONSOR_GALLERY: ${{ inputs.gallery || 'alltime' }}
+      UPLOAD: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install isolated capture dependencies
+        run: |
+          mkdir -p "$RUNNER_TEMP/sponsor-outreach"
+          npm install --prefix "$RUNNER_TEMP/sponsor-outreach" --no-package-lock --no-audit --no-fund playwright@1.58.2 @aws-sdk/client-s3@3.955.0 pg@8.20.0 sharp@0.34.5
+          cp scripts/sponsor-outreach-capture.mjs "$RUNNER_TEMP/sponsor-outreach/"
+          "$RUNNER_TEMP/sponsor-outreach/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Capture designated sponsor and bracket screenshots
+        run: node "$RUNNER_TEMP/sponsor-outreach/sponsor-outreach-capture.mjs"
+      - name: Verify exact sponsor proof and public S3 assets
+        run: |
+          node --input-type=module <<'JS'
+          import {readFile} from 'node:fs/promises';
+          const rows=JSON.parse(await readFile('sponsor-outreach-proof/manifest.json','utf8'));
+          const hsids=process.env.HSIDS.split(',');
+          const expected=JSON.parse(process.env.EXPECTED_SPONSOR_IDS);
+          if(rows.length!==hsids.length||new Set(rows.map(r=>String(r.hsid))).size!==hsids.length)throw Error('Wrong capture count');
+          for(const hsid of hsids){
+            const row=rows.find(r=>String(r.hsid)===hsid);
+            if(!row||row.sponsor.id!==expected[hsid]||!row.armsFields)throw Error('Missing expected sponsor manifest');
+            for(const kind of ['gallery','bracket']){
+              const img=row.images.find(i=>i.kind===kind);
+              if(!img||img.status!=='captured'||img.captureVersion!=='v1-sponsor')throw Error('Missing verified capture '+hsid+' '+kind);
+              const res=await fetch(img.url,{method:'HEAD',signal:AbortSignal.timeout(15000)});
+              if(!res.ok||res.headers.get('content-type')!=='image/jpeg'||Number(res.headers.get('content-length'))<15000||res.headers.get('x-amz-meta-sponsorid')!==expected[hsid]||res.headers.get('x-amz-meta-splash')!=='absent')throw Error('Invalid public proof '+img.url);
+              if(kind==='gallery'&&(res.headers.get('x-amz-meta-sponsorvisible')!=='true'||Number(res.headers.get('x-amz-meta-visiblecards'))<3))throw Error('Wrong gallery proof');
+              if(kind==='bracket'&&res.headers.get('x-amz-meta-drawers')!=='2')throw Error('Wrong bracket proof');
+            }
+            console.log('SPONSOR_OUTREACH_ASSETS_VERIFIED '+JSON.stringify(row.armsFields));
+          }
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sponsor-outreach-proof
+          path: sponsor-outreach-proof/
+          if-no-files-found: error
+          retention-days: 30
