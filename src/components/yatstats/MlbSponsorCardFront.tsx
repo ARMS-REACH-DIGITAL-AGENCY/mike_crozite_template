@@ -11,7 +11,6 @@ export default function MlbSponsorCardFront({sponsor,eager}:{sponsor:SponsorFlip
     <div className="yat-shade"/>
     <div className="yat-front-print-frame" aria-hidden="true"/>
     <img className="yat-front-brand-watermark" src="/img/yatstats-logo-stacked-white.svg" alt="" aria-hidden="true"/>
-    <span className="yat-sponsor-badge">{sponsor.demo?'DEMO':'SPONSOR'}</span>
     <div className="yat-front-content"><div className="yat-front-bottom-row">
       <div className="yat-front-left-meta">
         <div className="yat-name yat-front-name"><span>{sponsor.sponsorName}</span></div>
