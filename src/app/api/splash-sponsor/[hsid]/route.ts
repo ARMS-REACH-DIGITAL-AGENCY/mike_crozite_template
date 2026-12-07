@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { unstable_cache } from 'next/cache';
 import { query } from '@/lib/db';
+import { SPONSOR_LOGO_TAG } from '@/lib/sponsorLogos';
 
 export const runtime = 'nodejs';
 export const preferredRegion = 'iad1';
@@ -29,7 +30,7 @@ const eligibleSponsorPool = unstable_cache(async (hsid: string): Promise<Sponsor
     LIMIT 256
   `, [hsid]);
   return rows;
-}, ['splash-sponsor-rotation-v1'], { revalidate: 120 });
+}, ['splash-sponsor-rotation-v1'], { revalidate: 120, tags: [SPONSOR_LOGO_TAG] });
 
 function selectSplashSponsor(rows: SponsorRow[], random = Math.random): SponsorRow | null {
   // Priority is an entitlement tier, NOT a preference for oldest/latest brand.
