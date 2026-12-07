@@ -3,7 +3,7 @@ import { revalidateTag } from 'next/cache';
 import { randomUUID } from 'crypto';
 import sharp from 'sharp';
 import { identifyContributor, storeSponsorDemoArt } from '@/lib/contributeServer';
-import { writerIndyGameTransaction } from '@/lib/dbWriter';
+import { writerQuery, writerIndyGameTransaction } from '@/lib/dbWriter';
 import { query } from '@/lib/db';
 import { isSponsorDemoAdmin, sponsorDemoId, sponsorDemoTag, validSponsorHsid } from '@/lib/sponsorDemoServer';
 
@@ -23,12 +23,12 @@ const registryId = (value:string) => /^SPR\d{6,}$/.test(value) ? value.slice(3).
 const canWrite = async () => {
   // Only the live deployment can publish; the authenticated publisher's submit is authorization.
   if(process.env.VERCEL_ENV==='preview') return false;
-  const result=await query("SELECT to_regclass('public.sponsor_gallery_cards_one_active_assignment') IS NOT NULL AND to_regclass('public.sponsor_gallery_cards_one_active_replacement') IS NOT NULL AND to_regclass('public.sponsor_gallery_demos_one_active_mlb') IS NOT NULL AS ready");
+  const result=await writerQuery("SELECT to_regclass('public.sponsor_gallery_cards_one_active_assignment') IS NOT NULL AND to_regclass('public.sponsor_gallery_cards_one_active_replacement') IS NOT NULL AND to_regclass('public.sponsor_gallery_demos_one_active_mlb') IS NOT NULL AS ready");
   return result.rows[0]?.ready===true;
 };
 
 export async function GET(req: NextRequest) {
-  const who = await identifyContributor(req).catch(() => null);
+  const who = await identifyContributor(req, req.headers.get('x-firebase-token')).catch(() => null);
   if(!isSponsorDemoAdmin(who)) return reply({allowed:false});
   const params=req.nextUrl.searchParams;
   const id=registryId(params.get('id')||'');
@@ -64,7 +64,7 @@ async function artwork(value: FormDataEntryValue | null): Promise<Buffer | null>
 }
 
 export async function POST(req: NextRequest) {
-  const who=await identifyContributor(req).catch(()=>null);
+  const who=await identifyContributor(req, req.headers.get('x-firebase-token')).catch(()=>null);
   if (!isSponsorDemoAdmin(who) || !who) return fail('Administrator permission required.',403);
   try {
     const form=await req.formData();
