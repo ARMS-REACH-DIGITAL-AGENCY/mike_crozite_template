@@ -201,6 +201,12 @@ export async function storeSponsorDemoArt(key: string, bytes: Buffer) {
   await put(key, bytes, 'image/webp', IMMUTABLE_CACHE);
 }
 
+// Sponsor logos: a new dated file per upload (see sponsorLogos.ts).
+export async function storeSponsorLogo(key: string, bytes: Buffer) {
+  if (!/^sponsor-logos\/SPR\d{6}\/logo-\d{8}T\d{6}Z-[a-f0-9]{8}\.png$/.test(key)) throw new Error('Invalid sponsor logo key');
+  await put(key, bytes, 'image/png', IMMUTABLE_CACHE);
+}
+
 async function copy(from: string, to: string, contentType: string, cache = LIVE_CACHE) {
   await getS3().send(
     new CopyObjectCommand({
