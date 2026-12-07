@@ -4,6 +4,7 @@ import { query } from '@/lib/db';
 import type { Contributor } from '@/lib/contributeServer';
 import { storyAssetUrl } from '@/lib/storyAssets';
 import type { SponsorFlipCard, SponsorSection } from '@/lib/sponsorFlipCards';
+import { readSponsorDesign } from '@/lib/sponsorCardDesign';
 import { cardNextGameLines } from '@/lib/nextGameLine';
 import { normalizeTeamLogoId } from '@/lib/teamLogo';
 
@@ -103,17 +104,17 @@ export async function getSponsorDemoForSchool(hsid: string, localOnly = false): 
       destinationUrl: row.destination_url || undefined, schoolIds: [hsid],
       sections: mlb ? ['active'] : ['active', 'current', 'alltime'], demo: true, demoMessage: row.message, mlb,
     } satisfies SponsorFlipCard : null;
-  }, ['sponsor-gallery-demo-v7', hsid, includeStagedMlb ? 'preview' : 'published', localOnly ? 'local' : 'preferred'], { revalidate: 60, tags: [sponsorDemoTag(hsid)] })();
+  }, ['sponsor-gallery-demo-v8', hsid, includeStagedMlb ? 'preview' : 'published', localOnly ? 'local' : 'preferred'], { revalidate: 60, tags: [sponsorDemoTag(hsid), 'sponsor-mlb-defaults'] })();
 }
 
 // The existing gallery assignment table is authoritative for school-specific
 // replacements and the platform-wide All-Time default. Legacy SPR IDs stay
 // canonical; the gallery row's separate primary key must never replace them.
-type GalleryAssignmentRow = { hsid: string | null; gallery: SponsorSection; sponsor_name: string; message: string; destination_url: string | null; front_key: string; back_key: string; legacy_demo_id: string };
+type GalleryAssignmentRow = { hsid: string | null; gallery: SponsorSection; sponsor_name: string; message: string; destination_url: string | null; front_key: string; back_key: string; legacy_demo_id: string; graphics: Record<string,unknown> | null };
 export async function getSponsorGalleryAssignments(hsid: string): Promise<SponsorFlipCard[]> {
   if (!validSponsorHsid(hsid)) return [];
   return unstable_cache(async () => {
-    const { rows } = await query<GalleryAssignmentRow>(`SELECT hsid, gallery, sponsor_name, message, destination_url, front_key, back_key, legacy_demo_id::text
+    const { rows } = await query<GalleryAssignmentRow>(`SELECT hsid, gallery, sponsor_name, message, destination_url, front_key, back_key, legacy_demo_id::text, graphics
       FROM public.sponsor_gallery_cards
       WHERE active AND legacy_demo_id IS NOT NULL AND (hsid=$1 OR hsid IS NULL)
       ORDER BY (hsid IS NULL), gallery, id`, [hsid]);
@@ -123,6 +124,7 @@ export async function getSponsorGalleryAssignments(hsid: string): Promise<Sponso
       frontAlt: row.sponsor_name + ' sponsor card', backAlt: row.message || row.sponsor_name,
       destinationUrl: row.destination_url || undefined, schoolIds: row.hsid === null ? '*' : [hsid],
       sections: [row.gallery], demo: false, demoMessage: row.message,
+      placement: row.graphics?.placement === 'add' ? 'add' : 'replace', design: readSponsorDesign(row.graphics?.design),
     } satisfies SponsorFlipCard));
-  }, ['sponsor-gallery-assignments-v1', hsid], { revalidate:60, tags:[sponsorDemoTag(hsid), 'sponsor-gallery-defaults'] })();
+  }, ['sponsor-gallery-assignments-v2', hsid], { revalidate:60, tags:[sponsorDemoTag(hsid), 'sponsor-gallery-defaults'] })();
 }

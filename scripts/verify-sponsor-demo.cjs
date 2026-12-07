@@ -104,7 +104,7 @@ assert.ok(auth.includes("[hsid, includeStagedMlb, localOnly]"));
 assert.ok(auth.includes("includeStagedMlb ? 'preview' : 'published'"));
 console.log('PASS staged MLB artwork preview-only guard');
 
-// The current owner-approved defaults are exclusive. The existing gallery
+// The owner-approved defaults are exclusive unless an administrator explicitly adds a card. The existing gallery
 // table, including its legacy SPR identity, is authoritative for overrides.
 assert.match(auth, /FROM public\.sponsor_gallery_cards/);
 assert.match(auth, /sponsorDemoId\(row\.legacy_demo_id\)/);
@@ -115,10 +115,10 @@ assert.doesNotMatch(sponsorFront, /yat-sponsor-badge|['"]DEMO['"]/);
 assert.match(read('src/lib/sponsorFlipCards.ts'), /id: 'payroll-impact-2026',[\s\S]*?sections: \['current'\]/);
 const selection = page.match(/const withDemo = \(section: SponsorSection\) => \{([\s\S]*?)\n  \};/);
 assert.ok(selection, 'Gallery selection function must exist');
-const select = new Function('section', 'sponsorCardsFor', 'resolvedHsid', 'schoolSponsorDemo', 'galleryAssignments', selection[1]);
+const select = new Function('section', 'sponsorCardsFor', 'resolvedHsid', 'schoolSponsorDemo', 'galleryAssignments', selection[1].replace(/ as const/g,''));
 const payroll = {id:'payroll-impact-2026', sections:['current']};
 const mccabe = {id:'SPR000002', sections:['alltime']};
-const noErrors = {id:'NO_ERRORS_FIXTURE', sections:['alltime']};
+const noErrors = {id:'NO_ERRORS_FIXTURE', sections:['alltime'],schoolIds:'*'};
 const mlb = {id:'SPR000001', mlb:{teamId:109}, sections:['active']};
 const choose = (section, mlbCard, assignments, partners=[payroll]) => select(section, (_hsid,s)=>partners.filter(c=>c.sections.includes(s)), '1450', mlbCard, assignments).map(card=>card.id);
 assert.deepEqual(choose('active', mlb, [mccabe,noErrors]), [mlb.id]);
@@ -130,3 +130,22 @@ assert.deepEqual(choose('alltime', mlb, []), []);
 assert.deepEqual(choose('active', null, [mccabe]), []);
 assert.deepEqual(choose('current', mlb, [], []), []);
 console.log('PASS exclusive gallery defaults and Corona del Sol All-Time override; canonical SPR IDs preserved');
+
+const extra={id:'SPR000032',sections:['active'],placement:'add',schoolIds:['1450']};
+const replaceMlb={id:'SPR000033',sections:['active'],placement:'replace',schoolIds:['1450']};
+assert.deepEqual(choose('active',mlb,[extra]),[mlb.id,extra.id]);
+assert.deepEqual(choose('active',mlb,[replaceMlb,extra]),[replaceMlb.id,extra.id]);
+assert.deepEqual(choose('active',mlb,[{...extra,id:mlb.id}]),[mlb.id]);
+const manager=read('src/components/yatstats/SponsorDemoForm.tsx');
+assert.match(manager,/Edit Existing Sponsor/);
+assert.match(manager,/Replace default sponsor/);
+assert.match(manager,/Add as additional sponsor/);
+assert.match(manager,/Review both sides and assignments/);
+assert.match(route,/UPDATE public\.sponsor_gallery_demos SET sponsor_name/);
+assert.match(route,/WHERE id=\$1::bigint AND active AND mlb_team_id IS NULL/);
+assert.match(route,/VERCEL_ENV==='preview'/);
+assert.match(route,/form\.get\('approved'\)!=='yes'/);
+assert.doesNotMatch(route,/UPDATE public\.sponsor_gallery_demos SET active=false/);
+assert.match(read('migrations/20261206_sponsor_manager_assignments.sql'),/sponsor_gallery_cards_one_active_assignment/);
+assert.doesNotMatch(read('migrations/20261206_sponsor_manager_assignments.sql'),/CREATE TABLE/i);
+console.log('PASS explicit add/replace, existing identity edit and proof-only preview guards');

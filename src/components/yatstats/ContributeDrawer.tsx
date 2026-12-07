@@ -492,7 +492,7 @@ export default function ContributeDrawer() {
                   onClick={() => { setSponsorMode(false); setManualPlayer(true); setPlayer(null); setStatus({kind:'idle'}); }}>Add a missing player</button>
                 {sponsorAllowed && <button type="button" role="radio" aria-checked={sponsorMode} className={sponsorMode ? 'is-on' : ''} onClick={() => { setSponsorMode(true); setStatus({kind:'idle'}); }}>Sponsor</button>}
               </div>
-              {sponsorMode && sponsorAllowed ? <p className="ycd-muted ycd-small">Create a demo card for {hubSchool?.name || 'this school'} using the existing sponsor placement.</p> : !manualPlayer ? <PlayerPicker value={player} onChange={choosePlayer} /> : (
+              {sponsorMode && sponsorAllowed ? <p className="ycd-muted ycd-small">Create or edit a sponsor card. Choose its school, gallery and placement before publishing.</p> : !manualPlayer ? <PlayerPicker value={player} onChange={choosePlayer} /> : (
                 <div className="ycd-field">
                   <div className="ycd-label">Player&apos;s high school</div>
                   <SchoolPicker value={school} onChange={setSchool} />
