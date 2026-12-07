@@ -3,7 +3,7 @@ import { unstable_cache } from 'next/cache';
 import { query } from '@/lib/db';
 import type { Contributor } from '@/lib/contributeServer';
 import { storyAssetUrl } from '@/lib/storyAssets';
-import type { SponsorFlipCard } from '@/lib/sponsorFlipCards';
+import type { SponsorFlipCard, SponsorSection } from '@/lib/sponsorFlipCards';
 import { cardNextGameLines } from '@/lib/nextGameLine';
 import { normalizeTeamLogoId } from '@/lib/teamLogo';
 
@@ -104,4 +104,25 @@ export async function getSponsorDemoForSchool(hsid: string, localOnly = false): 
       sections: mlb ? ['active'] : ['active', 'current', 'alltime'], demo: true, demoMessage: row.message, mlb,
     } satisfies SponsorFlipCard : null;
   }, ['sponsor-gallery-demo-v7', hsid, includeStagedMlb ? 'preview' : 'published', localOnly ? 'local' : 'preferred'], { revalidate: 60, tags: [sponsorDemoTag(hsid)] })();
+}
+
+// The existing gallery assignment table is authoritative for school-specific
+// replacements and the platform-wide All-Time default. Legacy SPR IDs stay
+// canonical; the gallery row's separate primary key must never replace them.
+type GalleryAssignmentRow = { hsid: string | null; gallery: SponsorSection; sponsor_name: string; message: string; destination_url: string | null; front_key: string; back_key: string; legacy_demo_id: string };
+export async function getSponsorGalleryAssignments(hsid: string): Promise<SponsorFlipCard[]> {
+  if (!validSponsorHsid(hsid)) return [];
+  return unstable_cache(async () => {
+    const { rows } = await query<GalleryAssignmentRow>(`SELECT hsid, gallery, sponsor_name, message, destination_url, front_key, back_key, legacy_demo_id::text
+      FROM public.sponsor_gallery_cards
+      WHERE active AND legacy_demo_id IS NOT NULL AND (hsid=$1 OR hsid IS NULL)
+      ORDER BY (hsid IS NULL), gallery, id`, [hsid]);
+    return rows.map(row => ({
+      id: sponsorDemoId(row.legacy_demo_id), sponsorName: row.sponsor_name,
+      frontImage: storyAssetUrl(row.front_key) || '', backImage: storyAssetUrl(row.back_key) || '',
+      frontAlt: row.sponsor_name + ' sponsor card', backAlt: row.message || row.sponsor_name,
+      destinationUrl: row.destination_url || undefined, schoolIds: row.hsid === null ? '*' : [hsid],
+      sections: [row.gallery], demo: false, demoMessage: row.message,
+    } satisfies SponsorFlipCard));
+  }, ['sponsor-gallery-assignments-v1', hsid], { revalidate:60, tags:[sponsorDemoTag(hsid), 'sponsor-gallery-defaults'] })();
 }

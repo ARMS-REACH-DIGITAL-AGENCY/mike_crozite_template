@@ -104,24 +104,29 @@ assert.ok(auth.includes("[hsid, includeStagedMlb, localOnly]"));
 assert.ok(auth.includes("includeStagedMlb ? 'preview' : 'published'"));
 console.log('PASS staged MLB artwork preview-only guard');
 
-// A local sponsor must remain visible when a shared MLB sponsor is selected.
-assert.ok(auth.includes("AND (NOT $3::boolean OR d.mlb_team_id IS NULL)"));
-assert.ok(auth.includes("localOnly ? 'local' : 'preferred'"));
-assert.ok(page.includes("getSponsorDemoForSchool(String(resolvedHsid), true)"));
-// Execute the actual gallery selection body with independent fixtures.
+// The current owner-approved defaults are exclusive. The existing gallery
+// table, including its legacy SPR identity, is authoritative for overrides.
+assert.match(auth, /FROM public\.sponsor_gallery_cards/);
+assert.match(auth, /sponsorDemoId\(row\.legacy_demo_id\)/);
+assert.match(auth, /ORDER BY \(hsid IS NULL\), gallery, id/);
+assert.ok(page.indexOf('const sponsorSelection =') < page.indexOf('const [activeRosterResult'));
+assert.ok(page.includes('eager={Boolean(card.mlb) || at < 4}'));
+assert.doesNotMatch(sponsorFront, /yat-sponsor-badge|['"]DEMO['"]/);
+assert.match(read('src/lib/sponsorFlipCards.ts'), /id: 'payroll-impact-2026',[\s\S]*?sections: \['current'\]/);
 const selection = page.match(/const withDemo = \(section: SponsorSection\) => \{([\s\S]*?)\n  \};/);
 assert.ok(selection, 'Gallery selection function must exist');
-const select = new Function('section', 'sponsorCardsFor', 'resolvedHsid', 'schoolSponsorDemo', 'localSponsorDemo', selection[1].replace('(card): card is SponsorCardData =>', '(card) =>'));
-const partner = {id:'payroll-impact-2026', sections:['active','current','alltime']};
-const local = {id:'SPR000002', sections:['active','current','alltime']};
+const select = new Function('section', 'sponsorCardsFor', 'resolvedHsid', 'schoolSponsorDemo', 'galleryAssignments', selection[1]);
+const payroll = {id:'payroll-impact-2026', sections:['current']};
+const mccabe = {id:'SPR000002', sections:['alltime']};
+const noErrors = {id:'NO_ERRORS_FIXTURE', sections:['alltime']};
 const mlb = {id:'SPR000001', mlb:{teamId:109}, sections:['active']};
-const choose = (section, demo, localDemo, partners=[partner]) => select(section, () => partners, '1450', demo, localDemo).map(card=>card.id);
-assert.deepEqual(choose('active', mlb, local), [mlb.id, partner.id, local.id]);
-assert.deepEqual(choose('current', mlb, local), [partner.id, local.id]);
-assert.deepEqual(choose('alltime', mlb, local), [partner.id, local.id]);
-assert.deepEqual(choose('active', mlb, null), [mlb.id, partner.id]);
-assert.deepEqual(choose('active', local, null), [partner.id, local.id]);
-assert.deepEqual(choose('active', null, null), [partner.id]);
-assert.deepEqual(choose('active', null, null, []), []);
-assert.deepEqual(choose('current', mlb, null), [partner.id]);
-console.log('PASS MLB, founding partner and local sponsors coexist without changing original gallery scopes');
+const choose = (section, mlbCard, assignments, partners=[payroll]) => select(section, (_hsid,s)=>partners.filter(c=>c.sections.includes(s)), '1450', mlbCard, assignments).map(card=>card.id);
+assert.deepEqual(choose('active', mlb, [mccabe,noErrors]), [mlb.id]);
+assert.deepEqual(choose('alltime', mlb, [mccabe,noErrors]), [mccabe.id]);
+assert.deepEqual(choose('current', mlb, [mccabe,noErrors]), [payroll.id]);
+assert.deepEqual(choose('alltime', mlb, [noErrors]), [noErrors.id]);
+assert.deepEqual(choose('active', mlb, [noErrors]), [mlb.id]);
+assert.deepEqual(choose('alltime', mlb, []), []);
+assert.deepEqual(choose('active', null, [mccabe]), []);
+assert.deepEqual(choose('current', mlb, [], []), []);
+console.log('PASS exclusive gallery defaults and Corona del Sol All-Time override; canonical SPR IDs preserved');
