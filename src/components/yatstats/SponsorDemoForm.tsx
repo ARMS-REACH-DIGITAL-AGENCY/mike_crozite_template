@@ -13,7 +13,7 @@ type Entry={id:string;name:string;mlb:boolean};
 type Existing={id:string;name:string;message:string;destination:string;frontImage:string;backImage:string;school:ContributeSchool|null;mlb?:Sponsor['mlb'];mlbTeamId:number|null;assignments:{hsid:string|null;gallery:SponsorSection;placement:Placement}[];design?:SponsorDesign};
 const labels={active:'Active Alumni',alltime:'All-Time Alumni',current:'2027 Current Team'};
 const defaults={active:'MLB mascot',alltime:'No Errors Sports',current:'PCMP / AW Sales'};
-const textFields=[['name','Name'],['secondary','Team / business name'],['description','Organization / affiliation'],['chip1','Position / status'],['chip2','Level'],['chip3','Class year / other chip'],['heading','Right-side heading (e.g. NEXT GAME)'],['message','Right-side details'],['cta','Flip / CTA button text'],['designation','Partner designation']] as const;
+const textFields=[['name','First name / first line'],['lastName','Last name / second line'],['secondary','Team / business name'],['description','Organization / affiliation'],['chip1','Position / status'],['chip2','Level'],['chip3','Class year / other chip'],['heading','Next game / event heading'],['eventDate','Next game / event date'],['message','Opponent / event details'],['eventTime','Time / time zone'],['cta','Flip / CTA button text'],['designation','Partner designation']] as const;
 const controls=[['imageX','Image horizontal',0,100],['imageY','Image vertical',0,100],['zoom','Image zoom',100,200],['leftX','Left text horizontal',-30,30],['leftY','Left text vertical',-30,30],['rightX','Right text horizontal',-30,30],['rightY','Right text vertical',-30,30]] as const;
 
 async function call(path:string,body?:FormData) {
@@ -157,12 +157,12 @@ export default function SponsorDemoForm({hsid,schoolName}:{hsid:string;schoolNam
       <p className="ycd-muted ycd-small">JPG, PNG or WebP. Automatically prepared at 5×7; leave either image blank to keep the existing side.</p>
       {!isMlb&&<>
         <div className="ycd-switch"><button type="button" className={side==='front'?'is-on':''} onClick={()=>setSide('front')}>Front</button><button type="button" className={side==='back'?'is-on':''} onClick={()=>setSide('back')}>Back</button></div>
-        <div className="ycd-field"><div className="ycd-label">Baseball card text · {side} (all optional)</div>{textFields.map(([key,label])=><div className="ycd-field" key={key}><label className="ycd-label" htmlFor={'spr-'+key}>{label}</label><input id={'spr-'+key} value={design[side][key]} maxLength={key==='message'?140:80} onChange={e=>changeFace(key,e.target.value)}/></div>)}</div>
+        <div className="ycd-field"><div className="ycd-label">Baseball card text · {side} (all optional)</div>{textFields.map(([key,label])=><div className="ycd-field" key={key}><label className="ycd-label" htmlFor={'spr-'+key}>{label}</label><input id={'spr-'+key} value={design[side][key]||''} maxLength={key==='message'?140:80} onChange={e=>changeFace(key,e.target.value)}/></div>)}</div>
         <details><summary className="ycd-label">Adjust placement (optional)</summary>{controls.map(([key,label,min,max])=><div className="ycd-field" key={key}><label htmlFor={'spr-'+key}>{label}: {design[side][key]}</label><input id={'spr-'+key} type="range" min={min} max={max} value={design[side][key]} onChange={e=>changeFace(key,Number(e.target.value))}/></div>)}</details>
       </>}
       <div className="ycd-label">Live card proof</div>
       {isMlb?mlbProof&&<div style={{width:'min(100%,280px)',margin:'8px auto'}}><SponsorFlipCard sponsor={mlbProof} section="active" eager/></div>:
-      <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:6,margin:'8px 0'}}>
+      <div style={{display:'grid',gridTemplateColumns:'minmax(0,1fr)',gap:12,margin:'8px auto',width:'min(100%,320px)'}}>
         {(['front','back'] as const).map(which=><div key={which}><div className="ycd-muted ycd-small">{which==='front'?'Front':'Back'} · {uploadError[which]?'upload failed':uploadState[which].startsWith('Preparing ')?'preparing':(which==='front'?front:back)?'NEW IMAGE':'Existing image'}</div><div style={{position:'relative',aspectRatio:'5/7',overflow:'hidden',background:'#111'}}>{uploadError[which]||uploadState[which].startsWith('Preparing ')?<div role="status" style={{color:'#fff',padding:8}}>{uploadError[which]?'Select a valid image to see its proof.':'Preparing new image…'}</div>:<SponsorArtworkFace image={which==='front'?frontUrl:backUrl} alt={name||'Sponsor proof'} design={design[which]} side={which} eager preview/>}</div></div>)}
       </div>}
       <div className="ycd-field">
