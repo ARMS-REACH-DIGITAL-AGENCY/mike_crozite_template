@@ -64,7 +64,18 @@ export const sponsorFlipCards: SponsorFlipCard[] = [
     destinationUrl: 'https://armsreachdigital.agency/pcmp',
     // Founding Partner: the 1,024 Fantasy Bracket Tournament schools (Pete, Nov 3 2026).
     schoolIds: 'fantasy-bracket',
-    sections: ['active', 'current', 'alltime'],
+    sections: ['current'],
+  },
+  {
+    id: 'no-errors-sports',
+    sponsorName: 'No Errors Sports',
+    // Owner will supply approved front/back artwork and destination separately.
+    frontImage: '',
+    backImage: '',
+    frontAlt: 'No Errors Sports partner card',
+    backAlt: 'No Errors Sports partner card',
+    schoolIds: '*',
+    sections: ['alltime'],
   },
 ];
 

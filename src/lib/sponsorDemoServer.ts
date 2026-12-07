@@ -101,7 +101,7 @@ export async function getSponsorDemoForSchool(hsid: string, localOnly = false): 
       frontImage: storyAssetUrl(row.front_key) || '', backImage: storyAssetUrl(row.back_key) || '',
       frontAlt: row.sponsor_name + ' demo sponsor card', backAlt: row.message || row.sponsor_name + ' demo message',
       destinationUrl: row.destination_url || undefined, schoolIds: [hsid],
-      sections: mlb ? ['active'] : ['active', 'current', 'alltime'], demo: true, demoMessage: row.message, mlb,
+      sections: mlb ? ['active'] : ['alltime'], demo: true, demoMessage: row.message, mlb,
     } satisfies SponsorFlipCard : null;
-  }, ['sponsor-gallery-demo-v7', hsid, includeStagedMlb ? 'preview' : 'published', localOnly ? 'local' : 'preferred'], { revalidate: 60, tags: [sponsorDemoTag(hsid)] })();
+  }, ['sponsor-gallery-demo-v8', hsid, includeStagedMlb ? 'preview' : 'published', localOnly ? 'local' : 'preferred'], { revalidate: 60, tags: [sponsorDemoTag(hsid)] })();
 }

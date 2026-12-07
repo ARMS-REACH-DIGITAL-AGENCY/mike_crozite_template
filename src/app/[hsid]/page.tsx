@@ -458,7 +458,7 @@ function Placeholder({ icon, title, body }: { icon: string; title: string; body:
 function withSponsors(nodes: React.ReactNode[], at: number, cards: SponsorCardData[], section: SponsorSection) {
   if (!cards.length) return nodes;
   const sponsors = cards.map((card) => (
-    <SponsorFlipCard key={`sponsor-${section}-${card.id}`} sponsor={card} section={section} eager={at < 4} />
+    <SponsorFlipCard key={`sponsor-${section}-${card.id}`} sponsor={card} section={section} eager={Boolean(card.mlb) || at < 4} />
   ));
   return [...nodes.slice(0, at), ...sponsors, ...nodes.slice(at)];
 }
@@ -547,6 +547,20 @@ export default async function SchoolPage({
       .map((override) => override.sourceHsid)
   ));
 
+  // Start sponsor lookup alongside roster loading, not after it. The active
+  // card is part of the first server-rendered gallery, never a late insertion.
+  const sponsorSelection = getSponsorDemoForSchool(String(resolvedHsid)).catch((error) => {
+    console.error('getSponsorDemoForSchool failed', { resolvedHsid, error });
+    return null;
+  }).then(async (schoolSponsorDemo) => ({
+    schoolSponsorDemo,
+    localSponsorDemo: schoolSponsorDemo?.mlb
+      ? await getSponsorDemoForSchool(String(resolvedHsid), true).catch((error) => {
+          console.error('getLocalSponsorDemoForSchool failed', { resolvedHsid, error });
+          return null;
+        })
+      : null,
+  }));
   const [activeRosterResult, allTimeRosterResult, flipFrontStageResult, tributeSourceRosterResults] = await Promise.all([
     getActiveRosterByHsid(resolvedHsid).catch((error) => {
       console.error("getActiveRosterByHsid failed", { resolvedHsid, error });
@@ -693,17 +707,17 @@ export default async function SchoolPage({
   const activeSortedRoster = sortActivePlayers(activeMerged);
   const levelRankOf = (row: Record<string, unknown>) => LEVEL_RANK[resolvedLevel(row)] ?? 99;
   const statusOf = (row: Record<string, unknown>) => row.status_label || row.status;
-  const schoolSponsorDemo = await getSponsorDemoForSchool(String(resolvedHsid)).catch(() => null);
-  // An assigned MLB club must not mask an independently published local sponsor.
-  const localSponsorDemo = schoolSponsorDemo?.mlb
-    ? await getSponsorDemoForSchool(String(resolvedHsid), true).catch(() => null)
-    : null;
+  const { schoolSponsorDemo, localSponsorDemo } = await sponsorSelection;
   const withDemo = (section: SponsorSection) => {
-    // Founding partners are additive and retain their original sections.
-    // An assigned MLB card may coexist with a school-local sponsor.
-    const partners = sponsorCardsFor(String(resolvedHsid), section);
-    const cards = schoolSponsorDemo?.mlb ? [schoolSponsorDemo, ...partners, localSponsorDemo] : [...partners, schoolSponsorDemo];
-    return cards.filter((card): card is SponsorCardData => card !== null && card.sections.includes(section));
+    // Owner-approved exclusive slots: MLB / No Errors (school override) / AW Sales.
+    if (section === 'active') {
+      return schoolSponsorDemo?.mlb && schoolSponsorDemo.sections.includes(section) ? [schoolSponsorDemo] : [];
+    }
+    if (section === 'alltime') {
+      const local = localSponsorDemo ?? (schoolSponsorDemo && !schoolSponsorDemo.mlb ? schoolSponsorDemo : null);
+      if (local && local.sections.includes(section)) return [local];
+    }
+    return sponsorCardsFor(String(resolvedHsid), section).slice(0, 1);
   };
   const activeSponsors = withDemo("active");
   const currentSponsors = withDemo("current");
@@ -791,7 +805,10 @@ export default async function SchoolPage({
           {!loadAllTime ? (
             <div className="yat-gallery-loading" role="status" aria-live="polite">Loading All-Time alumni…</div>
           ) : allTimeFrontRoster.length === 0 ? (
-            <EmptyGrid icon="⚾" title="No alumni found" sub="Check back as we continue building the database" />
+            <>
+              <EmptyGrid icon="⚾" title="No alumni found" sub="Check back as we continue building the database" />
+              {withSponsors([], 0, allTimeSponsors, "alltime")}
+            </>
           ) : (
             withSponsors(allTimeCards.map(({ player: p, onTeam }, i) => {
               const playerId = String(p.playerid);
