@@ -55,71 +55,41 @@ const SECTION_BOOTSTRAP =
 // touching the element; its rules start with "html " to outrank the
 // splash's own.
 const SPLASH_BOOTSTRAP = `try{(function(){
-var d=document,pathParts=location.pathname.split('/').filter(Boolean),replayId=pathParts.length===2&&pathParts[0]==='replay'&&/^[1-9][0-9]*$/.test(pathParts[1])?pathParts[1]:'',replayRoute=location.pathname==='/splash'||!!replayId,forced=replayRoute||/[?&]splash=/.test(location.search),joining=/[?&]join=1(?:&|$)/.test(location.search);
-// Every school subdomain has its own host-only 30-day visit cookie.
-// On a shared preview domain, /5004 and /5005 get separate keyed cookies.
-// The permanent yatstats.com landing page is not a timed school splash.
-var hostname=location.hostname.toLowerCase(),liveSchool=hostname.endsWith('.yatstats.com')&&hostname!=='www.yatstats.com';
-var seg=location.pathname.split('/')[1]||'',schoolPath=!liveSchool&&/^[1-9][0-9]*$/.test(seg)?seg:'';
-var splashCookie=(replayId&&!liveSchool?replayId:schoolPath)?'yat_splash_seen_'+(replayId&&!liveSchool?replayId:schoolPath):'yat_splash_seen';
-var seen=!forced&&(joining||d.cookie.split(';').some(function(value){return value.trim()===splashCookie+'=1';}));
-// Forced QA previews and JOIN deep links do not consume the first-visit intro.
-// Do not write a splash cookie on the static platform landing page.
-if(!forced&&!joining&&(liveSchool||schoolPath))d.cookie=splashCookie+'=1;path=/;max-age=2592000;SameSite=Lax';
+var d=document,parts=location.pathname.split('/').filter(Boolean),replayId=parts.length===2&&parts[0]==='replay'&&/^[1-9][0-9]*$/.test(parts[1])?parts[1]:'',replayRoute=location.pathname==='/splash'||!!replayId;
+var host=location.hostname.toLowerCase(),liveSchool=host.endsWith('.yatstats.com')&&host!=='www.yatstats.com';
 var st=d.createElement('style');st.id='yat-splash-state';d.head.appendChild(st);
+var P='html #yatSplash',OFF=P+'{display:none!important;pointer-events:none!important}';
 var set=function(css){st.textContent=css;};
-var P='html #yatSplash';
-var QUICK=P+' *,'+P+' *::after{animation:none!important}'+P+' .yat-splash-logo img{animation:yatSplashGlow 2.4s ease-in-out infinite!important}';
+var query=new URLSearchParams(location.search);
+if(query.get('splash')==='done'&&!replayRoute){
+ set(OFF);query.delete('splash');try{var q=query.toString();history.replaceState(history.state,'',location.pathname+(q?'?'+q:'')+location.hash);}catch(e){}return;
+}
 var RM=false;try{RM=matchMedia('(prefers-reduced-motion: reduce)').matches;}catch(e){}
 var EXIT=RM?P+'{opacity:0!important;pointer-events:none!important}':P+'{pointer-events:none!important;animation:yatSplashSlideAway .55s cubic-bezier(.3,.75,.2,1) forwards!important}';
-var OFF=P+'{display:none!important}';
-var FLIP='::view-transition{background:#000}::view-transition-old(root){animation:yatSplashExitRight .55s cubic-bezier(.3,.75,.2,1) both}::view-transition-new(root){animation:none}@keyframes yatSplashExitRight{to{transform:translateX(105%)}}';
-var sound=function(){try{var A=window.AudioContext||window.webkitAudioContext;if(!A)return;var c=new A();if(c.state!=='running'){c.close();return;}
-var n=c.sampleRate*.16|0,b=c.createBuffer(1,n,c.sampleRate),x=b.getChannelData(0);for(var i=0;i<n;i++)x[i]=(Math.random()*2-1)*Math.pow(1-i/n,2);
-var s=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();s.buffer=b;f.type='bandpass';f.Q.value=1.2;f.frequency.setValueAtTime(900,c.currentTime);f.frequency.exponentialRampToValueAtTime(3800,c.currentTime+.14);g.gain.value=.35;
-s.connect(f);f.connect(g);g.connect(c.destination);s.start();setTimeout(function(){c.close();},500);}catch(e){}};
-var flip=function(){
-if(!RM&&d.startViewTransition){sound();var v=d.createElement('style');v.textContent=FLIP;d.head.appendChild(v);
-try{d.startViewTransition(function(){set(OFF);}).finished.then(function(){v.remove();},function(){v.remove();});}catch(e){set(OFF);v.remove();}return;}
-if(!RM)sound();set((seen?QUICK:'')+EXIT);setTimeout(function(){set(OFF);},600);};
-var t0=Date.now(),ready=false,shown=!seen,leaving=false;
-// Returning visitors must never re-show the opener as a loading overlay.
-if(seen){set(OFF);return;}
-// Measure the minimum display from the splash's first paint, NOT from
-// head/bootstrap execution: school data can stream in after the head.
-var tryExit=function(){
- if(leaving)return;
- var splash=d.getElementById('yatSplash'),now=Date.now();
- if(!splash){
-  if(now-t0<12000){setTimeout(tryExit,250);return;}
-  set(OFF);return;
- }
- var mounted=Number(splash.getAttribute('data-yat-mounted-at'))||t0;
- var sponsorAt=Number(splash.getAttribute('data-yat-sponsor-at'))||0;
- // No sponsor assigned? After the YAT logo and player-name flashes,
- // there is no paid message to hold. Keep the longer hold for a sponsor,
- // and never block beyond 9s after mount if its image is slow.
- var noSponsor=splash.getAttribute('data-yat-sponsor-state')==='none';
- var minimumHold=noSponsor?3600:5500;
- var earliest=Math.max(mounted+minimumHold,sponsorAt?sponsorAt+2200:0);
- var leaveAt=Math.min(earliest,mounted+9000);
- if(now<leaveAt){setTimeout(tryExit,Math.min(350,leaveAt-now));return;}
- leaving=true;flip();
-};
-var lift=function(){if(forced||ready)return;ready=true;
- if(!shown){set(OFF);return;}
- tryExit();
-};
-if(forced){addEventListener('click',function(e){var el=e.target;if(!leaving&&el&&el.closest&&el.closest('#yatSplash .yat-splash-continue')){leaving=true;if(replayRoute){d.cookie=splashCookie+'=1;path=/;max-age=2592000;SameSite=Lax';location.replace(replayId&&!liveSchool?'/'+replayId:'/');}else flip();}});return;}
-addEventListener('yat:page-ready',lift);
-// On player profiles, DOMContentLoaded is sufficient: waiting for every
-// third-party player photo on window.load makes a ready page feel stuck.
-// Galleries keep their own explicit yat:page-ready signal and fallback.
-if(location.pathname.indexOf('/player/')!==-1){
-  addEventListener('DOMContentLoaded',function(){setTimeout(lift,250);});
+var leaving=false,mounted=0,ready=false,observer=null,timer=0,hardTimer=0;
+function finish(){
+ if(leaving)return;leaving=true;clearTimeout(timer);clearTimeout(hardTimer);if(observer)observer.disconnect();
+ if(replayRoute){location.replace((replayId&&!liveSchool?'/'+replayId:'/')+'?splash=done#sec-active');return;}
+ set(EXIT);setTimeout(function(){set(OFF);},600);
 }
-addEventListener('load',function(){if(!d.getElementById('alltime-grid'))setTimeout(lift,250);});
-setTimeout(lift,8000);
+function tick(){
+ if(leaving||!mounted)return;var el=d.getElementById('yatSplash');if(!el){finish();return;}
+ var now=Date.now(),elapsed=now-mounted,state=el.getAttribute('data-yat-sponsor-state'),at=Number(el.getAttribute('data-yat-sponsor-at'))||0;
+ var pending=state!=='ready'&&state!=='none',minimum=state==='none'?3600:5500,earliest=Math.max(mounted+minimum,at?at+2200:0);
+ if(elapsed>=9000||(!pending&&now>=earliest&&(ready||elapsed>=6500||replayRoute))){finish();return;}
+ timer=setTimeout(tick,150);
+}
+function mount(){
+ if(mounted||leaving||!d.getElementById('yatSplash'))return;mounted=Date.now();if(observer)observer.disconnect();
+ hardTimer=setTimeout(finish,9000);tick();
+}
+addEventListener('yat:page-ready',function(){ready=true;});
+addEventListener('load',function(){ready=true;mount();});
+addEventListener('DOMContentLoaded',mount);
+addEventListener('pageshow',function(e){if(e.persisted&&d.getElementById('yatSplash')&&!replayRoute)location.reload();});
+addEventListener('click',function(e){var el=e.target;if(el&&el.closest&&el.closest('#yatSplash .yat-splash-continue'))finish();});
+if(typeof MutationObserver==='function'){observer=new MutationObserver(mount);observer.observe(d.documentElement,{childList:true,subtree:true});}
+mount();
 })();}catch(e){}`;
 
 const SECTION_BOOTSTRAP_CSS =

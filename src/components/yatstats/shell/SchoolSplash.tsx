@@ -111,40 +111,54 @@ const SPONSOR_LOOKUP = `(function(){
  splash.setAttribute('data-yat-sponsor-state','checking');
  var slot=sponsor.querySelector('.yat-splash-partner-slot');
  if(!slot){splash.setAttribute('data-yat-sponsor-state','none');return;}
+ var preset=slot.querySelector('img'),settled=false,selected=false;
+ function noSponsor(){
+  if(settled)return;settled=true;
+  splash.setAttribute('data-yat-sponsor-state','none');
+ }
  function revealWhenReady(){
-  if(!splash.isConnected)return;
+  if(settled||!selected||!splash.isConnected)return;
   var elapsed=Date.now()-started;
   if(elapsed<2200){setTimeout(revealWhenReady,2200-elapsed);return;}
   var logo=slot.querySelector('img.yat-splash-partner');
   if(!logo||!logo.complete||!logo.naturalWidth)return;
-  if(splash.classList.contains('yat-sponsor-reveal'))return;
+  settled=true;
   splash.setAttribute('data-yat-sponsor-at',String(Date.now()));
   splash.setAttribute('data-yat-sponsor-state','ready');
   splash.classList.add('yat-sponsor-reveal');
  }
- setTimeout(revealWhenReady,2200);
- var preset=slot.querySelector('img');
- if(preset){splash.setAttribute('data-yat-sponsor-state','pending');if(!preset.complete)preset.addEventListener('load',revealWhenReady,{once:true});}
+ function usePreset(){
+  if(settled||selected)return;
+  if(!preset){noSponsor();return;}
+  selected=true;splash.setAttribute('data-yat-sponsor-state','pending');
+  preset.addEventListener('load',revealWhenReady,{once:true});
+  preset.addEventListener('error',noSponsor,{once:true});
+  revealWhenReady();
+ }
  var id=sponsor.getAttribute('data-school');
- if(!/^[0-9]+$/.test(id||'')){if(!preset)splash.setAttribute('data-yat-sponsor-state','none');return;}
- // A paid assignment is resolved from indexed Neon tables. Existing static
- // legacy previews are left intact when there is no DB assignment.
+ if(!/^[0-9]+$/.test(id||'')){usePreset();return;}
+ // Resolve the school-specific assignment BEFORE revealing any fallback.
+ // A slow or failed lookup must not flash a different brand or change a
+ // sponsor that is already visible. No late logo swaps after the deadline.
+ setTimeout(noSponsor,6500);
  fetch('/api/splash-sponsor/'+encodeURIComponent(id),{credentials:'same-origin'})
- .then(function(r){return r.ok?r.json():null;}).then(function(data){
+ .then(function(r){if(!r.ok)throw Error('Sponsor lookup unavailable');return r.json();}).then(function(data){
+  if(settled||selected)return;
   var s=data&&data.sponsor;
-  if(!s||!s.logoUrl){if(!preset)splash.setAttribute('data-yat-sponsor-state','none');return;}
-  splash.setAttribute('data-yat-sponsor-state','pending');
-  var name=sponsor.querySelector('.yat-splash-partner-name');
+  if(!s||!s.logoUrl){usePreset();return;}
+  selected=true;splash.setAttribute('data-yat-sponsor-state','pending');
   var img=new Image();img.className='yat-splash-partner';img.alt=s.name||'Sponsor';
   img.onload=function(){
-   if(!splash.isConnected)return;
-   slot.replaceChildren(img);
-   if(name)name.textContent='';
+   if(settled||!splash.isConnected)return;
+   // Preserve a valid HTTPS destination for the chosen sponsor.
+   if(typeof s.websiteUrl==='string'&&s.websiteUrl.indexOf('https://')===0){
+    var a=document.createElement('a');a.className='yat-splash-partner-link';a.href=s.websiteUrl;a.target='_blank';a.rel='noopener sponsored';a.appendChild(img);slot.replaceChildren(a);
+   }else slot.replaceChildren(img);
    revealWhenReady();
   };
-  img.onerror=function(){if(!preset)splash.setAttribute('data-yat-sponsor-state','none');};
+  img.onerror=noSponsor;
   img.src=s.logoUrl;
- }).catch(function(){if(!preset)splash.setAttribute('data-yat-sponsor-state','none');});
+ }).catch(noSponsor);
 })();`;
 
 // A light sweep across one image, masked to its shape.

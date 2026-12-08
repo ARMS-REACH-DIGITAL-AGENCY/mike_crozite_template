@@ -23,95 +23,158 @@ for (const name of ['FIT_WORDS', 'SPONSOR_LOOKUP']) {
 }
 new Script(templateBody(root, 'SPLASH_BOOTSTRAP'), { filename: 'SPLASH_BOOTSTRAP' });
 
-// Browser-level first-visit regression tests. Fake cookie storage respects
-// host-only vs Domain=.yatstats.com, so a platform-wide cookie regression
-// cannot silently suppress the intro on a second school's hostname.
-const splashBoot = new Script(templateBody(root, 'SPLASH_BOOTSTRAP'), { filename: 'SPLASH_BOOTSTRAP_COOKIE_TEST' });
-const hostCookies = new Map();
-const domainCookies = new Map([['yatstats.com', new Map([['yat_seen', '1']])]]);
-function splashVisit(hostname, pathname = '/', search = '') {
-  const own = hostCookies.get(hostname) || new Map();
-  hostCookies.set(hostname, own);
-  let wrote = false, style = null;
+// Exercise the real inline bootstrap with deterministic browser timers.
+// The contract is now every homepage visit, not once per 30-day cookie.
+const splashBoot = new Script(templateBody(root, 'SPLASH_BOOTSTRAP'), { filename: 'SPLASH_BOOTSTRAP_AUTO_EXIT_TEST' });
+function splashVisit({
+  hostname = 'hamilton.az.yatstats.com', pathname = '/', search = '',
+  cookie = '', state = 'ready', sponsorAt = 2200, mountDelay = 0,
+  pageReady = true, hasSplash = true, reducedMotion = false,
+} = {}) {
+  let now = 100000, nextId = 0, style, redirect, replacedHistory, writes = 0;
+  let splashMounted = hasSplash && mountDelay === 0;
+  let observer, observerActive = false;
+  const epoch = now, events = new Map(), jobs = new Map();
+  const element = {
+    getAttribute(key) {
+      if (key === 'data-yat-sponsor-state') return state;
+      if (key === 'data-yat-sponsor-at') return state === 'ready' ? String(epoch + mountDelay + sponsorAt) : null;
+      return null;
+    },
+  };
   const doc = {
+    documentElement: {},
     head: { appendChild(el) { style = el; } },
     createElement() { return { textContent: '', id: '' }; },
-    getElementById() { return null; },
+    getElementById(id) { return id === 'yatSplash' && splashMounted ? element : null; },
+    get cookie() { return cookie; },
+    set cookie(_) { writes++; },
   };
-  Object.defineProperty(doc, 'cookie', {
-    get() {
-      const vals = [...own.entries()];
-      for (const [domain, entries] of domainCookies) {
-        if (hostname === domain || hostname.endsWith('.' + domain)) vals.push(...entries);
-      }
-      return vals.map(([k, v]) => k + '=' + v).join('; ');
-    },
-    set(raw) {
-      wrote = true;
-      const parts = raw.split(';').map(x => x.trim());
-      const [key, value] = parts[0].split('=');
-      const domainAttr = parts.find(x => x.toLowerCase().startsWith('domain='));
-      if (domainAttr) {
-        const domain = domainAttr.split('=')[1].replace(/^\./, '');
-        if (!domainCookies.has(domain)) domainCookies.set(domain, new Map());
-        domainCookies.get(domain).set(key, value);
-      } else own.set(key, value);
-    },
-  });
+  function schedule(fn, delay = 0) {
+    const id = ++nextId;
+    jobs.set(id, { id, time: now + delay, fn });
+    return id;
+  }
+  function advance(ms) {
+    const until = now + ms;
+    for (let steps = 0; ; steps++) {
+      assert.ok(steps < 1000, 'splash timer must not spin indefinitely');
+      const next = [...jobs.values()].filter(job => job.time <= until).sort((a,b) => a.time-b.time || a.id-b.id)[0];
+      if (!next) break;
+      jobs.delete(next.id); now = next.time; next.fn();
+    }
+    now = until;
+  }
   splashBoot.runInNewContext({
     document: doc,
-    location: { hostname, pathname, search },
-    matchMedia() { return { matches: false }; },
-    addEventListener() {},
-    setTimeout() { return 1; },
-    Date,
+    location: { hostname, pathname, search, hash: '#sec-active', replace(url) { redirect = url; } },
+    history: { state: null, replaceState(_state, _title, url) { replacedHistory = url; } },
+    URLSearchParams,
+    matchMedia() { return { matches: reducedMotion }; },
+    addEventListener(name, callback) { events.set(name, callback); },
+    MutationObserver: class {
+      constructor(callback) { observer = callback; }
+      observe() { observerActive = true; }
+      disconnect() { observerActive = false; }
+    },
+    setTimeout: schedule,
+    clearTimeout(id) { jobs.delete(id); },
+    Date: { now: () => now },
   });
   assert.ok(style, 'bootstrap must install a splash style state');
-  return { hidden: style.textContent.includes('display:none!important'), wrote };
+  const hidden = () => style.textContent.includes('display:none!important');
+  const initiallyHidden = hidden();
+  if (hasSplash && mountDelay > 0) {
+    schedule(() => { splashMounted = true; if (observerActive) observer(); }, mountDelay);
+  }
+  if (pageReady) schedule(() => events.get('yat:page-ready')?.(), mountDelay + 100);
+  return {
+    initiallyHidden, hidden, advance,
+    redirect: () => redirect, history: () => replacedHistory, writes: () => writes,
+  };
 }
-assert.equal(splashVisit('hamilton.az.yatstats.com').hidden, false, 'Hamilton first visit opens');
-assert.equal(splashVisit('hamilton.az.yatstats.com').hidden, true, 'Hamilton return skips');
-assert.equal(splashVisit('perry.az.yatstats.com').hidden, false, 'Perry first visit opens even after Hamilton');
-assert.equal(splashVisit('perry.az.yatstats.com').hidden, true, 'Perry return skips');
-assert.equal(splashVisit('hamilton.az.yatstats.com', '/5004').hidden, true, 'a numeric route on the same school does not replay');
-assert.equal(splashVisit('preview.vercel.app', '/5004').hidden, false, 'preview 5004 first visit opens');
-assert.equal(splashVisit('preview.vercel.app', '/5005').hidden, false, 'preview 5005 first visit opens');
-assert.equal(splashVisit('preview.vercel.app', '/5004').hidden, true, 'preview 5004 return skips');
-assert.equal(splashVisit('perry.az.yatstats.com', '/', '?splash=1').hidden, false, 'explicit QA link forces replay');
-assert.equal(splashVisit('yatstats.com').wrote, false, 'permanent platform landing never sets a school splash cookie');
-assert.equal(splashVisit('www.yatstats.com').wrote, false, 'www landing never sets a school splash cookie');
-const join = splashVisit('brandnew.az.yatstats.com', '/', '?join=1');
-assert.equal(join.hidden, true, 'JOIN flow bypasses the intro');
-assert.equal(join.wrote, false, 'JOIN flow cannot consume first visit');
-assert.equal(splashVisit('brandnew.az.yatstats.com').hidden, false, 'after JOIN the school intro remains unconsumed');
-assert.match(school, /const liveSchoolHost =/, 'server must identify live school hosts');
-assert.match(school, /!liveSchoolHost &&/, 'numeric-route cookies are only for shared previews');
-assert.match(school, /yat_splash_seen_/, 'server must support per-HSID preview cookies');
-assert.doesNotMatch(school, /const seenSplash = .*yat_seen/, 'server must ignore the old platform-wide cookie');
+for (const [label, options] of [
+  ['Hamilton first visit', {}],
+  ['Hamilton returning visit', { cookie: 'yat_splash_seen=1; yat_seen=1' }],
+  ['Perry returning visit', { hostname: 'perry.az.yatstats.com', cookie: 'yat_splash_seen=1' }],
+  ['Numeric preview returning visit', { hostname: 'preview.vercel.app', pathname: '/5004', cookie: 'yat_splash_seen_5004=1' }],
+  ['Forced outreach link', { search: '?splash=1&view=active', cookie: 'yat_splash_seen=1' }],
+  ['Reduced motion', { reducedMotion: true }],
+]) {
+  const v = splashVisit(options);
+  assert.equal(v.initiallyHidden, false, label + ' must show the splash');
+  v.advance(5300);
+  assert.equal(v.hidden(), false, label + ' must give the sponsor time to display');
+  v.advance(1200);
+  assert.equal(v.hidden(), true, label + ' must automatically enter the gallery');
+  assert.equal(v.redirect(), undefined, label + ' must not reload an ordinary gallery');
+  assert.equal(v.writes(), 0, label + ' must not write a suppression cookie');
+}
+const delayed = splashVisit({ mountDelay: 7000, pageReady: false });
+delayed.advance(7000);
+assert.equal(delayed.hidden(), false, 'streamed splash must get its own display time');
+delayed.advance(9600);
+assert.equal(delayed.hidden(), true, 'late mount must still finish without a page-ready event');
+const missing = splashVisit({ state: 'checking', pageReady: false });
+missing.advance(9700);
+assert.equal(missing.hidden(), true, 'unresolved sponsor and gallery readiness cannot trap visitors');
+const noSponsor = splashVisit({ state: 'none' });
+noSponsor.advance(4300);
+assert.equal(noSponsor.hidden(), true, 'school without a sponsor should exit promptly');
+const lateLogo = splashVisit({ sponsorAt: 6500 });
+lateLogo.advance(8000);
+assert.equal(lateLogo.hidden(), false, 'allow a late logo to be seen');
+lateLogo.advance(1700);
+assert.equal(lateLogo.hidden(), true, 'hard deadline must still release a late logo');
+for (const [pathname, hostname, expected] of [
+  ['/splash', 'hamilton.az.yatstats.com', '/?splash=done#sec-active'],
+  ['/replay/5004', 'preview.vercel.app', '/5004?splash=done#sec-active'],
+]) {
+  const v = splashVisit({ pathname, hostname, pageReady: false, cookie: 'yat_splash_seen=1' });
+  v.advance(9600);
+  assert.equal(v.redirect(), expected, 'standalone replay must navigate automatically exactly once');
+}
+const handoff = splashVisit({ search: '?splash=done&view=active', hasSplash: false });
+assert.equal(handoff.initiallyHidden, true, 'replay handoff must prevent an immediate second splash');
+assert.equal(handoff.history(), '/?view=active#sec-active', 'consume only the one-time handoff marker');
+assert.equal(handoff.writes(), 0, 'handoff cannot suppress the next ordinary visit');
+const corporate = splashVisit({ hostname: 'yatstats.com', hasSplash: false });
+corporate.advance(12000);
+assert.equal(corporate.redirect(), undefined, 'permanent corporate landing must not navigate');
+assert.equal(corporate.writes(), 0, 'corporate landing must never set a school cookie');
 
-assert.equal(splashVisit('hamilton.az.yatstats.com', '/splash').hidden, false, 'dedicated replay bypasses previously visited school');
-assert.equal(splashVisit('perry.az.yatstats.com', '/splash').hidden, false, 'replay works on any school');
-assert.ok(root.includes("replayRoute=location.pathname==='/splash'"), 'head bootstrap must recognize replay path');
-assert.ok(root.includes("if(replayRoute){d.cookie=splashCookie"), 'enter must mark school visited');
-assert.ok(root.includes("location.replace(replayId&&!liveSchool?'/'+replayId:'/')"), 'enter must return to the correct gallery');
+// Execute the actual SSR selection expression. Old cookies must not affect
+// it; direct signup, player and search links retain their own destinations.
+const decisionStart = school.indexOf("  const forceSplash =");
+const decisionEnd = school.indexOf("  return (", decisionStart);
+assert.ok(decisionStart >= 0 && decisionEnd > decisionStart, 'SSR splash decision must exist');
+const decision = new Script(school.slice(decisionStart, decisionEnd) + '\nshowSplash');
+function serverShows({ pathname = '/', hsid = '5004', search = '', force = false, join = false, team = false, global = false } = {}) {
+  return decision.runInNewContext({
+    pathname, hsid, URLSearchParams, openJoin: join, teamSearch: team, globalSearch: global,
+    headersList: new Map([['x-search', search], ['x-yat-force-splash', force ? '1' : ''], ['cookie', 'yat_splash_seen=1; yat_splash_seen_5004=1']]),
+  });
+}
+assert.equal(serverShows(), true, 'SSR must render on returning school homepage');
+assert.equal(serverShows({ pathname: '/5004' }), true, 'SSR numeric preview homepage opens');
+assert.equal(serverShows({ search: '?splash=1', force: true }), true, 'SSR forced outreach opens');
+assert.equal(serverShows({ search: '?splash=done', force: true }), false, 'SSR handoff skips just this navigation');
+assert.equal(serverShows({ search: '?join=1', join: true }), false, 'JOIN bypasses the overlay');
+assert.equal(serverShows({ pathname: '/player/YAT123/name' }), false, 'player links bypass homepage opener');
+assert.equal(serverShows({ team: true }), false, 'team search retains destination');
+assert.equal(serverShows({ global: true }), false, 'global search retains destination');
+assert.doesNotMatch(school.slice(decisionStart, decisionEnd), /seenSplash|yat_splash_seen/, 'no server-side cookie suppression');
 const middleware = readFileSync('src/middleware.ts', 'utf8');
 assert.ok(middleware.includes("request.nextUrl.pathname === '/splash'"), 'middleware must force replay SSR');
 assert.ok(!middleware.includes("    path === '/splash' ||"), 'replay must bypass expensive middleware school-host rewrite');
 const dedicatedSplash = readFileSync('src/app/splash/page.tsx', 'utf8');
 assert.ok(dedicatedSplash.includes('export default async function SplashReplayPage'), 'standalone replay route must exist');
-assert.ok(dedicatedSplash.includes('previewMode'), 'standalone page must display enter button');
 const idReplay = readFileSync('src/app/replay/[hsid]/page.tsx', 'utf8');
 assert.ok(idReplay.includes('getSchoolByHsid(hsid)'), 'replay by ID must not depend on hostname resolution');
-assert.ok(idReplay.includes('previewMode'), 'replay by ID must display enter button');
-assert.ok(root.includes("pathParts[0]==='replay'"), 'head must force the ID replay page');
-assert.ok(root.includes("replayId&&!liveSchool?replayId:schoolPath"), 'each preview replay must have its own school cookie');
-
 assert.ok(dedicatedSplash.includes("getSchoolByUrl('https://' + host)"), 'replay must resolve school dynamically');
 assert.ok(dedicatedSplash.includes("requestHeaders.get('x-yat-splash-school-host')"), 'replay must read forwarded canonical school host');
 assert.ok(middleware.includes("requestHeaders.set('x-yat-splash-school-host', host)"), 'middleware must forward canonical school host');
-
-console.log('[splash schools] per-school first-visit cookies, permanent platform landing, JOIN and forced replay verified');
-
+console.log('[splash schools] every-visit, automatic exit, slow sponsor watchdog, streaming, JOIN and replay handoff verified');
 
 const rotate = splash.match(/const ROTATE_SPLASH_PLAYERS = ("(?:\\.|[^"\\])*");/);
 assert.ok(rotate, 'missing rotating splash player script');
@@ -165,9 +228,8 @@ assert.match(school, /stripPlayers = \(isProfileRoute \? \[\] : allStripRows\)/,
 
 assert.match(css, /yat-splash-player\{[^}]*left:26%;bottom:3px;/, 'desktop player position restored to pre-568 baseline');
 assert.match(css, /@media\(max-width:600px\)\{#yatSplash \.yat-splash-player\{left:22%;bottom:3px;/, 'mobile player position restored to pre-568 baseline');
-assert.ok(root.includes("var minimumHold=noSponsor?3600:5500;"), 'skip empty sponsor read time but keep normal sponsored intro');
-assert.ok(root.includes("var earliest=Math.max(mounted+minimumHold"), 'sponsor-aware minimum hold used for exit');
-assert.ok(root.includes("addEventListener('DOMContentLoaded'"), 'profile splash must not wait for slow third-party images');
+assert.ok(root.includes("hardTimer=setTimeout(finish,9000)"), 'independent hard watchdog starts on actual splash mount');
+assert.ok(root.includes("addEventListener('DOMContentLoaded'"), 'automatic mount cannot wait for slow third-party images');
 assert.ok(splash.includes("data-yat-sponsor-state','none'"), 'record when no sponsor can be shown');
 assert.ok(splash.includes("data-yat-sponsor-state','pending'"), 'do not skip the paid sponsor while its image is loading');
 assert.ok(!root.includes('sponsorTimer='), 'sponsor timer must start from actual splash mount');
