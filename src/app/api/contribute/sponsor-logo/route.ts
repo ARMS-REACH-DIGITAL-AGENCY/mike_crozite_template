@@ -2,7 +2,11 @@
 // Pick a sponsor by its canonical ID (SPR000034), upload or replace its logo,
 // optionally send it to the splash of every school assigned to that sponsor.
 // The file goes to S3 (sponsor-logos/<SPR>/logo-<time>-<nonce>.png) and every
-// upload is kept in sponsor_logo_library. School assignments are never touched.
+// upload is kept in sponsor_logo_library.
+// Splash schools (Pete, Dec 8 2026): the form also adds or removes a school
+// for this sponsor. An added sponsor takes turns (equal priority) with any
+// sponsor already on that school; it never replaces one. Only this sponsor's
+// own assignments change; flip cards are never touched.
 import { NextRequest, NextResponse } from 'next/server';
 import { revalidateTag } from 'next/cache';
 import { randomBytes } from 'crypto';
@@ -10,6 +14,7 @@ import sharp from 'sharp';
 import { identifyContributor, storeSponsorLogo } from '@/lib/contributeServer';
 import { writerQuery, writerIndyGameTransaction } from '@/lib/dbWriter';
 import { query } from '@/lib/db';
+import type { IndyQuery } from '@/lib/indyIscoreGameIngest';
 import { isSponsorDemoAdmin, sponsorDemoId } from '@/lib/sponsorDemoServer';
 import { storyAssetUrl } from '@/lib/storyAssets';
 import { SPONSOR_LOGO_TAG, logoSize, sponsorLogoKey, sprId } from '@/lib/sponsorLogos';
@@ -19,6 +24,24 @@ const MAX_FILE = 4 * 1024 * 1024;
 const reply = (data: object, status = 200) => NextResponse.json(data, { status, headers: { 'Cache-Control': 'private, no-store' } });
 const fail = (error: string, status = 400) => reply({ error }, status);
 const dbId = (spr: string) => spr.slice(3).replace(/^0+(?=\d)/, '');
+
+const PRIORITY = 100;
+const slugify = (name: string) => name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'sponsor';
+type Tx = IndyQuery;
+
+/** The sponsor's splash brand; created (name, website from the sponsor) when it has none yet. */
+async function ensureBrand(tx: Tx, spr: string, logoUrl: string | null) {
+  const found = await tx('SELECT id::text FROM public.sponsor_brands WHERE external_partner_id=$1 AND is_active ORDER BY id LIMIT 1', [spr]);
+  if (found.rows[0]) return String(found.rows[0].id);
+  if (!logoUrl) return '';
+  const sp = await tx('SELECT sponsor_name, destination_url FROM public.sponsor_gallery_demos WHERE id=$1::bigint', [dbId(spr)]);
+  const name = String(sp.rows[0]?.sponsor_name || spr);
+  const base = slugify(name);
+  const taken = await tx('SELECT 1 FROM public.sponsor_brands WHERE slug=$1', [base]);
+  const slug = taken.rows.length ? `${base}-${spr.toLowerCase()}` : base;
+  const made = await tx('INSERT INTO public.sponsor_brands (slug,name,logo_url,website_url,external_partner_id) VALUES ($1,$2,$3,$4,$5) RETURNING id::text', [slug, name, logoUrl, sp.rows[0]?.destination_url || null, spr]);
+  return String(made.rows[0].id);
+}
 
 const canWrite = async () => {
   if (process.env.VERCEL_ENV === 'preview') return false;
@@ -76,6 +99,35 @@ async function logoPng(value: FormDataEntryValue | null) {
   return { data, width: info.width, height: info.height };
 }
 
+/** Add or remove one splash school for this sponsor. */
+async function schoolAction(action: 'add-school' | 'remove-school', spr: string, hsid: string) {
+  if (!/^\d{1,9}$/.test(hsid)) return fail('Pick a school.');
+  const school = await query<{ name: string }>('SELECT hsname AS name FROM public.school_success WHERE hsid::text=$1 LIMIT 1', [hsid]);
+  if (!school.rows[0]) return fail('School not found.', 404);
+  const name = school.rows[0].name || hsid;
+  const result = await writerIndyGameTransaction(async (tx) => {
+    await tx('SELECT pg_advisory_xact_lock(hashtext($1))', ['sponsor-logo-v1']);
+    if (action === 'remove-school') {
+      const r = await tx(`UPDATE public.school_splash_sponsorships a SET status='cancelled', updated_at=now()
+        FROM public.sponsor_brands b WHERE b.id=a.sponsor_id AND b.external_partner_id=$1 AND a.hsid=$2 AND a.status='active' RETURNING a.id`, [spr, hsid]);
+      return r.rows.length ? 'removed' : 'none';
+    }
+    const latest = await tx('SELECT logo_key FROM public.sponsor_logo_library WHERE sponsor_id=$1::bigint ORDER BY created_at DESC LIMIT 1', [dbId(spr)]);
+    const brandId = await ensureBrand(tx, spr, latest.rows[0] ? storyAssetUrl(String(latest.rows[0].logo_key)) || null : null);
+    if (!brandId) return 'no-logo';
+    const has = await tx("SELECT 1 FROM public.school_splash_sponsorships WHERE hsid=$1 AND sponsor_id=$2::bigint AND status='active' AND starts_at<=now() AND (ends_at IS NULL OR ends_at>now())", [hsid, brandId]);
+    if (has.rows.length) return 'already';
+    await tx("INSERT INTO public.school_splash_sponsorships (hsid,sponsor_id,status,priority,source) VALUES ($1,$2::bigint,'active',$3,'sponsor-logo-form')", [hsid, brandId, PRIORITY]);
+    return 'added';
+  });
+  if (result === 'no-logo') return fail('Upload a logo for this sponsor first.');
+  if (result === 'added' || result === 'removed') revalidateTag(SPONSOR_LOGO_TAG, { expire: 0 });
+  const text = result === 'added' ? `${name} added. ${spr} now takes turns on its splash with any sponsor already there.`
+    : result === 'removed' ? `${name} removed from ${spr}'s splash schools.`
+    : result === 'already' ? `${name} is already one of ${spr}'s splash schools.` : `${name} was not one of ${spr}'s splash schools.`;
+  return reply({ ok: true, text, sponsor: await sponsorDetail(spr) });
+}
+
 export async function POST(req: NextRequest) {
   const who = await identifyContributor(req, req.headers.get('x-firebase-token')).catch(() => null);
   if (!isSponsorDemoAdmin(who) || !who) return fail('Administrator permission required.', 403);
@@ -87,6 +139,8 @@ export async function POST(req: NextRequest) {
     const splash = String(form.get('splash') || '') === 'true';
     const sponsor = await query('SELECT 1 FROM public.sponsor_gallery_demos WHERE id=$1::bigint AND active', [dbId(spr)]);
     if (!sponsor.rows.length) return fail('Sponsor not found.', 404);
+    const action = String(form.get('action') || '');
+    if (action === 'add-school' || action === 'remove-school') return await schoolAction(action, spr, String(form.get('hsid') || ''));
     let logo;
     try { logo = await logoPng(form.get('logo')); } catch (error) { return fail(error instanceof Error ? error.message : 'Invalid logo.'); }
     const key = sponsorLogoKey(spr, new Date(), randomBytes(4).toString('hex'));
@@ -99,10 +153,11 @@ export async function POST(req: NextRequest) {
       const brand = splash
         ? await tx('UPDATE public.sponsor_brands SET logo_url=$2, updated_at=now() WHERE external_partner_id=$1 AND is_active RETURNING id', [spr, url])
         : { rows: [] as unknown[] };
+      if (splash && !brand.rows.length) await ensureBrand(tx, spr, url);
       await tx('INSERT INTO public.sponsor_logo_library (sponsor_id,logo_key,width,height,use_on_splash,created_by) VALUES ($1::bigint,$2,$3,$4,$5,$6)', [dbId(spr), key, logo.width, logo.height, brand.rows.length > 0, who.uid]);
-      return { onSplash: brand.rows.length > 0 };
+      return { onSplash: brand.rows.length > 0, created: splash && !brand.rows.length };
     });
-    if (result.onSplash) revalidateTag(SPONSOR_LOGO_TAG, { expire: 0 });
+    if (result.onSplash || result.created) revalidateTag(SPONSOR_LOGO_TAG, { expire: 0 });
     const detail = await sponsorDetail(spr);
     return reply({ ok: true, url, onSplash: result.onSplash, splashRequested: splash, schools: result.onSplash ? detail?.splash.schools.length || 0 : 0, sponsor: detail });
   } catch (error) {

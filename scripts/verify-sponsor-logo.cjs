@@ -25,10 +25,18 @@ const migration = read('migrations/20261208_sponsor_logo_library.sql');
 assert.ok(server.includes("sponsor-logos\\/SPR\\d{6}\\/logo-\\d{8}T\\d{6}Z-[a-f0-9]{8}\\.png$"));
 assert.ok(migration.includes("'^sponsor-logos/SPR[0-9]{6}/logo-[0-9]{8}T[0-9]{6}Z-[a-f0-9]{8}\\.png$'"));
 
-// Route: admin before any upload; never writes school assignments or flip cards.
+// Route: admin before any upload; never writes flip cards or sponsors.
 const route = read('src/app/api/contribute/sponsor-logo/route.ts');
 assert.ok(route.indexOf("if (!isSponsorDemoAdmin(who) || !who)") < route.indexOf('await req.formData()'), 'Authorization must precede upload');
-assert.doesNotMatch(route, /(INSERT INTO|UPDATE|DELETE FROM)\s+public\.(school_splash_sponsorships|sponsor_gallery_cards|sponsor_gallery_demos)/);
+assert.doesNotMatch(route, /(INSERT INTO|UPDATE|DELETE FROM)\s+public\.(sponsor_gallery_cards|sponsor_gallery_demos)/);
+assert.doesNotMatch(route, /DELETE FROM\s+public\.(school_splash_sponsorships|sponsor_brands)/, 'Removing a school cancels it; nothing is deleted');
+// Splash schools (Pete, Dec 8 2026): only this sponsor's own rows; added = takes turns.
+const writes = route.match(/(INSERT INTO|UPDATE)\s+public\.school_splash_sponsorships[^`'"]*/g) || [];
+assert.equal(writes.length, 2, 'One add and one remove');
+assert.match(route, /UPDATE public\.school_splash_sponsorships a SET status='cancelled'[\s\S]+?b\.external_partner_id=\$1 AND a\.hsid=\$2 AND a\.status='active'/);
+assert.match(route, /const PRIORITY = 100;/, 'Equal priority with the existing assignments: rotation, not replacement');
+assert.match(route, /INSERT INTO public\.school_splash_sponsorships \(hsid,sponsor_id,status,priority,source\) VALUES \(\$1,\$2::bigint,'active',\$3,'sponsor-logo-form'\)/);
+assert.match(route, /if \(!brandId\) return 'no-logo'/, 'A school needs a logo first');
 assert.match(route, /UPDATE public\.sponsor_brands SET logo_url=\$2, updated_at=now\(\) WHERE external_partner_id=\$1 AND is_active/);
 assert.match(route, /const brand = splash/, 'Splash logo changes only when the box is ticked');
 assert.match(route, /withoutEnlargement: true/);
@@ -48,5 +56,8 @@ assert.match(flow, /t\.id === 'other_photo' && sponsorAllowed && <label[^\n]+SPO
 assert.match(flow, /sponsorLogoMode && sponsorAllowed/);
 const form = read('src/components/yatstats/SponsorLogoForm.tsx');
 assert.match(form, /Use on Splash Screen/);
+assert.match(form, /<ContributeSearch mode="school" onSchool=/);
+assert.match(form, /schoolChange\('remove-school'/);
+assert.match(flow, /<SponsorLogoForm initialFile=\{file\} hubSchool=\{hubSchool\}\/>/);
 assert.match(form, /Preview on the splash background/);
 console.log('sponsor logo: ok');

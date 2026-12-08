@@ -2,9 +2,13 @@
 // Photo Contribution > SPONSOR LOGO (Pete, Dec 8 2026). Pick a sponsor by its
 // canonical ID, choose a logo, see it on the splash's black background, tick
 // "Use on Splash Screen" to send it to every school assigned to that sponsor.
+// Splash schools: add a school (it takes turns with any sponsor already there)
+// or remove one with ✕.
 import { useEffect, useState } from 'react';
 import { auth } from '@/lib/firebase';
 import { sponsorImageMime } from '@/lib/prepareSponsorImage';
+import ContributeSearch from '@/components/yatstats/ContributeSearch';
+import type { ContributeSchool } from '@/lib/contribute';
 
 type Entry = { id: string; name: string };
 type Detail = {
@@ -24,7 +28,7 @@ async function call(path: string, body?: FormData) {
 
 const onBlack = { background: '#000', display: 'grid', placeItems: 'center', padding: 16, minHeight: 140 } as const;
 
-export default function SponsorLogoForm({ initialFile = null }: { initialFile?: File | null }) {
+export default function SponsorLogoForm({ initialFile = null, hubSchool = null }: { initialFile?: File | null; hubSchool?: ContributeSchool | null }) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Entry[]>([]);
   const [sponsor, setSponsor] = useState<Detail | null>(null);
@@ -81,7 +85,20 @@ export default function SponsorLogoForm({ initialFile = null }: { initialFile?: 
     } catch (e) { fail(e); } finally { setBusy(false); }
   }
 
+  async function schoolChange(action: 'add-school' | 'remove-school', hsid: string) {
+    if (!sponsor) return;
+    setBusy(true); setNotice(null);
+    try {
+      const body = new FormData();
+      body.set('id', sponsor.id); body.set('action', action); body.set('hsid', hsid);
+      const d = await call('', body);
+      if (d.sponsor) setSponsor(d.sponsor);
+      setNotice({ error: false, text: d.text });
+    } catch (e) { fail(e); } finally { setBusy(false); }
+  }
+
   const schools = sponsor?.splash.schools || [];
+  const hasLogo = Boolean(sponsor && (sponsor.splash.logoUrl || sponsor.library.length));
   return <div className="ycd-sponsor-manager" data-testid="sponsor-logo-form">
     <div className="ycd-label">Sponsor Logo</div>
     <div className="ycd-field">
@@ -91,7 +108,18 @@ export default function SponsorLogoForm({ initialFile = null }: { initialFile?: 
     </div>
     {sponsor && <>
       <div className="ycd-label">{sponsor.id} · {sponsor.name}</div>
-      <p className="ycd-muted ycd-small">{schools.length ? `Splash schools (${schools.length}): ${schools.map(s => s.name || s.hsid).join(', ')}` : 'No splash schools are assigned to this sponsor.'}</p>
+      <div className="ycd-field" data-testid="sponsor-logo-schools">
+        <div className="ycd-label">Splash schools ({schools.length})</div>
+        {schools.length ? <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>{schools.map(s => <span key={s.hsid} className="ycd-chip" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, border: '1px solid #444', borderRadius: 12, padding: '2px 8px' }}>{s.name || s.hsid}<button type="button" className="ycd-link" aria-label={`Remove ${s.name || s.hsid}`} disabled={busy || !canPublish} onClick={() => void schoolChange('remove-school', s.hsid)}>✕</button></span>)}</div>
+          : <p className="ycd-muted ycd-small">No splash schools are assigned to this sponsor.</p>}
+        {canPublish && (hasLogo
+          ? <>
+              <div className="ycd-muted ycd-small" style={{ marginTop: 6 }}>Add a school. It takes turns with any sponsor already on that school.</div>
+              {hubSchool && !schools.some(s => s.hsid === hubSchool.hsid) && <button type="button" className="ycd-btn" disabled={busy} onClick={() => void schoolChange('add-school', hubSchool.hsid)}>Add {hubSchool.name}</button>}
+              <ContributeSearch mode="school" onSchool={s => void schoolChange('add-school', s.hsid)} />
+            </>
+          : <p className="ycd-muted ycd-small">Upload a logo below first, then add its schools.</p>)}
+      </div>
       {sponsor.splash.logoUrl && <div className="ycd-field"><div className="ycd-muted ycd-small">Current splash logo</div><div style={onBlack}><img src={sponsor.splash.logoUrl} alt={sponsor.name + ' current logo'} style={{ maxWidth: '70%', maxHeight: 120 }} /></div></div>}
       <div className="ycd-field">
         <label className="ycd-label" htmlFor="slLogo">Sponsor logo {sponsor.splash.logoUrl ? '(upload or replace)' : ''}</label>

@@ -527,7 +527,7 @@ export default function ContributePhotoFlow({
   const needsSeason = Boolean(type?.asks === 'season' && main && pick === 'player');
   const sending = stage === 'sending';
 
-  if (sponsorLogoMode && sponsorAllowed) return <div className="ypf-flow"><button type="button" className="ycd-link" onClick={()=>setSponsorLogoMode(false)}>Back to photo options</button><SponsorLogoForm initialFile={file}/></div>;
+  if (sponsorLogoMode && sponsorAllowed) return <div className="ypf-flow"><button type="button" className="ycd-link" onClick={()=>setSponsorLogoMode(false)}>Back to photo options</button><SponsorLogoForm initialFile={file} hubSchool={hubSchool}/></div>;
   if (sponsorMode && sponsorAllowed && hubSchool) return <div className="ypf-flow"><button type="button" className="ycd-link" onClick={()=>setSponsorMode(false)}>Back to photo options</button><SponsorDemoForm hsid={hubSchool.hsid} schoolName={hubSchool.name}/></div>;
   return (
     <div className="ypf-flow">
