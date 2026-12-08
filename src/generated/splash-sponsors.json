@@ -1,14 +1,16 @@
 {
   "5004": [
     {
-      "name": "American New Logo",
-      "logoUrl": "/img/splash-sponsors/5004/american_new_logo.png"
+      "name": "American Solutions for Business",
+      "logoUrl": "/img/splash-sponsors/5004/ASBVertical_Logo_White.png",
+      "websiteUrl": "https://peteismyagent.com"
     }
   ],
   "global": [
     {
-      "name": "American New Logo",
-      "logoUrl": "/img/splash-sponsors/global/american_new_logo.png"
+      "name": "American Solutions for Business",
+      "logoUrl": "/img/splash-sponsors/global/ASBVertical_Logo_White.png",
+      "websiteUrl": "https://peteismyagent.com"
     }
   ]
 }
