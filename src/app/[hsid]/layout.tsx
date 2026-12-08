@@ -186,22 +186,16 @@ export default async function HsidLayout({
 
   const splashHsid = String(school.hsid ?? hsid);
   const splashOverride = (splashFeaturedPlayers as Record<string, { ids: string[]; confirmedCutouts?: string[]; details?: Record<string, { name: string; team: string }> }>)[splashHsid];
-  // Avoid rendering splash assets for repeat visits to THIS school only.
-  // On the live school subdomains the browser sends a host-only cookie;
-  // /{hsid} preview routes key it by school ID on the shared preview host.
-  const liveSchoolHost = host.split(':')[0].toLowerCase().endsWith('.yatstats.com') &&
-    host.split(':')[0].toLowerCase() !== 'www.yatstats.com';
-  const firstSegment = pathname.split('/')[1] || '';
-  const previewHsid = !liveSchoolHost && /^[1-9][0-9]*$/.test(firstSegment) ? firstSegment : '';
-  const splashCookie = previewHsid ? `yat_splash_seen_${previewHsid}` : 'yat_splash_seen';
-  const seenSplash = (headersList.get('cookie') || '')
-    .split(';').some((value) => value.trim() === `${splashCookie}=1`);
+  // Show the opener on every school homepage visit, regardless of cookies.
+  // Preserve direct player/profile and signup links without a takeover.
   const forceSplash = headersList.get('x-yat-force-splash') === '1';
-  const showSplash = forceSplash || (!seenSplash && !openJoin && !teamSearch && !globalSearch);
+  const splashHandoff = new URLSearchParams(headersList.get('x-search') || '').get('splash') === 'done';
+  const isSchoolHome = pathname === '/' || pathname === '' || pathname === '/' + hsid || pathname === '/' + hsid + '/';
+  const showSplash = !splashHandoff && (forceSplash || (isSchoolHome && !openJoin && !teamSearch && !globalSearch));
   return (
     <>
       {showSplash && <SchoolSplash
-        previewMode={forceSplash}
+        previewMode={false}
         schoolId={splashHsid}
         featuredPlayerIds={splashOverride?.ids ?? []}
         confirmedCutoutIds={splashOverride?.confirmedCutouts ?? []}
