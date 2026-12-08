@@ -115,7 +115,7 @@ async function schoolAction(action: 'add-school' | 'remove-school', spr: string,
     const latest = await tx('SELECT logo_key FROM public.sponsor_logo_library WHERE sponsor_id=$1::bigint ORDER BY created_at DESC LIMIT 1', [dbId(spr)]);
     const brandId = await ensureBrand(tx, spr, latest.rows[0] ? storyAssetUrl(String(latest.rows[0].logo_key)) || null : null);
     if (!brandId) return 'no-logo';
-    const has = await tx("SELECT 1 FROM public.school_splash_sponsorships WHERE hsid=$1 AND sponsor_id=$2::bigint AND status='active' AND (ends_at IS NULL OR ends_at>now())", [hsid, brandId]);
+    const has = await tx("SELECT 1 FROM public.school_splash_sponsorships WHERE hsid=$1 AND sponsor_id=$2::bigint AND status='active' AND starts_at<=now() AND (ends_at IS NULL OR ends_at>now())", [hsid, brandId]);
     if (has.rows.length) return 'already';
     await tx("INSERT INTO public.school_splash_sponsorships (hsid,sponsor_id,status,priority,source) VALUES ($1,$2::bigint,'active',$3,'sponsor-logo-form')", [hsid, brandId, PRIORITY]);
     return 'added';
