@@ -15,15 +15,22 @@ export async function GET(request: Request): Promise<Response> {
   const hsid = url.searchParams.get('hsid') || '';
   const size = Number(url.searchParams.get('size'));
   const purpose = url.searchParams.get('purpose') || 'any';
+  // Row 2 requests a revision explicitly; launcher icons keep their existing cache.
+  const revision = url.searchParams.get('rev') || '';
+  if (revision && !/^[A-Za-z0-9-]{1,60}$/.test(revision)) {
+    return new Response('Invalid crest revision', { status: 400, headers: { 'Cache-Control': 'no-store' } });
+  }
   if (!ID.test(hsid) || (size !== 192 && size !== 512) ||
       (purpose !== 'any' && purpose !== 'maskable')) {
     return new Response('Invalid school icon', { status: 400, headers: { 'Cache-Control': 'no-store' } });
   }
 
   try {
-    const upstream = await fetch(getSchoolCrestUrl(hsid), {
+    const crestUrl = new URL(getSchoolCrestUrl(hsid));
+    if (revision) crestUrl.searchParams.set('rev', revision);
+    const upstream = await fetch(crestUrl.toString(), {
       signal: AbortSignal.timeout(5000),
-      next: { revalidate: 86400 },
+      ...(revision ? { cache: 'no-store' as const } : { next: { revalidate: 86400 } }),
     });
     if (!upstream.ok) throw new Error('School crest unavailable: ' + upstream.status);
     const body = Buffer.from(await upstream.arrayBuffer());
@@ -45,7 +52,7 @@ export async function GET(request: Request): Promise<Response> {
     return new Response(new Uint8Array(result), {
       headers: {
         'Content-Type': 'image/png',
-        'Cache-Control': PUBLIC_CACHE,
+        'Cache-Control': revision ? 'no-store, max-age=0, must-revalidate' : PUBLIC_CACHE,
         'X-Content-Type-Options': 'nosniff',
       },
     });
