@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import { auth, onAuthStateChanged } from '@/lib/firebase';
 import { track } from '@/lib/analytics';
 import { teamLogoPath } from '@/lib/teamLogo';
 import { loadFavoriteIds } from './FavoriteButton';
@@ -230,7 +231,7 @@ export function renderSchoolRows(
   emptyText: string,
   includeBracketLinks = false,
   viewOnly = false,
-  options: { globalSearch?: boolean } = {},
+  options: { globalSearch?: boolean; showAdminHsid?: boolean } = {},
 ) {
   if (!programs.length) return `<div class="yat-search-empty">${esc(emptyText)}</div>`;
   // Contribute's picker and the post-upload crest review share this renderer.
@@ -267,12 +268,16 @@ export function renderSchoolRows(
         const microsite = String(school.microsite_url || school.micrositeUrl || '').trim();
         const displayUrl = microsite.replace(/^https?:\/\//i, '').replace(/\/$/, '');
         const displayUrlHtml = esc(displayUrl).replace(/\./g, '.<wbr>');
+        // Search HSIDs are useful for an owner sharing a school-specific signup link.
+        // Only the server-verified global-publisher UI enables this label.
+        const adminId = globalSearch && options.showAdminHsid && /^\d+$/.test(hsid)
+          ? `<span class="yat-search-school-admin-hsid">(${esc(hsid)})</span>` : '';
         const globalClass = globalSearch ? ' yat-search-school-global-card' : '';
         const meta = `data-school-id="${esc(hsid)}" data-school-name="${esc(name)}" data-school-location="${esc(location)}"`;
         const crestImg = `<img src="${esc(crest)}" alt="" loading="lazy" decoding="async" class="yat-search-thumb yat-search-school-thumb" onerror="this.src='${schoolLogoFallback()}';this.onerror=null" />`;
         const identity = `
           <span class="yat-search-row-text yat-search-school-identity">
-            ${location ? `<small class="yat-search-school-location">${esc(location)}</small>` : ''}
+            ${location || adminId ? `<small class="yat-search-school-location">${esc(location)}${location && adminId ? ' ' : ''}${adminId}</small>` : ''}
             <strong>${esc(name)}</strong>
             ${globalSearch
               ? `${hasSchoolDestination ? `<small class="yat-search-school-url">${displayUrlHtml}</small>` : '<small class="yat-search-school-status">SCHOOL PAGE NOT AVAILABLE YET</small>'}`
@@ -588,6 +593,9 @@ export default function SearchDrawerTabs() {
     let requestId = 0;
     let controller: AbortController | null = null;
     let disposed = false;
+    let canSeeAdminHsid = false;
+    let adminPermissionVersion = 0;
+    let lastSchoolPrograms: any[] | null = null;
     let intendedKey: string | null = null;
     let lockedTeam: { id: string; name: string } | null = null;
     let phase: 'idle' | 'waiting' | 'loading' | 'ready' | 'error' = 'idle';
@@ -710,7 +718,8 @@ export default function SearchDrawerTabs() {
 
     function renderData(searchMode: SearchMode, data: any) {
       if (searchMode === 'school') {
-        results.innerHTML = renderSchoolRows(Array.isArray(data.programs) ? data.programs : [], 'No school matches.', true, false, { globalSearch: true });
+        lastSchoolPrograms = Array.isArray(data.programs) ? data.programs : [];
+        results.innerHTML = renderSchoolRows(lastSchoolPrograms, 'No school matches.', true, false, { globalSearch: true, showAdminHsid: canSeeAdminHsid });
       } else {
         results.innerHTML = searchMode === 'name'
           ? renderPlayerRows(Array.isArray(data.players) ? data.players : [], 'No player matches.')
@@ -837,6 +846,42 @@ export default function SearchDrawerTabs() {
     };
     results.addEventListener('click', onResultsClick);
 
+    // Reuse the very same server-verified global-publisher permission used by
+    // the additional photo/sponsor upload options. A stored email/UID is not
+    // proof of admin rights. Keep public Global Search free of admin labels.
+    function showAdminSchoolIds(allowed: boolean) {
+      if (disposed || canSeeAdminHsid === allowed) return;
+      canSeeAdminHsid = allowed;
+      if (mode === 'school' && phase === 'ready' && lastSchoolPrograms) {
+        results.innerHTML = renderSchoolRows(lastSchoolPrograms, 'No school matches.', true, false, {
+          globalSearch: true, showAdminHsid: canSeeAdminHsid,
+        });
+      }
+    }
+    async function refreshAdminPermission() {
+      const version = ++adminPermissionVersion;
+      const user = auth.currentUser;
+      if (!user) { showAdminSchoolIds(false); return; }
+      let allowed = false;
+      try {
+        const token = await user.getIdToken();
+        const res = await fetch('/api/contribute/sponsor-demo', {
+          credentials: 'include', cache: 'no-store',
+          headers: { 'x-firebase-token': token },
+        });
+        if (res.ok) allowed = (await res.json()).allowed === true;
+      } catch { /* Fail closed on expired identity or unavailable API. */ }
+      if (version === adminPermissionVersion) showAdminSchoolIds(allowed);
+    }
+    const stopAuthListener = onAuthStateChanged(auth, () => { void refreshAdminPermission(); });
+    const onSearchAuthChanged = () => { void refreshAdminPermission(); };
+    const onSearchSignOut = () => {
+      ++adminPermissionVersion;
+      showAdminSchoolIds(false);
+    };
+    window.addEventListener('yat-auth-success', onSearchAuthChanged);
+    window.addEventListener('yat-sign-out', onSearchSignOut);
+
     // AccountDrawer resumes a pending_fav_* favorite after login and fires this
     // same event FavoriteButton.tsx listens for - pick it up here too so a
     // favorite started from a search result reflects as saved once login
@@ -932,6 +977,10 @@ export default function SearchDrawerTabs() {
       drawer.removeEventListener('search', scheduleSearch, true);
       modeButtons.forEach((button) => button.removeEventListener('click', onModeClick, true));
       results.removeEventListener('click', onResultsClick);
+      ++adminPermissionVersion;
+      stopAuthListener();
+      window.removeEventListener('yat-auth-success', onSearchAuthChanged);
+      window.removeEventListener('yat-sign-out', onSearchSignOut);
       window.removeEventListener('yat-auth-success', onAuthSuccess);
       window.removeEventListener('yat-auth-success', refreshHearts);
       window.removeEventListener('yat-sign-out', refreshHearts);
