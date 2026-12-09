@@ -28,6 +28,22 @@ type SchoolFeed = { hsid: string; name: string };
 
 const INSTAGRAM_EMBED_HEADER = 54;
 
+// Creator audio is a viewer preference, not a property of a selected post.
+// Keep it across card flips, tab changes, remounts and reloads on this hub.
+const CREATOR_SOUND_KEY = 'yatstats:creator-video-muted';
+let creatorSoundMemory = true;
+function readCreatorMute(): boolean {
+  try {
+    const stored = window.localStorage.getItem(CREATOR_SOUND_KEY);
+    if (stored === '0' || stored === '1') creatorSoundMemory = stored === '1';
+  } catch { /* Browser storage can be disabled; remember it in memory. */ }
+  return creatorSoundMemory;
+}
+function rememberCreatorMute(muted: boolean) {
+  creatorSoundMemory = muted;
+  try { window.localStorage.setItem(CREATOR_SOUND_KEY, muted ? '1' : '0'); } catch { /* In-memory fallback. */ }
+}
+
 export default function PlayerInstagramFeed({ playerId, firstName, schoolFeed, externalPosts, initialPostId, onClose, renderFooter, inlineFeed }: {
   playerId: string; firstName: string; schoolFeed?: SchoolFeed;
   externalPosts?: InstagramViewerPost[]; initialPostId?: string; onClose?: () => void;
@@ -42,6 +58,35 @@ export default function PlayerInstagramFeed({ playerId, firstName, schoolFeed, e
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [posts, setPosts] = useState<InstagramViewerPost[] | null>(inlinePosts || externalPosts || null);
   const [open, setOpen] = useState<number | null>(null);
+  const [creatorMuted, setCreatorMuted] = useState(true);
+  const creatorMutedRef = useRef(true);
+  const creatorVideoRef = useRef<HTMLVideoElement | null>(null);
+  const setCreatorSound = useCallback((muted: boolean) => {
+    creatorMutedRef.current = muted;
+    setCreatorMuted(muted);
+    rememberCreatorMute(muted);
+  }, []);
+  const attachCreatorVideo = useCallback((video: HTMLVideoElement | null) => {
+    creatorVideoRef.current = video;
+    if (video) video.muted = creatorMutedRef.current;
+  }, []);
+  const openPost = (index: number) => {
+    if (inlinePosts) {
+      const muted = readCreatorMute();
+      creatorMutedRef.current = muted;
+      setCreatorMuted(muted);
+    }
+    setOpen(index);
+  };
+  const toggleCreatorMute = () => {
+    const muted = !creatorMutedRef.current;
+    const video = creatorVideoRef.current;
+    setCreatorSound(muted);
+    if (video) {
+      if (!muted && video.volume === 0) video.volume = 1;
+      video.muted = muted;
+    }
+  };
   const [brokenPictureId, setBrokenPictureId] = useState<string | null>(null);
   const [brokenVideoId, setBrokenVideoId] = useState<string | null>(null);
   const touchX = useRef<number | null>(null);
@@ -226,7 +271,7 @@ export default function PlayerInstagramFeed({ playerId, firstName, schoolFeed, e
                   className="pp-ig-tile"
                   role="listitem"
                   aria-label={`Open post ${i + 1} of ${posts.length}`}
-                  onClick={() => setOpen(i)}
+                  onClick={() => openPost(i)}
                 >
                   {body}
                 </button>
@@ -278,9 +323,16 @@ export default function PlayerInstagramFeed({ playerId, firstName, schoolFeed, e
                   key={current.id}
                   src={nativeVideoUrl}
                   autoPlay
-                  muted
+                  muted={inlinePosts ? creatorMuted : true}
                   controls
                   playsInline
+                  ref={inlinePosts ? attachCreatorVideo : undefined}
+                  onVolumeChange={inlinePosts ? e => {
+                    const video = e.currentTarget;
+                    if (video !== creatorVideoRef.current || !video.isConnected) return;
+                    const muted = video.muted || video.volume === 0;
+                    if (muted !== creatorMutedRef.current) setCreatorSound(muted);
+                  } : undefined}
                   preload="metadata"
                   poster={current.thumbnail_url || undefined}
                   onError={() => setBrokenVideoId(current.id)}
@@ -366,6 +418,11 @@ export default function PlayerInstagramFeed({ playerId, firstName, schoolFeed, e
               {renderFooter && <div className="pp-ig-extra" key={current.id}>{renderFooter(current)}</div>}
             </div>}
           </div>
+          {inlinePosts && nativeVideoUrl && (
+            <button type="button" className="pp-ig-inline-sound" aria-label={creatorMuted ? 'Unmute video' : 'Mute video'} title={creatorMuted ? 'Unmute video' : 'Mute video'} onClick={toggleCreatorMute}>
+              <i className={creatorMuted ? 'ri-volume-mute-line' : 'ri-volume-up-line'} aria-hidden="true" />
+            </button>
+          )}
           <button type="button" className="pp-ig-close" aria-label="Close" onClick={close}>
             <i className="ri-close-line" />
           </button>
@@ -448,7 +505,7 @@ export default function PlayerInstagramFeed({ playerId, firstName, schoolFeed, e
         .pp-ig-feed-inline-open .pp-ig-frame{position:relative;flex:1 1 0%;width:100%;height:100%;min-width:0;min-height:0;transform:none;border-radius:0;overflow:hidden;background:#050505}
         .pp-ig-feed-inline-open .pp-ig-media{position:absolute;inset:0;width:100%;height:100%;min-width:0;min-height:0;overflow:hidden}
         .pp-ig-feed-inline-open .pp-ig-media video,.pp-ig-feed-inline-open .pp-ig-media img{display:block;max-width:100%;max-height:100%;object-fit:contain}
-        .pp-ig-feed-inline-open .pp-ig-post-source{position:absolute;z-index:2;top:0;left:0;right:11cqi;width:auto;min-height:0;padding:2.5cqi 2cqi;font-size:3.5cqi;background:linear-gradient(180deg,rgba(0,0,0,.65),transparent);pointer-events:none;text-shadow:0 1px 3px #000}
+        .pp-ig-feed-inline-open .pp-ig-post-source{position:absolute;z-index:2;top:0;left:0;right:22cqi;width:auto;min-height:0;padding:2.5cqi 2cqi;font-size:3.5cqi;background:linear-gradient(180deg,rgba(0,0,0,.65),transparent);pointer-events:none;text-shadow:0 1px 3px #000}
         .pp-ig-feed-inline-open .pp-ig-post-source i{font-size:4.5cqi}
         .pp-ig-feed-inline-open .pp-ig-inline-caption{position:absolute;z-index:3;left:2cqi;right:auto;bottom:15cqi;max-width:calc(100% - 4cqi);color:#fff;background:rgba(0,0,0,.72);border-radius:4px;font-size:3.3cqi}
         .pp-ig-feed-inline-open .pp-ig-inline-caption summary{cursor:pointer;padding:1.5cqi 2cqi;font:600 3.3cqi/1.2 var(--yat-font-ui,Arial,sans-serif)}
@@ -457,6 +514,7 @@ export default function PlayerInstagramFeed({ playerId, firstName, schoolFeed, e
         .pp-ig-feed-inline-open .pp-ig-post-date{font-size:2.8cqi;margin:1cqi 2cqi 0}
         .pp-ig-feed-inline-open .pp-ig-close,.pp-ig-feed-inline-open .pp-ig-nav{position:absolute;z-index:4;width:9cqi;height:9cqi;border:0;padding:0;border-radius:50%;background:rgba(0,0,0,.65);color:#fff;font-size:6cqi;text-decoration:none;display:flex;align-items:center;justify-content:center}
         .pp-ig-feed-inline-open .pp-ig-close{top:1cqi;right:1cqi}
+        .pp-ig-feed-inline-open .pp-ig-inline-sound{position:absolute;z-index:4;top:1cqi;right:11cqi;width:9cqi;height:9cqi;border:0;padding:0;border-radius:50%;background:rgba(0,0,0,.65);color:#fff;font-size:6cqi;display:flex;align-items:center;justify-content:center}
         .pp-ig-feed-inline-open .pp-ig-nav{top:50%;bottom:auto;transform:translateY(-50%)}
         .pp-ig-feed-inline-open .pp-ig-nav.prev{left:1cqi}
         .pp-ig-feed-inline-open .pp-ig-nav.next{right:1cqi}

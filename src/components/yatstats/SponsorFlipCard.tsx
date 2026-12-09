@@ -11,6 +11,7 @@ import type { SponsorFlipCard as Sponsor, SponsorSection } from '@/lib/sponsorFl
 import MlbSponsorCardFront from './MlbSponsorCardFront';
 import SponsorMlbCardBack from './SponsorMlbCardBack';
 import SponsorArtworkFace from './SponsorArtworkFace';
+import { blankFace } from '@/lib/sponsorCardDesign';
 import SponsorCreatorCardBack from './SponsorCreatorCardBack';
 
 export default function SponsorFlipCard({ sponsor, section, eager = false }: {
@@ -53,7 +54,7 @@ export default function SponsorFlipCard({ sponsor, section, eager = false }: {
       >
         <div className="yat-card-inner">
           <div className="yat-flip">
-            {sponsor.mlb ? <MlbSponsorCardFront sponsor={sponsor} eager={eager}/> : sponsor.design ? <SponsorArtworkFace image={sponsor.frontImage} alt={sponsor.frontAlt} design={sponsor.design.front} side="front" eager={eager}/> : <div className="yat-face yat-front yat-sponsor-face">
+            {sponsor.mlb ? <MlbSponsorCardFront sponsor={sponsor} eager={eager}/> : (sponsor.design || sponsor.creator) ? <SponsorArtworkFace image={sponsor.frontImage} alt={sponsor.frontAlt} design={sponsor.design?.front || blankFace()} side="front" eager={eager} brandFrame={Boolean(sponsor.creator)}/> : <div className="yat-face yat-front yat-sponsor-face">
               {sponsor.frontImage ? <img src={sponsor.frontImage} alt={sponsor.frontAlt} loading={eager ? 'eager' : 'lazy'} decoding="async" /> : <div className="yat-sponsor-demo-art"><small>YAT?STATS</small><strong>{sponsor.sponsorName}</strong><span>PARTNER CARD</span></div>}
               <span className="yat-sponsor-badge">{sponsor.demo ? 'DEMO' : 'FOUNDING PARTNER'}</span>
             </div>}

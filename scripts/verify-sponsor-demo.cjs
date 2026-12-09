@@ -170,3 +170,11 @@ assert.match(route,/action==='edit-artwork'/);
 assert.match(route,/SET front_key=\$2,back_key=\$3 WHERE id=\$1::bigint/);
 assert.match(route,/CASE WHEN \$4 THEN \$2 ELSE front_key END/);
 console.log('PASS actual file normalization, front-only editing and safe preview submit guards');
+
+// Creator artwork receives the standard frame even when no text overlay is configured.
+const creatorFace=read('src/components/yatstats/SponsorArtworkFace.tsx');
+assert.match(card,/brandFrame=\{Boolean\(sponsor\.creator\)\}/);
+assert.match(creatorFace,/\(overlay\|\|brandFrame\)&&<>/);
+assert.match(creatorFace,/\{overlay&&<div className="yat-shade"\/>\}/,'Frame-only creator artwork must not be darkened');
+assert.match(creatorFace,/yat-front-print-frame/);
+assert.match(creatorFace,/yatstats-logo-stacked-white\.svg/);

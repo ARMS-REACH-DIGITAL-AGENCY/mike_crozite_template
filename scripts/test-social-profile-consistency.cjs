@@ -78,3 +78,15 @@ assert.match(playerFeed, /\.pp-ig-inline-caption/,'Caption is accessible without
 assert.match(creatorApi, /p\.media_url_expires_at > now\(\)/,'Provide the same fresh native video URLs as the profile API');
 assert.match(creatorApi, /p\.published_at DESC NULLS LAST LIMIT 30/);
 console.log('PASS: common video viewer, in-card creator playback, fresh posts, instant publisher edits, verified roles, photos and Meta sync');
+
+// Mute/unmute is sticky across selected posts and creator viewer lifetimes.
+assert.match(playerFeed,/const CREATOR_SOUND_KEY = 'yatstats:creator-video-muted'/);
+assert.match(playerFeed,/window\.localStorage\.getItem\(CREATOR_SOUND_KEY\)/);
+assert.match(playerFeed,/window\.localStorage\.setItem\(CREATOR_SOUND_KEY, muted \? '1' : '0'\)/);
+assert.match(playerFeed,/const muted = readCreatorMute\(\)/);
+assert.match(playerFeed,/muted=\{inlinePosts \? creatorMuted : true\}/);
+assert.match(playerFeed,/onVolumeChange=\{inlinePosts \? e =>/);
+assert.match(playerFeed,/if \(muted !== creatorMutedRef\.current\) setCreatorSound\(muted\)/);
+assert.match(playerFeed,/onClick=\{toggleCreatorMute\}/);
+assert.match(playerFeed,/if \(video\) video\.muted = creatorMutedRef\.current/);
+assert.doesNotMatch(playerFeed,/setCreatorMuted\(true\)|setCreatorSound\(true\)/,'Navigation must never force the creator preference back to mute');
