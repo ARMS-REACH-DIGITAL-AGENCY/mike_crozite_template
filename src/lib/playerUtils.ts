@@ -246,7 +246,8 @@ export function isRetiredAtHighSchoolLevel(p: Record<string, unknown>): boolean 
 
 export function formatSchoolName(raw: string): string {
   const u = raw.toUpperCase().trim();
-  if (u.includes("HIGH SCHOOL")) return u;
+  // Preserve names that already identify themselves as a school (including The Wesleyan School).
+  if (/\bSCHOOL\b/.test(u)) return u;
   // "PREP" or "ACADEMY" as standalone suffix — e.g. "BROPHY COLLEGE PREP"
   if (/\bPREP$/.test(u)) return u;
   if (/\bACADEMY$/.test(u)) return u;
