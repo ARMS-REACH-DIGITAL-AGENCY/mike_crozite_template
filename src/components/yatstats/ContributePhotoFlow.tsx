@@ -466,7 +466,7 @@ export default function ContributePhotoFlow({
         // The timeline listens for this event; router.refresh covers server
         // rendered card/headshot/logo slots without requiring a manual reload.
         window.dispatchEvent(new CustomEvent('yat:contribute-photo-published', {
-          detail: { playerId: main?.playerId || '', purpose: type.id, teamId: type.id === 'team_logo' ? teamId : '', uploadId: body?.id || '' },
+          detail: { playerId: main?.playerId || '', purpose: type.id, hsid: submissionHsid, teamId: type.id === 'team_logo' ? teamId : '', uploadId: body?.id || '' },
         }));
         // Keep the open page's images in sync without making the contributor
         // manually reload. The server also returns uncached logo decisions.
