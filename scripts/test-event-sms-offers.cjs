@@ -22,6 +22,16 @@ assert.equal(offers.eventSignupOfferFor(golf, '5005'), null, 'not at another sch
 assert.equal(offers.eventSignupOfferFor('https://hamilton.az.yatstats.com/?join=1', '5004'), null, 'no event link, no event offer');
 assert.equal(offers.eventSignupOfferFor('not a url', '5004'), null);
 
+const schoolLink = 'https://1450.yatstats.com/?join=1&promo=SF1450&utm_source=school_card';
+const schoolOffer = offers.eventSignupOfferFor(schoolLink, '1450');
+assert.ok(schoolOffer, 'numeric school link recognizes offer');
+assert.equal(schoolOffer.promoCode, 'SF1450');
+assert.equal(offers.eventSignupOfferFor(schoolLink, '5004'), null, 'other schools do not preapply');
+assert.equal(offers.eventSignupOfferFor('https://1450.yatstats.com/?join=1&promo=SF5004', '1450'), null);
+assert.equal(offers.eventSignupOfferFor('https://1450.yatstats.com/?join=0&promo=SF1450', '1450'), null);
+assert.match(schoolOffer.formNote, /six months/i);
+assert.equal(promo.checkPromoCode(schoolOffer.promoCode).lifetime, false);
+assert.match(offers.welcomeSmsMessage('School', schoolOffer), /SF1450/);
 for (const [campaign, offer] of Object.entries(offers.EVENT_SIGNUP_OFFERS)) {
   assert.ok(promo.checkPromoCode(offer.promoCode).ok, `${campaign}: its code is a real promo code`);
 }

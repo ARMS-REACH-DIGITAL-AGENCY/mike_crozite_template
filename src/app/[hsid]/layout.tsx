@@ -181,7 +181,10 @@ export default async function HsidLayout({
   const teamSearch = linkedTeamSearchId(headersList.get('x-search') || '');
   const globalSearch = linkedGlobalSearch(headersList.get('x-search') || '');
   if (/^\d+$/.test(hsid) && micrositeUrl && !isPreview && !isHostRewrite && new RegExp(`^/${hsid}/?$`).test(pathname)) {
-    permanentRedirect(micrositeUrl.replace(/\/$/, '') + (openJoin ? '/?join=1' : teamSearch ? '/?teamSearch='+encodeURIComponent(teamSearch) : globalSearch ? '/?search=1' : ''));
+    // Keep the full deep-link query through legacy /{hsid} -> canonical school redirects.
+    // In particular, stripping promo=SF<HSID> opened an uncredited JOIN drawer.
+    const queryString = headersList.get('x-search') || '';
+    permanentRedirect(micrositeUrl.replace(/\/$/, '') + '/' + queryString);
   }
 
   const splashHsid = String(school.hsid ?? hsid);

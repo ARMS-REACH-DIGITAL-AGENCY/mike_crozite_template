@@ -16,6 +16,11 @@ const { checkPromoCode } = out.exports;
 assert.equal(checkPromoCode('WOODY10RINGS').ok, true, 'the Hamilton code is valid');
 assert.equal(checkPromoCode('  woody10rings ').ok, true, 'case and spaces do not matter');
 assert.equal(checkPromoCode('WOODY10RINGS').lifetime, true);
+assert.equal(checkPromoCode('SF1450').ok, true, 'HSID 1450 code');
+assert.equal(checkPromoCode('sf5004').ok, true, 'case-insensitive code');
+assert.equal(checkPromoCode('SF1450').lifetime, false, 'six months, not lifetime');
+assert.equal(checkPromoCode('SF0').ok, false);
+assert.equal(checkPromoCode('SFABC').ok, false);
 assert.equal(checkPromoCode('WOODY10').ok, false);
 assert.equal(checkPromoCode('').ok, false);
 
