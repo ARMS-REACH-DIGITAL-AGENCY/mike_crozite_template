@@ -37,56 +37,55 @@ const SECTION_BOOTSTRAP =
   "if(m&&" + JSON.stringify(BOOTSTRAP_SECTIONS) + ".indexOf(m[1])!==-1){" +
   "d.setAttribute('data-yat-sec',m[1]);}}catch(e){}";
 
-// The school splash (SchoolSplash, sent by the school layout before any
-// roster loads). Two modes, decided per person before the first paint:
-// - full, for someone new to YAT?STATS: the logo slides in from the right,
-//   the crest from the left, then they shine; sponsor enters 2.2s after the splash mounts;\n//   allow at least 5.5s for the brand-and-sponsor sequence;
-// - no splash for returning visitors to the SAME school within 30 days.
-//   Host-only school cookies prevent visits to one school from hiding another's.
-//   Direct /{hsid} previews use a school-keyed cookie on the preview hostname.
-//   Normal navigation waits for the destination without a takeover overlay.
-// On exit the splash slides right, revealing the already-loaded school
-// home page underneath. A short transition sound plays
-// when the browser allows it - usually only once the visitor has tapped.
-// ?splash=... in the address forces the full one (to show it off, or test).
-// Ready = 'yat:page-ready' (the gallery strip) or, on pages without a
-// gallery, the load event; fallback readiness at 8s, finish by 9s\n// after the splash is mounted if the sponsor is slow. The splash is driven
-// through one <style> in <head> (React leaves those alone), never by
-// touching the element; its rules start with "html " to outrank the
-// splash's own.
+// Show the school intro once per school per 30 days, with explicit replay only.
+// Sponsor artwork is server-rendered; the watchdog never waits for network or gallery readiness.
 const SPLASH_BOOTSTRAP = `try{(function(){
 var d=document,parts=location.pathname.split('/').filter(Boolean),replayId=parts.length===2&&parts[0]==='replay'&&/^[1-9][0-9]*$/.test(parts[1])?parts[1]:'',replayRoute=location.pathname==='/splash'||!!replayId;
 var host=location.hostname.toLowerCase(),liveSchool=host.endsWith('.yatstats.com')&&host!=='www.yatstats.com';
+var schoolPath=!liveSchool&&/^[1-9][0-9]*$/.test(parts[0]||'')?parts[0]:'',schoolKey=!liveSchool?(replayId||schoolPath):'';
+var cookieKey=schoolKey?'yat_splash_seen_'+schoolKey:'yat_splash_seen';
 var st=d.createElement('style');st.id='yat-splash-state';d.head.appendChild(st);
-var P='html #yatSplash',OFF=P+'{display:none!important;pointer-events:none!important}';
+var P='html #yatSplash',OFF=P+'{display:none!important;pointer-events:none!important}',HIDE_CREDIT=P+' .yat-splash-credit{visibility:hidden!important}';
 var set=function(css){st.textContent=css;};
-var query=new URLSearchParams(location.search);
-if(query.get('splash')==='done'&&!replayRoute){
- set(OFF);query.delete('splash');try{var q=query.toString();history.replaceState(history.state,'',location.pathname+(q?'?'+q:'')+location.hash);}catch(e){}return;
-}
+var query=new URLSearchParams(location.search),forced=replayRoute||query.has('splash'),seen=false;
+try{seen=d.cookie.split(';').some(function(v){return v.trim()===cookieKey+'=1';});}catch(e){}
+function consumeFlag(){query.delete('splash');try{var q=query.toString();history.replaceState(history.state,'',location.pathname+(q?'?'+q:'')+location.hash);}catch(e){}}
+if(query.get('splash')==='done'&&!replayRoute){set(OFF);consumeFlag();return;}
+if(!forced&&(seen||query.get('join')==='1'||query.has('teamSearch')||query.get('search')==='1')){set(OFF);return;}
 var RM=false;try{RM=matchMedia('(prefers-reduced-motion: reduce)').matches;}catch(e){}
 var EXIT=RM?P+'{opacity:0!important;pointer-events:none!important}':P+'{pointer-events:none!important;animation:yatSplashSlideAway .55s cubic-bezier(.3,.75,.2,1) forwards!important}';
-var leaving=false,mounted=0,ready=false,observer=null,timer=0,hardTimer=0;
+var leaving=false,mounted=0,observer=null,timer=0,hardTimer=0,logoAt=0,creditHidden=false;
 function finish(){
  if(leaving)return;leaving=true;clearTimeout(timer);clearTimeout(hardTimer);if(observer)observer.disconnect();
  if(replayRoute){location.replace((replayId&&!liveSchool?'/'+replayId:'/')+'?splash=done#sec-active');return;}
- set(EXIT);setTimeout(function(){set(OFF);},600);
+ if(forced)consumeFlag();
+ set((creditHidden?HIDE_CREDIT:'')+EXIT);setTimeout(function(){set(OFF);},600);
 }
 function tick(){
  if(leaving||!mounted)return;var el=d.getElementById('yatSplash');if(!el){finish();return;}
- var now=Date.now(),elapsed=now-mounted,state=el.getAttribute('data-yat-sponsor-state'),at=Number(el.getAttribute('data-yat-sponsor-at'))||0;
- var pending=state!=='ready'&&state!=='none',minimum=state==='none'?3600:5500,earliest=Math.max(mounted+minimum,at?at+2200:0);
- if(elapsed>=9000||(!pending&&now>=earliest&&(ready||elapsed>=6500||replayRoute))){finish();return;}
- timer=setTimeout(tick,150);
+ var now=Date.now(),elapsed=now-mounted,hasSponsor=el.getAttribute('data-yat-has-sponsor')==='1';
+ var logo=hasSponsor?el.querySelector('img.yat-splash-partner'):null;
+ if(!creditHidden&&logo&&logo.complete&&logo.naturalWidth&&!logoAt)logoAt=now;
+ if(!logoAt&&(logo&&logo.complete&&!logo.naturalWidth||elapsed>=3200||!hasSponsor)){
+  creditHidden=true;set(HIDE_CREDIT);
+ }
+ // Keep the approved sponsor sequence when its logo loaded. Otherwise
+ // do not hold a blank sponsor area or wait for gallery hydration.
+ var leaveAt=logoAt?Math.max(mounted+5500,logoAt+2200):mounted+3600;
+ if((logoAt||creditHidden)&&now>=leaveAt){finish();return;}
+ timer=setTimeout(tick,100);
 }
 function mount(){
  if(mounted||leaving||!d.getElementById('yatSplash'))return;mounted=Date.now();if(observer)observer.disconnect();
- hardTimer=setTimeout(finish,9000);tick();
+ // Mark only a genuine displayed school splash, never a normal navigation
+ // or the corporate landing page. Never extend an existing 30-day cookie.
+ if(!seen&&(liveSchool||schoolKey)){
+  try{d.cookie=cookieKey+'=1;path=/;max-age=2592000;SameSite=Lax'+(location.protocol==='https:'?';Secure':'');}catch(e){}
+ }
+ hardTimer=setTimeout(finish,6000);tick();
 }
-addEventListener('yat:page-ready',function(){ready=true;});
-addEventListener('load',function(){ready=true;mount();});
+addEventListener('load',mount);
 addEventListener('DOMContentLoaded',mount);
-addEventListener('pageshow',function(e){if(e.persisted&&d.getElementById('yatSplash')&&!replayRoute)location.reload();});
 addEventListener('click',function(e){var el=e.target;if(el&&el.closest&&el.closest('#yatSplash .yat-splash-continue'))finish();});
 if(typeof MutationObserver==='function'){observer=new MutationObserver(mount);observer.observe(d.documentElement,{childList:true,subtree:true});}
 mount();

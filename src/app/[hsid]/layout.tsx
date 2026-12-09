@@ -186,12 +186,18 @@ export default async function HsidLayout({
 
   const splashHsid = String(school.hsid ?? hsid);
   const splashOverride = (splashFeaturedPlayers as Record<string, { ids: string[]; confirmedCutouts?: string[]; details?: Record<string, { name: string; team: string }> }>)[splashHsid];
-  // Show the opener on every school homepage visit, regardless of cookies.
-  // Preserve direct player/profile and signup links without a takeover.
+  // The same host-only 30-day cookie is used by SSR and the head bootstrap.
+  // Explicit replay/outreach links still show once and automatically enter.
   const forceSplash = headersList.get('x-yat-force-splash') === '1';
   const splashHandoff = new URLSearchParams(headersList.get('x-search') || '').get('splash') === 'done';
+  const liveSchoolHost = host.split(':')[0].toLowerCase().endsWith('.yatstats.com') && host.split(':')[0].toLowerCase() !== 'www.yatstats.com';
+  const firstSegment = pathname.split('/')[1] || '';
+  const previewHsid = !liveSchoolHost && /^[1-9][0-9]*$/.test(firstSegment) ? firstSegment : '';
+  const splashCookie = previewHsid ? 'yat_splash_seen_' + previewHsid : 'yat_splash_seen';
+  const seenSplash = (headersList.get('cookie') || '').split(';').some(value => value.trim() === splashCookie + '=1');
   const isSchoolHome = pathname === '/' || pathname === '' || pathname === '/' + hsid || pathname === '/' + hsid + '/';
-  const showSplash = !splashHandoff && (forceSplash || (isSchoolHome && !openJoin && !teamSearch && !globalSearch));
+  const showSplash = !splashHandoff && (forceSplash || (!seenSplash && isSchoolHome && !openJoin && !teamSearch && !globalSearch));
+  const splashPartner = showSplash ? (await getSplashSponsor(splashHsid) ?? getTitlePartner(splashHsid) ?? (isPreview && headersList.get('x-yat-splash') === 'partner' ? DEMO_TITLE_PARTNER : null)) : null;
   return (
     <>
       {showSplash && <SchoolSplash
@@ -203,7 +209,7 @@ export default async function HsidLayout({
         crestUrl={getSchoolCrestUrl(splashHsid)}
         schoolName={formatSchoolName(String(school.hsname || ''))}
         location={String(school.hslocation || '').trim().replace(/\s*,\s*/, ', ')}
-        partner={getSplashSponsor(splashHsid) ?? getTitlePartner(splashHsid) ?? (isPreview && headersList.get('x-yat-splash') === 'partner' ? DEMO_TITLE_PARTNER : null)}
+        partner={splashPartner}
       />}
       <Suspense fallback={null}>
         <SchoolShell hsid={hsid} school={school} enableSplashCutouts={showSplash}>{children}</SchoolShell>

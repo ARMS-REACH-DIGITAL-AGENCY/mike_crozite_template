@@ -36,7 +36,7 @@ export default async function ReplaySchoolSplash({ params }: { params: Promise<{
       featuredPlayerIds={featured?.ids ?? []}
       confirmedCutoutIds={featured?.confirmedCutouts ?? []}
       featuredPlayerDetails={featured?.details ?? {}}
-      partner={getSplashSponsor(confirmedHsid) ?? getTitlePartner(confirmedHsid)}
+      partner={(await getSplashSponsor(confirmedHsid)) ?? getTitlePartner(confirmedHsid)}
     />
   );
 }
