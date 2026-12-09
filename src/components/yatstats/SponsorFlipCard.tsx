@@ -11,6 +11,7 @@ import type { SponsorFlipCard as Sponsor, SponsorSection } from '@/lib/sponsorFl
 import MlbSponsorCardFront from './MlbSponsorCardFront';
 import SponsorMlbCardBack from './SponsorMlbCardBack';
 import SponsorArtworkFace from './SponsorArtworkFace';
+import SponsorCreatorCardBack from './SponsorCreatorCardBack';
 
 export default function SponsorFlipCard({ sponsor, section, eager = false }: {
   sponsor: Sponsor; section: SponsorSection; eager?: boolean;
@@ -43,9 +44,9 @@ export default function SponsorFlipCard({ sponsor, section, eager = false }: {
         data-sponsor-card="true"
         id={`sponsor-${section}-${sponsor.id}`}
         data-sponsor-id={sponsor.id}
-        role={flipped && sponsor.mlb ? undefined : 'button'}
-        tabIndex={flipped && sponsor.mlb ? -1 : 0}
-        aria-pressed={flipped && sponsor.mlb ? undefined : flipped}
+        role={flipped && (sponsor.mlb || sponsor.creator) ? undefined : 'button'}
+        tabIndex={flipped && (sponsor.mlb || sponsor.creator) ? -1 : 0}
+        aria-pressed={flipped && (sponsor.mlb || sponsor.creator) ? undefined : flipped}
         aria-label={`${sponsor.sponsorName} sponsor card. Tap to flip.`}
         onClick={onClick}
         onKeyDown={onKey}
@@ -56,7 +57,7 @@ export default function SponsorFlipCard({ sponsor, section, eager = false }: {
               {sponsor.frontImage ? <img src={sponsor.frontImage} alt={sponsor.frontAlt} loading={eager ? 'eager' : 'lazy'} decoding="async" /> : <div className="yat-sponsor-demo-art"><small>YAT?STATS</small><strong>{sponsor.sponsorName}</strong><span>PARTNER CARD</span></div>}
               <span className="yat-sponsor-badge">{sponsor.demo ? 'DEMO' : 'FOUNDING PARTNER'}</span>
             </div>}
-            {sponsor.mlb ? <SponsorMlbCardBack key={sponsor.mlb.teamId} sponsor={sponsor} visible={flipped} onFlipBack={toggle}/> : sponsor.design ? <SponsorArtworkFace image={sponsor.backImage} alt={sponsor.backAlt} design={sponsor.design.back} side="back" url={url}/> : <div className="yat-face yat-back yat-sponsor-face">
+            {sponsor.mlb ? <SponsorMlbCardBack key={sponsor.mlb.teamId} sponsor={sponsor} visible={flipped} onFlipBack={toggle}/> : sponsor.creator ? <SponsorCreatorCardBack sponsor={sponsor} visible={flipped} onFlipBack={toggle}/> : sponsor.design ? <SponsorArtworkFace image={sponsor.backImage} alt={sponsor.backAlt} design={sponsor.design.back} side="back" url={url}/> : <div className="yat-face yat-back yat-sponsor-face">
               {sponsor.backImage ? <img src={sponsor.backImage} alt={sponsor.backAlt} loading="lazy" decoding="async" /> : <div className="yat-sponsor-demo-art is-back"><small>{sponsor.sponsorName}</small><strong>{sponsor.demoMessage || 'Supporting hometown baseball'}</strong>{url && <span>LEARN MORE</span>}</div>}
               {url && (
                 <a className="yat-sponsor-cta" href={url} target="_blank" rel="noopener sponsored"

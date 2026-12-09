@@ -5,6 +5,7 @@ import type { Contributor } from '@/lib/contributeServer';
 import { storyAssetUrl } from '@/lib/storyAssets';
 import type { SponsorFlipCard, SponsorSection } from '@/lib/sponsorFlipCards';
 import { readSponsorDesign } from '@/lib/sponsorCardDesign';
+import { readCreatorAccounts, sponsorArtworkUrl } from '@/lib/sponsorCreator';
 import { cardNextGameLines } from '@/lib/nextGameLine';
 import { normalizeTeamLogoId } from '@/lib/teamLogo';
 
@@ -99,7 +100,7 @@ export async function getSponsorDemoForSchool(hsid: string, localOnly = false): 
     }
     return row ? {
       id: sponsorDemoId(row.id), sponsorName: row.sponsor_name,
-      frontImage: storyAssetUrl(row.front_key) || '', backImage: storyAssetUrl(row.back_key) || '',
+      frontImage: sponsorArtworkUrl(row.front_key, storyAssetUrl), backImage: sponsorArtworkUrl(row.back_key, storyAssetUrl),
       frontAlt: row.sponsor_name + ' demo sponsor card', backAlt: row.message || row.sponsor_name + ' demo message',
       destinationUrl: row.destination_url || undefined, schoolIds: [hsid],
       sections: mlb ? ['active'] : ['active', 'current', 'alltime'], demo: true, demoMessage: row.message, mlb,
@@ -120,11 +121,11 @@ export async function getSponsorGalleryAssignments(hsid: string): Promise<Sponso
       ORDER BY (hsid IS NULL), gallery, id`, [hsid]);
     return rows.map(row => ({
       id: sponsorDemoId(row.legacy_demo_id), sponsorName: row.sponsor_name,
-      frontImage: storyAssetUrl(row.front_key) || '', backImage: storyAssetUrl(row.back_key) || '',
+      frontImage: sponsorArtworkUrl(row.front_key, storyAssetUrl), backImage: sponsorArtworkUrl(row.back_key, storyAssetUrl),
       frontAlt: row.sponsor_name + ' sponsor card', backAlt: row.message || row.sponsor_name,
       destinationUrl: row.destination_url || undefined, schoolIds: row.hsid === null ? '*' : [hsid],
       sections: [row.gallery], demo: false, demoMessage: row.message,
-      placement: row.graphics?.placement === 'add' ? 'add' : 'replace', design: readSponsorDesign(row.graphics?.design),
+      placement: row.graphics?.placement === 'add' ? 'add' : 'replace', design: readSponsorDesign(row.graphics?.design), creator: readCreatorAccounts(row.graphics?.creator),
     } satisfies SponsorFlipCard));
-  }, ['sponsor-gallery-assignments-v2', hsid], { revalidate:60, tags:[sponsorDemoTag(hsid), 'sponsor-gallery-defaults'] })();
+  }, ['sponsor-gallery-assignments-v3', hsid], { revalidate:60, tags:[sponsorDemoTag(hsid), 'sponsor-gallery-defaults'] })();
 }
