@@ -201,7 +201,7 @@ export default function PlayerInstagramFeed({ playerId, firstName, schoolFeed, e
     : null;
   const renderViewer = (node: ReactNode) => inlinePosts ? node : createPortal(node, document.body);
   return (
-    <div ref={rootRef} className={'pp-ig-feed'+(inlinePosts?' pp-ig-feed-inline':'')} onKeyDown={inlinePosts ? e => { if(e.key==='Escape' && current){e.stopPropagation();close();} } : undefined}>
+    <div ref={rootRef} className={'pp-ig-feed'+(inlinePosts?' pp-ig-feed-inline'+(current?' pp-ig-feed-inline-open':''):'')} onKeyDown={inlinePosts ? e => { if(e.key==='Escape' && current){e.stopPropagation();close();} } : undefined}>
       {!externalPosts && (!inlinePosts || !current) && posts && posts.length > 0 && (
         <>
           <div className={`pp-ig-head${schoolFeed ? ' pp-ig-head-school' : ''}`}>
@@ -350,7 +350,13 @@ export default function PlayerInstagramFeed({ playerId, firstName, schoolFeed, e
                 </div>
               )}
             </div>
-            <div className={`pp-ig-post-details${renderFooter ? ' pp-ig-post-details-news' : ''}`}>
+            {inlinePosts ? (current.caption || publishedDate) && (
+              <details className="pp-ig-inline-caption" key={current.id}>
+                <summary>Caption</summary>
+                {current.caption && <p className="pp-ig-caption">{current.caption}</p>}
+                {publishedDate && <time dateTime={current.published_at || undefined} className="pp-ig-post-date">{publishedDate}</time>}
+              </details>
+            ) : <div className={`pp-ig-post-details${renderFooter ? ' pp-ig-post-details-news' : ''}`}>
               {(externalPosts || !embedShown) && current.caption && (
                 <p className="pp-ig-caption">{current.caption}</p>
               )}
@@ -358,7 +364,7 @@ export default function PlayerInstagramFeed({ playerId, firstName, schoolFeed, e
                 <time dateTime={current.published_at || undefined} className="pp-ig-post-date">{publishedDate}</time>
               )}
               {renderFooter && <div className="pp-ig-extra" key={current.id}>{renderFooter(current)}</div>}
-            </div>
+            </div>}
           </div>
           <button type="button" className="pp-ig-close" aria-label="Close" onClick={close}>
             <i className="ri-close-line" />
@@ -435,20 +441,26 @@ export default function PlayerInstagramFeed({ playerId, firstName, schoolFeed, e
         .pp-ig-feed-inline .pp-ig-tile{width:100%;height:auto;aspect-ratio:3/4;background:rgba(0,0,0,.08);border:0;padding:0}
         .pp-ig-feed-inline .pp-ig-tile img{object-fit:contain}
         .pp-ig-feed-inline .pp-ig-kind{font-size:5cqi;top:1cqi;right:1cqi}
-        .pp-ig-feed-inline:has(.pp-ig-viewer){height:100%;display:flex;min-height:0}
-        .pp-ig-feed-inline .pp-ig-viewer{position:relative;inset:auto;width:100%;height:100%;box-sizing:border-box;padding:0 0 11cqi;align-items:stretch;z-index:auto;background:#121212;min-height:0;overflow:hidden}
-        .pp-ig-feed-inline .pp-ig-frame{width:100%;height:100%;min-height:0;transform:none;border-radius:0}
-        .pp-ig-feed-inline .pp-ig-post-source{min-height:0;padding:2cqi 10cqi 2cqi 2cqi;font-size:3.5cqi}
-        .pp-ig-feed-inline .pp-ig-post-source i{font-size:4.5cqi}
-        .pp-ig-feed-inline .pp-ig-post-details{padding:1.5cqi 2cqi;max-height:16cqi}
-        .pp-ig-feed-inline .pp-ig-caption{font-size:3.3cqi;max-height:10cqi}
-        .pp-ig-feed-inline .pp-ig-post-date{font-size:2.8cqi;margin-top:1cqi}
-        .pp-ig-feed-inline .pp-ig-close,.pp-ig-feed-inline .pp-ig-nav{width:8cqi;height:8cqi;border:0;padding:0;border-radius:50%;background:rgba(255,255,255,.16);color:#fff;font-size:6cqi;text-decoration:none;display:flex;align-items:center;justify-content:center}
-        .pp-ig-feed-inline .pp-ig-close{top:1cqi;right:1cqi}
-        .pp-ig-feed-inline .pp-ig-nav{top:auto;bottom:1.5cqi;transform:none}
-        .pp-ig-feed-inline .pp-ig-nav.prev{left:25%}
-        .pp-ig-feed-inline .pp-ig-nav.next{right:25%}
-        .pp-ig-feed-inline .pp-ig-count{bottom:3.5cqi;font-size:3cqi}
+        /* The card is the viewport: keep the media uncropped and all controls inside it.
+           The surrounding creator card hides its header while this class is present. */
+        .pp-ig-feed-inline-open{width:100%;height:100%;min-width:0;min-height:0;display:flex;overflow:hidden}
+        .pp-ig-feed-inline-open .pp-ig-viewer{position:relative;inset:auto;flex:1 1 0%;width:100%;height:100%;min-width:0;min-height:0;box-sizing:border-box;padding:0;align-items:stretch;z-index:auto;background:#050505;overflow:hidden}
+        .pp-ig-feed-inline-open .pp-ig-frame{position:relative;flex:1 1 0%;width:100%;height:100%;min-width:0;min-height:0;transform:none;border-radius:0;overflow:hidden;background:#050505}
+        .pp-ig-feed-inline-open .pp-ig-media{position:absolute;inset:0;width:100%;height:100%;min-width:0;min-height:0;overflow:hidden}
+        .pp-ig-feed-inline-open .pp-ig-media video,.pp-ig-feed-inline-open .pp-ig-media img{display:block;max-width:100%;max-height:100%;object-fit:contain}
+        .pp-ig-feed-inline-open .pp-ig-post-source{position:absolute;z-index:2;top:0;left:0;right:11cqi;width:auto;min-height:0;padding:2.5cqi 2cqi;font-size:3.5cqi;background:linear-gradient(180deg,rgba(0,0,0,.65),transparent);pointer-events:none;text-shadow:0 1px 3px #000}
+        .pp-ig-feed-inline-open .pp-ig-post-source i{font-size:4.5cqi}
+        .pp-ig-feed-inline-open .pp-ig-inline-caption{position:absolute;z-index:3;left:2cqi;right:auto;bottom:15cqi;max-width:calc(100% - 4cqi);color:#fff;background:rgba(0,0,0,.72);border-radius:4px;font-size:3.3cqi}
+        .pp-ig-feed-inline-open .pp-ig-inline-caption summary{cursor:pointer;padding:1.5cqi 2cqi;font:600 3.3cqi/1.2 var(--yat-font-ui,Arial,sans-serif)}
+        .pp-ig-feed-inline-open .pp-ig-inline-caption[open]{right:2cqi;max-height:36%;overflow:auto;padding-bottom:1.5cqi}
+        .pp-ig-feed-inline-open .pp-ig-inline-caption .pp-ig-caption{font-size:3.3cqi;max-height:18cqi;margin:0 2cqi}
+        .pp-ig-feed-inline-open .pp-ig-post-date{font-size:2.8cqi;margin:1cqi 2cqi 0}
+        .pp-ig-feed-inline-open .pp-ig-close,.pp-ig-feed-inline-open .pp-ig-nav{position:absolute;z-index:4;width:9cqi;height:9cqi;border:0;padding:0;border-radius:50%;background:rgba(0,0,0,.65);color:#fff;font-size:6cqi;text-decoration:none;display:flex;align-items:center;justify-content:center}
+        .pp-ig-feed-inline-open .pp-ig-close{top:1cqi;right:1cqi}
+        .pp-ig-feed-inline-open .pp-ig-nav{top:50%;bottom:auto;transform:translateY(-50%)}
+        .pp-ig-feed-inline-open .pp-ig-nav.prev{left:1cqi}
+        .pp-ig-feed-inline-open .pp-ig-nav.next{right:1cqi}
+        .pp-ig-feed-inline-open .pp-ig-count{z-index:2;top:10.5cqi;right:2cqi;bottom:auto;left:auto;width:auto;padding:1cqi 1.5cqi;border-radius:3px;background:rgba(0,0,0,.65);font-size:3cqi}
         .pp-ig-feed-inline .pp-ig-native-unavailable span{font-size:3.5cqi;bottom:2cqi;left:2cqi;right:2cqi;padding:2cqi}
         .pp-ig-feed-inline .pp-ig-media-unavailable{font-size:3.5cqi;padding:2cqi}
       `}</style>
