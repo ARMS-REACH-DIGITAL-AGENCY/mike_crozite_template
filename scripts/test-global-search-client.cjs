@@ -178,6 +178,7 @@ function createEnvironment({ queryString = '', code = fs.readFileSync(sourcePath
     require(name) {
       if (name === 'react') return { useEffect: callback => effects.push(callback) };
       if (name === 'react/jsx-runtime') return { jsx: (...args) => args, jsxs: (...args) => args };
+      if (name === '@/lib/firebase') return { auth: { currentUser: null }, onAuthStateChanged: (_auth, callback) => { callback(null); return () => {}; } };
       if (name === '@/lib/analytics') return { track: (...args) => tracks.push(args) };
       if (name === '@/lib/teamLogo') return { teamLogoPath: id => /^\d+$/.test(String(id)) ? '/api/team-logo/' + id : null };
       if (name === './FavoriteButton') return { loadFavoriteIds: async () => new Set() };
@@ -389,7 +390,11 @@ function rendererChecks() {
   const global = actual.renderSchoolRows([schools[0]], 'Empty', true, false, { globalSearch: true });
   const visibleText = global.replace(/<[^>]*>/g, '');
   assert.match(visibleText, /fixture\.az\.yatstats\.com/, 'Global rendering adds a visible destination URL');
-  assert.match(global, /class="[^"]*yat-search-school-count[^"]*"/);
+  const adminGlobal = actual.renderSchoolRows([schools[0]], 'Empty', true, false, { globalSearch: true, showAdminHsid: true });
+  assert.match(adminGlobal, /Chandler, AZ.*?\(5004\)/, 'Admin sees HSID next to city/state');
+  assert.ok(!global.includes('(5004)'), 'Public search does not expose HSID beside city/state');
+  assert.ok(!actual.renderSchoolRows([schools[0]], 'Empty', true, true, { globalSearch: true, showAdminHsid: true }).includes('(5004)'), 'View-only uploader list is unchanged');
+    assert.match(global, /class="[^"]*yat-search-school-count[^"]*"/);
   assert.match(global, /<strong>42<\/strong>/, 'The separate count shows the actual API value');
   assert.match(global, /yat-search-school-bracket-link/);
   assert.match(global, /#sec-fantasy/);
