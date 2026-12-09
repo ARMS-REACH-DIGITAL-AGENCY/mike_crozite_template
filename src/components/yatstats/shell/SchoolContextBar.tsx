@@ -100,6 +100,21 @@ export default function SchoolContextBar({
   activeSection,
 }: SchoolContextBarProps) {
   const schoolData = useContext(SchoolContext);
+  const [crestRevision, setCrestRevision] = useState('row2-v1');
+  const schoolId = String(schoolData?.hsid || '');
+  const crestSrc = /^\d+$/.test(schoolId)
+    ? '/api/icon/school?hsid=' + encodeURIComponent(schoolId) + '&size=192&purpose=any&rev=' + encodeURIComponent(crestRevision)
+    : CREST_FALLBACK_PATH;
+  useEffect(() => {
+    const refresh = (event: Event) => {
+      const detail = (event as CustomEvent<{purpose?: string; hsid?: string; uploadId?: string}>).detail;
+      if (detail?.purpose === 'school_logo' && String(detail.hsid) === schoolId) {
+        setCrestRevision(String(detail.uploadId || Date.now()).replace(/[^A-Za-z0-9-]/g, '').slice(0, 60) || String(Date.now()));
+      }
+    };
+    window.addEventListener('yat:contribute-photo-published', refresh);
+    return () => window.removeEventListener('yat:contribute-photo-published', refresh);
+  }, [schoolId]);
   const playerProfile = useContext(PlayerProfileContext);
   const pathname = usePathname();
   // Cycle: front -> 7-Day Snapshot / Where YAT Now? -> Stats -> News ->
@@ -193,7 +208,7 @@ export default function SchoolContextBar({
   return (
     <div className="yat-schoolrow">
       <a href={schoolHomeHref} aria-label="Go to school microsite homepage">
-        <img src={schoolData?.crestUrl || CREST_FALLBACK_PATH} alt={`${schoolData?.hsName || 'School'} crest`} className="yat-crest" onError={(e) => { e.currentTarget.src = CREST_FALLBACK_PATH; }} />
+        <img key={crestSrc} src={crestSrc} alt={`${schoolData?.hsName || 'School'} crest`} className="yat-crest" style={{ width: 'var(--crestH)', flexShrink: 0 }} onError={(e) => { if (e.currentTarget.getAttribute('src') !== CREST_FALLBACK_PATH) e.currentTarget.src = CREST_FALLBACK_PATH; }} />
       </a>
       <div className="yat-schooltext">
         <div className="small">{schoolData?.hsLocation || '...'}</div>
