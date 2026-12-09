@@ -25,10 +25,23 @@ const PROMO_CODES: Record<string, PromoDef> = {
   WOODY10RINGS: { durationMonths: null, label: 'Hamilton founding fans — lifetime Superfan' },
 };
 
+/** Per-school six-month Super Fan codes: SF1450 belongs to HSID 1450.
+ * The school-specific signup URL is https://1450.yatstats.com/?join=1&promo=SF1450
+ * rather than a manually enumerated promo table for thousands of hubs.
+ */
+function promoDefinition(rawCode: string): PromoDef | undefined {
+  const code = String(rawCode || '').trim().toUpperCase();
+  const configured = PROMO_CODES[code];
+  if (configured) return configured;
+  const match = /^SF([1-9][0-9]{0,5})$/.exec(code);
+  if (!match) return undefined;
+  return { durationMonths: 6, label: `Six months complimentary Super Fan — school HSID ${match[1]}` };
+}
+
 /** Checks a code without redeeming it (the JOIN form's APPLY button, before
  * the account exists). Same table as redeemPromoCode, so the two never disagree. */
 export function checkPromoCode(rawCode: string): { ok: true; label: string; lifetime: boolean } | { ok: false } {
-  const def = PROMO_CODES[String(rawCode || '').trim().toUpperCase()];
+  const def = promoDefinition(rawCode);
   return def ? { ok: true, label: def.label, lifetime: def.durationMonths == null } : { ok: false };
 }
 
@@ -42,7 +55,7 @@ export async function redeemPromoCode(
   rawCode: string
 ): Promise<RedeemResult> {
   const code = rawCode.trim().toUpperCase();
-  const def = PROMO_CODES[code];
+  const def = promoDefinition(code);
   if (!def) {
     return { ok: false, reason: 'invalid', error: 'That code is not valid.', status: 400 };
   }
