@@ -23,6 +23,7 @@ interface PromoDef {
 
 const PROMO_CODES: Record<string, PromoDef> = {
   WOODY10RINGS: { durationMonths: null, label: 'Hamilton founding fans — lifetime Superfan' },
+  WOODSFIELD26: { durationMonths: 3, label: 'Coach Woods Field Dedication & Hamilton Alumni Game — 3 months Super Fan' },
 };
 
 /** Checks a code without redeeming it (the JOIN form's APPLY button, before
