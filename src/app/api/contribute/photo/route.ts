@@ -441,9 +441,12 @@ export async function POST(req: NextRequest) {
             }
           }
         }
-        // Exact reuploads do not need a second S3 copy, but they are still
-        // resolved as approved rather than being stranded in pending.
-        const { rows: duplicates } = await query<{ id: string }>(
+        // Logos have school/team-specific destinations, not player/year
+        // destinations. Always publish their selected slot: matching bytes
+        // elsewhere (or in an older version of this slot) prove nothing
+        // about the currently displayed logo.
+        const isLogo = purpose === 'school_logo' || purpose === 'team_logo';
+        const { rows: duplicates } = isLogo ? { rows: [] } : await query<{ id: string }>(
           `SELECT id::text FROM media_upload
             WHERE id <> $1 AND playerid = $2 AND purpose = $3 AND date_taken = $4::date
               AND sha256 = $5 AND status = 'approved'
