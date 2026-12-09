@@ -15,4 +15,13 @@ assert.match(icon, /\.resize\(crestSize, crestSize/, 'school crest must be resiz
 assert.match(icon, /Content-Type': 'image\/png'/, 'school icons must be served with the PNG mime type');
 assert.match(layout, /crestIcon\(192\)/, 'school metadata should prefer same-origin crest');
 assert.doesNotMatch(page, /url: "\/favicon.ico", type: "image\/x-icon"/, 'school page metadata must not prefer the generic Y favicon');
-console.log('School Home screen icon contracts pass.');
+const header = read('src/components/yatstats/shell/SchoolContextBar.tsx');
+const upload = read('src/components/yatstats/ContributePhotoFlow.tsx');
+assert.match(header, /api\/icon\/school\?hsid=/, 'Row 2 must use the same-origin school crest endpoint');
+assert.match(header, /crestRevision/, 'Row 2 must revise the URL after a school logo upload');
+assert.match(header, /detail\?\.purpose === 'school_logo' && String\(detail.hsid\) === schoolId/, 'only the correct school crest refreshes');
+assert.match(header, /key=\{crestSrc\}/, 'replace a failed image on revision change');
+assert.match(upload, /purpose: type.id, hsid: submissionHsid/, 'publication event carries the school identity');
+assert.match(icon, /revision \? \{ cache: 'no-store'/, 'revised crests must not reuse failed server requests');
+assert.match(icon, /revision \? 'no-store, max-age=0, must-revalidate'/, 'header images cannot retain stale browser failures');
+console.log('School Home screen icon and Row 2 crest refresh contracts pass.');
