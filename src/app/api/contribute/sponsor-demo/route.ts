@@ -14,6 +14,7 @@ const MAX_FILE = 1500 * 1024;
 
 import { SPONSOR_SECTIONS, readSponsorDesign } from '@/lib/sponsorCardDesign';
 import { storyAssetUrl } from '@/lib/storyAssets';
+import { CREATOR_PLATFORMS, creatorHandle, creatorAccountUrl, readCreatorAccounts, sponsorArtworkUrl } from '@/lib/sponsorCreator';
 import { getSponsorDemoForSchool } from '@/lib/sponsorDemoServer';
 
 type RegistryRow = {id:string;hsid:string;sponsor_name:string;message:string;destination_url:string|null;front_key:string|null;back_key:string|null;mlb_team_id:number|null};
@@ -39,7 +40,7 @@ export async function GET(req: NextRequest) {
     const assignments=await query<AssignmentRow>('SELECT hsid,gallery,graphics FROM public.sponsor_gallery_cards WHERE legacy_demo_id=$1::bigint AND active ORDER BY hsid,gallery',[id]);
     const school=await query('SELECT hsid::text,hsname AS name,hslocation AS location FROM public.school_success WHERE hsid::text=$1 LIMIT 1',[row.hsid]);
     const mlb=row.mlb_team_id?await getSponsorDemoForSchool(row.hsid):null;
-    return reply({allowed:true,canPublish:await canWrite(),sponsor:{id:sponsorDemoId(row.id),name:row.sponsor_name,message:row.message,destination:row.destination_url||'',frontImage:storyAssetUrl(row.front_key)||'',backImage:storyAssetUrl(row.back_key)||'',school:school.rows[0]||null,mlb:mlb?.id===sponsorDemoId(row.id)?mlb.mlb:null,mlbTeamId:row.mlb_team_id,assignments:assignments.rows.map(a=>({hsid:a.hsid,gallery:a.gallery,placement:a.graphics?.placement==='add'?'add':'replace'})),design:readSponsorDesign(assignments.rows.find(a=>readSponsorDesign(a.graphics?.design))?.graphics?.design)}});
+    return reply({allowed:true,canPublish:await canWrite(),sponsor:{id:sponsorDemoId(row.id),name:row.sponsor_name,message:row.message,destination:row.destination_url||'',frontImage:sponsorArtworkUrl(row.front_key,storyAssetUrl),backImage:sponsorArtworkUrl(row.back_key,storyAssetUrl),school:school.rows[0]||null,mlb:mlb?.id===sponsorDemoId(row.id)?mlb.mlb:null,mlbTeamId:row.mlb_team_id,assignments:assignments.rows.map(a=>({hsid:a.hsid,gallery:a.gallery,placement:a.graphics?.placement==='add'?'add':'replace'})),design:readSponsorDesign(assignments.rows.find(a=>readSponsorDesign(a.graphics?.design))?.graphics?.design),creator:readCreatorAccounts(assignments.rows.find(a=>readCreatorAccounts(a.graphics?.creator))?.graphics?.creator)}});
   }
   if(params.has('q')){
     const term=(params.get('q')||'').trim().slice(0,80);
@@ -84,11 +85,13 @@ export async function POST(req: NextRequest) {
     if(action!=='create'&&!previous)return fail('Sponsor not found.',404);
     if(previous?.mlb_team_id && action!=='edit-mlb-image')return fail('Use the MLB image editor to preserve the dynamic ticket card.');
     if(action==='edit-mlb-image'&&!previous?.mlb_team_id)return fail('Invalid MLB sponsor.');
-    let raw:unknown, rawDesign:unknown;
-    try{raw=JSON.parse(String(form.get('assignments')||'{}'));rawDesign=JSON.parse(String(form.get('design')||'null'));}catch{return fail('Invalid gallery or design selection.');}
+    let raw:unknown, rawDesign:unknown, rawCreator:unknown;
+    try{raw=JSON.parse(String(form.get('assignments')||'{}'));rawDesign=JSON.parse(String(form.get('design')||'null'));rawCreator=JSON.parse(String(form.get('creator')||'null'));}catch{return fail('Invalid gallery or design selection.');}
     const placements=raw&&typeof raw==='object'?raw as Record<string,unknown>:{};
     const chosen=SPONSOR_SECTIONS.filter(g=>placements[g]==='add'||placements[g]==='replace');
     const design=readSponsorDesign(rawDesign);
+    const creator=readCreatorAccounts(rawCreator);
+    if(rawCreator&&(!creator||CREATOR_PLATFORMS.some(p=>{const v=(rawCreator as Record<string,unknown>)[p];return Boolean(v)&&!creatorAccountUrl(p,v);})))return fail('Enter valid HTTPS social profile links.');
     if(action!=='edit-mlb-image'&&action!=='edit-artwork'&&(!chosen.length||!design))return fail('Select at least one gallery.');
     let front:Buffer|null,back:Buffer|null;
     try{[front,back]=await Promise.all([artwork(form.get('front')),artwork(form.get('back'))]);}catch(error){return fail(error instanceof Error?error.message:'Invalid artwork.');}
@@ -97,7 +100,7 @@ export async function POST(req: NextRequest) {
     const key='sponsor-demos/'+randomUUID();
     const frontKey=front?key+'/front.webp':previous?.front_key||null;
     const backKey=back?key+'/back.webp':previous?.back_key||null;
-    if(action==='create'&&(!frontKey||!backKey))return fail('A front and back image are required for a new card.');
+    if(action==='create'&&(!frontKey||(!creator&&!backKey)))return fail(creator?'A front image is required.':'A front and back image are required for a new card.');
     if(front&&frontKey)await storeSponsorDemoArt(frontKey,front);
     if(back&&backKey)await storeSponsorDemoArt(backKey,back);
     const result=await writerIndyGameTransaction(async(tx)=>{
@@ -112,7 +115,7 @@ export async function POST(req: NextRequest) {
         // or modify any gallery assignments. Update only the selected asset keys.
         const changed=await tx('UPDATE public.sponsor_gallery_demos SET front_key=$2,back_key=$3 WHERE id=$1::bigint AND active AND mlb_team_id IS NULL AND front_key IS NOT DISTINCT FROM $4 AND back_key IS NOT DISTINCT FROM $5 RETURNING id::text',[existing,frontKey,backKey,previous!.front_key,previous!.back_key]);
         if(!changed.rows.length)throw Error('Sponsor changed. Reload the proof and try again.');
-        const affected=await tx('UPDATE public.sponsor_gallery_cards SET front_key=CASE WHEN $4 THEN $2 ELSE front_key END,back_key=CASE WHEN $5 THEN $3 ELSE back_key END WHERE active AND legacy_demo_id=$1::bigint RETURNING hsid',[existing,frontKey,backKey,Boolean(front),Boolean(back)]);
+        const affected=await tx('UPDATE public.sponsor_gallery_cards SET front_key=CASE WHEN $4 THEN $2 ELSE front_key END,back_key=CASE WHEN $5 THEN $3 ELSE back_key END WHERE active AND legacy_demo_id=$1::bigint RETURNING hsid',[existing,frontKey,backKey||'',Boolean(front),Boolean(back)]);
         return {id:existing,affected:[previous!.hsid,...affected.rows.map(r=>r.hsid?String(r.hsid):'')],mlb:false};
       }
       let id=existing;
@@ -128,14 +131,16 @@ export async function POST(req: NextRequest) {
         const conflicts=await tx("SELECT id FROM public.sponsor_gallery_cards WHERE active AND hsid=$1 AND gallery=$2 AND legacy_demo_id IS DISTINCT FROM $3::bigint AND COALESCE(graphics->>'placement','replace')<>'add'",[hsid,gallery,id]);
         if(conflicts.rows.length)throw Error('This gallery already has a replacement sponsor. Edit that sponsor or select Add.');
       }
+      const instagram=creatorHandle('instagram',creator?.instagram);
+      if(instagram)await tx("INSERT INTO public.social_sources (platform,handle,owner_type,authorization_type,status) VALUES ('instagram',$1,'creator','public','active') ON CONFLICT (platform,handle) DO NOTHING",[instagram]);
       const affected=await tx('SELECT DISTINCT hsid FROM public.sponsor_gallery_cards WHERE active AND legacy_demo_id=$1::bigint',[id]);
-      await tx("UPDATE public.sponsor_gallery_cards SET sponsor_name=$2,message=$3,destination_url=$4,front_key=$5,back_key=$6,graphics=COALESCE(graphics,'{}'::jsonb)||jsonb_build_object('design',$7::jsonb) WHERE active AND legacy_demo_id=$1::bigint",[id,name,message,destination||null,frontKey,backKey,JSON.stringify(design)]);
+      await tx("UPDATE public.sponsor_gallery_cards SET sponsor_name=$2,message=$3,destination_url=$4,front_key=$5,back_key=$6,graphics=COALESCE(graphics,'{}'::jsonb)||jsonb_build_object('design',$7::jsonb,'creator',$8::jsonb) WHERE active AND legacy_demo_id=$1::bigint",[id,name,message,destination||null,frontKey,backKey||'',JSON.stringify(design),JSON.stringify(creator||null)]);
       // Only assignments of this sponsor at the selected school are changed.
       await tx('UPDATE public.sponsor_gallery_cards SET active=false,retired_at=now() WHERE active AND legacy_demo_id=$1::bigint AND hsid=$2 AND NOT(gallery=ANY($3::text[]))',[id,hsid,chosen]);
       for(const gallery of chosen){
-        const graphics=JSON.stringify({placement:placements[gallery],design});
+        const graphics=JSON.stringify({placement:placements[gallery],design,creator:creator||null});
         const changed=await tx('UPDATE public.sponsor_gallery_cards SET graphics=$4::jsonb WHERE active AND legacy_demo_id=$1::bigint AND hsid=$2 AND gallery=$3 RETURNING id',[id,hsid,gallery,graphics]);
-        if(!changed.rows.length)await tx('INSERT INTO public.sponsor_gallery_cards (legacy_demo_id,hsid,gallery,sponsor_name,message,destination_url,front_key,back_key,graphics,created_by) VALUES ($1::bigint,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10)',[id,hsid,gallery,name,message,destination||null,frontKey,backKey,graphics,who.uid]);
+        if(!changed.rows.length)await tx('INSERT INTO public.sponsor_gallery_cards (legacy_demo_id,hsid,gallery,sponsor_name,message,destination_url,front_key,back_key,graphics,created_by) VALUES ($1::bigint,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10)',[id,hsid,gallery,name,message,destination||null,frontKey,backKey||'',graphics,who.uid]);
       }
       return {id,affected:[hsid,...affected.rows.map(r=>r.hsid?String(r.hsid):'')],mlb:false};
     });

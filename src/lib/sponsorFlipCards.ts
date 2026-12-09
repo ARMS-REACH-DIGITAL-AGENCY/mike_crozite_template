@@ -13,6 +13,7 @@
 
 import FANTASY_BRACKET_HSIDS from './fantasyBracketHsids.json';
 import type { Placement, SponsorDesign } from './sponsorCardDesign';
+import type { CreatorAccounts } from './sponsorCreator';
 
 export type SponsorSection = 'active' | 'current' | 'alltime';
 
@@ -40,6 +41,8 @@ export type SponsorFlipCard = {
   demoMessage?: string;
   placement?: Placement;
   design?: SponsorDesign;
+  /** Content Creator Network accounts; an empty object is still a creator card. */
+  creator?: CreatorAccounts;
   /** Optional MLB sponsor presentation data. Never a player identity. */
   mlb?: {
     teamId: number;

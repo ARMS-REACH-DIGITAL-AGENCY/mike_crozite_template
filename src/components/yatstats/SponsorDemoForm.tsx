@@ -7,10 +7,11 @@ import SponsorArtworkFace from './SponsorArtworkFace';
 import SponsorFlipCard from './SponsorFlipCard';
 import type { ContributeSchool } from '@/lib/contribute';
 import type { SponsorFlipCard as Sponsor, SponsorSection } from '@/lib/sponsorFlipCards';
+import {CREATOR_PLATFORMS,CREATOR_LABELS,creatorAccountUrl,type CreatorAccounts} from '@/lib/sponsorCreator';
 import { blankDesign, type FaceDesign, type Placement, type SponsorDesign, SPONSOR_SECTIONS } from '@/lib/sponsorCardDesign';
 
 type Entry={id:string;name:string;mlb:boolean};
-type Existing={id:string;name:string;message:string;destination:string;frontImage:string;backImage:string;school:ContributeSchool|null;mlb?:Sponsor['mlb'];mlbTeamId:number|null;assignments:{hsid:string|null;gallery:SponsorSection;placement:Placement}[];design?:SponsorDesign};
+type Existing={id:string;name:string;message:string;destination:string;frontImage:string;backImage:string;school:ContributeSchool|null;mlb?:Sponsor['mlb'];mlbTeamId:number|null;assignments:{hsid:string|null;gallery:SponsorSection;placement:Placement}[];design?:SponsorDesign;creator?:CreatorAccounts};
 const labels={active:'Active Alumni',alltime:'All-Time Alumni',current:'2027 Current Team'};
 const defaults={active:'MLB mascot',alltime:'No Errors Sports',current:'PCMP / AW Sales'};
 const textFields=[['name','First name / first line'],['lastName','Last name / second line'],['secondary','Team / business name'],['description','Organization / affiliation'],['chip1','Position / status'],['chip2','Level'],['chip3','Class year / other chip'],['heading','Next game / event heading'],['eventDate','Next game / event date'],['message','Opponent / event details'],['eventTime','Time / time zone'],['cta','Flip / CTA button text'],['designation','Partner designation']] as const;
@@ -38,6 +39,8 @@ export default function SponsorDemoForm({hsid,schoolName}:{hsid:string;schoolNam
   const [name,setName]=useState('');
   const [message,setMessage]=useState('');
   const [destination,setDestination]=useState('');
+  const [isCreator,setIsCreator]=useState(false);
+  const [creator,setCreator]=useState<CreatorAccounts>({});
   const [assignments,setAssignments]=useState<Partial<Record<SponsorSection,Placement>>>({});
   const [design,setDesign]=useState<SponsorDesign>(blankDesign);
   const [side,setSide]=useState<'front'|'back'>('front');
@@ -56,7 +59,7 @@ export default function SponsorDemoForm({hsid,schoolName}:{hsid:string;schoolNam
   const isMlb=Boolean(existing?.mlbTeamId);
   const dirty=()=>setNotice(null);
   const clearUploads=()=>{uploadVersion.current.front++;uploadVersion.current.back++;setUploadState({front:'',back:''});setUploadError({front:'',back:''});};
-  const metadata=()=>JSON.stringify({school:school?.hsid,name,message,destination,assignments,design});
+  const metadata=()=>JSON.stringify({school:school?.hsid,name,message,destination,assignments,design,creator:isCreator?creator:null});
   const imageOnly=Boolean(existing&&(front||back)&&metadata()===baseline.current);
   const fail=(error:unknown)=>setNotice({error:true,text:error instanceof Error?error.message:String(error)});
   useEffect(()=>{let live=true;call('').then(data=>{if(live)setCanPublish(Boolean(data.canPublish));}).catch(()=>{});return()=>{live=false;};},[]);
@@ -66,7 +69,7 @@ export default function SponsorDemoForm({hsid,schoolName}:{hsid:string;schoolNam
     return()=>{live=false;window.clearTimeout(timer);};
   },[query,mode]);
   function reset(next:'create'|'edit'){
-    clearUploads();baseline.current='';setMode(next);setExisting(null);setSchool({hsid,name:schoolName});setName('');setMessage('');setDestination('');setAssignments({});setDesign(blankDesign());setOriginalFront('');setOriginalBack('');setFront(null);setBack(null);setSide('front');dirty();
+    clearUploads();baseline.current='';setMode(next);setExisting(null);setSchool({hsid,name:schoolName});setName('');setMessage('');setDestination('');setIsCreator(false);setCreator({});setAssignments({});setDesign(blankDesign());setOriginalFront('');setOriginalBack('');setFront(null);setBack(null);setSide('front');dirty();
   }
   function chooseSchool(s:ContributeSchool|null){
     setSchool(s);const next:Partial<Record<SponsorSection,Placement>>={};
@@ -77,11 +80,11 @@ export default function SponsorDemoForm({hsid,schoolName}:{hsid:string;schoolNam
     clearUploads();setBusy(true);dirty();
     try{
       const data=await call('?id='+encodeURIComponent(id));const sp=data.sponsor as Existing;
-      setExisting(sp);setSchool(sp.school||{hsid,name:schoolName});setName(sp.name);setMessage(sp.message);setDestination(sp.destination);
+      setExisting(sp);setSchool(sp.school||{hsid,name:schoolName});setName(sp.name);setMessage(sp.message);setDestination(sp.destination);setIsCreator(Boolean(sp.creator));setCreator(sp.creator||{});
       setOriginalFront(sp.frontImage);setOriginalBack(sp.backImage);setFront(null);setBack(null);setDesign(sp.design||blankDesign());
       const next:Partial<Record<SponsorSection,Placement>>={};for(const a of sp.assignments)if(a.hsid===(sp.school?.hsid||hsid))next[a.gallery]=a.placement;
       setAssignments(next);setSide('front');setCanPublish(Boolean(data.canPublish));
-      baseline.current=JSON.stringify({school:sp.school?.hsid||hsid,name:sp.name,message:sp.message,destination:sp.destination,assignments:next,design:sp.design||blankDesign()});
+      baseline.current=JSON.stringify({school:sp.school?.hsid||hsid,name:sp.name,message:sp.message,destination:sp.destination,assignments:next,design:sp.design||blankDesign(),creator:sp.creator||null});
     }catch(error){fail(error);}finally{setBusy(false);}
   }
   async function chooseFile(which:'front'|'back',file:File|null){
@@ -112,14 +115,14 @@ export default function SponsorDemoForm({hsid,schoolName}:{hsid:string;schoolNam
     try{
       const data=new FormData();data.set('action',isMlb?'edit-mlb-image':imageOnly?'edit-artwork':existing?'edit':'create');
       data.set('id',existing?.id||'');data.set('hsid',school.hsid);data.set('name',name);data.set('message',message);data.set('destination',destination);
-      data.set('assignments',JSON.stringify(assignments));data.set('design',JSON.stringify(design));
+      data.set('assignments',JSON.stringify(assignments));data.set('design',JSON.stringify(design));data.set('creator',JSON.stringify(isCreator?creator:null));
       if(front)data.set('front',front);if(back&&!isMlb)data.set('back',back);
       const result=await call('',data);
       if(!result.ok||!result.sprid)throw Error('Sponsor was not saved.');
       setMode('edit');await load(result.sprid);setNotice({error:false,text:result.sprid+' saved. Existing Sponsor ID and unchanged artwork preserved.'});
     }catch(error){fail(error);}finally{setBusy(false);}
   }
-  const valid=Boolean(!uploadBlocked&&school&&name.trim()&&(isMlb?front&&existing?.mlb:imageOnly?(front||back):frontUrl&&backUrl&&SPONSOR_SECTIONS.some(g=>assignments[g]))&&(!destination||/^https:\/\//i.test(destination)));
+  const valid=Boolean(!uploadBlocked&&school&&name.trim()&&(isMlb?front&&existing?.mlb:imageOnly?(front||back):frontUrl&&(isCreator||backUrl)&&SPONSOR_SECTIONS.some(g=>assignments[g]))&&(!destination||/^https:\/\//i.test(destination))&&(!isCreator||CREATOR_PLATFORMS.every(p=>!creator[p]?.trim()||creatorAccountUrl(p,creator[p]))));
   const mlbProof=existing?.mlb&&existing?{id:existing.id,sponsorName:name,frontImage:frontUrl,backImage:backUrl,frontAlt:name,backAlt:name,schoolIds:[school?.hsid||hsid],sections:['active'] as SponsorSection[],mlb:existing.mlb}:null;
   return <div className="ycd-sponsor-manager">
     <div className="ycd-label">Sponsor Manager</div>
@@ -135,12 +138,13 @@ export default function SponsorDemoForm({hsid,schoolName}:{hsid:string;schoolNam
     {(mode==='create'||existing)&&<>
       <div className="ycd-label">Sponsor ID#: {existing?.id||'Assigned when published'}</div>
       {isMlb?<p className="ycd-muted ycd-small">Shared MLB partner: replace the front photograph for every assigned hub. The dynamic ticket back, team data and gallery assignments remain intact.</p>:<>
+        <div className="ycd-field"><label className="ycd-label" htmlFor="sprType">Sponsor card type</label><select id="sprType" value={isCreator?'creator':'standard'} onChange={e=>{dirty();setIsCreator(e.target.value==='creator');if(e.target.value==='creator'){setAssignments(old=>Object.fromEntries(Object.entries(old).filter(([,v])=>v).map(([k])=>[k,'add'])) as Partial<Record<SponsorSection,Placement>>);}}}><option value="standard">Standard sponsor</option><option value="creator">Content Creator Network</option></select></div>
         <div className="ycd-field"><div className="ycd-label">High school</div>
           {school?<><div>{school.name} ({school.hsid})</div><button type="button" className="ycd-btn" onClick={()=>chooseSchool(null)}>Choose another school</button></>:<ContributeSearch mode="school" onSchool={chooseSchool}/>}
         </div>
         <div className="ycd-field"><div className="ycd-label">Gallery selection</div>
           {SPONSOR_SECTIONS.map(g=><div key={g} style={{marginBottom:9}}>
-            <label><input type="checkbox" checked={Boolean(assignments[g])} onChange={e=>{dirty();setAssignments(old=>({...old,[g]:e.target.checked?'replace':undefined}));}}/> {labels[g]}</label>
+            <label><input type="checkbox" checked={Boolean(assignments[g])} onChange={e=>{dirty();setAssignments(old=>({...old,[g]:e.target.checked?(isCreator?'add':'replace'):undefined}));}}/> {labels[g]}</label>
             <div className="ycd-muted ycd-small">Default: {defaults[g]}</div>
             {assignments[g]&&<div style={{paddingLeft:12}}>
               <label style={{display:'block'}}><input type="radio" name={'placement-'+g} checked={assignments[g]==='replace'} onChange={()=>{dirty();setAssignments(old=>({...old,[g]:'replace'}));}}/> Replace default sponsor</label>
@@ -151,9 +155,10 @@ export default function SponsorDemoForm({hsid,schoolName}:{hsid:string;schoolNam
         </div>
         <div className="ycd-field"><label className="ycd-label" htmlFor="sprName">Internal sponsor name</label><input id="sprName" value={name} maxLength={80} onChange={e=>{dirty();setName(e.target.value);}}/></div>
         <div className="ycd-field"><label className="ycd-label" htmlFor="sprLink">Website / call to action URL (optional)</label><input id="sprLink" value={destination} type="url" placeholder="https://" onChange={e=>{dirty();setDestination(e.target.value);}}/></div>
+        {isCreator&&<div className="ycd-field"><div className="ycd-label">Content Creator Network · social profile URLs</div>{CREATOR_PLATFORMS.map(p=><div key={p} className="ycd-field"><label htmlFor={'creator-'+p}>{CREATOR_LABELS[p]}</label><input id={'creator-'+p} type="url" placeholder="https://" value={creator[p]||''} onChange={e=>{dirty();setCreator(old=>({...old,[p]:e.target.value}));}}/></div>)}</div>}
       </>}
       <div className="ycd-field"><label className="ycd-label" htmlFor="sprFront">Front image {existing?'(leave blank to retain)':''}</label><input key={'front-'+(existing?.id||mode)} id="sprFront" type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>void chooseFile('front',e.target.files?.[0]||null)}/>{uploadState.front&&<p role="status">{uploadState.front}</p>}{uploadError.front&&<p role="alert" className="ycd-error">{uploadError.front} <button type="button" className="ycd-btn" onClick={()=>void chooseFile('front',null)}>Keep existing front</button></p>}</div>
-      {!isMlb&&<div className="ycd-field"><label className="ycd-label" htmlFor="sprBack">Back image {existing?'(leave blank to retain)':''}</label><input key={'back-'+(existing?.id||mode)} id="sprBack" type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>void chooseFile('back',e.target.files?.[0]||null)}/>{uploadState.back&&<p role="status">{uploadState.back}</p>}{uploadError.back&&<p role="alert" className="ycd-error">{uploadError.back} <button type="button" className="ycd-btn" onClick={()=>void chooseFile('back',null)}>Keep existing back</button></p>}</div>}
+      {!isMlb&&<div className="ycd-field"><label className="ycd-label" htmlFor="sprBack">{isCreator?'Back header artwork (optional)':'Back image'} {existing?'(leave blank to retain)':''}</label><input key={'back-'+(existing?.id||mode)} id="sprBack" type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>void chooseFile('back',e.target.files?.[0]||null)}/>{uploadState.back&&<p role="status">{uploadState.back}</p>}{uploadError.back&&<p role="alert" className="ycd-error">{uploadError.back} <button type="button" className="ycd-btn" onClick={()=>void chooseFile('back',null)}>Keep existing back</button></p>}</div>}
       <p className="ycd-muted ycd-small">JPG, PNG or WebP. Automatically prepared at 5×7; leave either image blank to keep the existing side.</p>
       {!isMlb&&<>
         <div className="ycd-switch"><button type="button" className={side==='front'?'is-on':''} onClick={()=>setSide('front')}>Front</button><button type="button" className={side==='back'?'is-on':''} onClick={()=>setSide('back')}>Back</button></div>
@@ -161,7 +166,7 @@ export default function SponsorDemoForm({hsid,schoolName}:{hsid:string;schoolNam
         <details><summary className="ycd-label">Adjust placement (optional)</summary>{controls.map(([key,label,min,max])=><div className="ycd-field" key={key}><label htmlFor={'spr-'+key}>{label}: {design[side][key]}</label><input id={'spr-'+key} type="range" min={min} max={max} value={design[side][key]} onChange={e=>changeFace(key,Number(e.target.value))}/></div>)}</details>
       </>}
       <div className="ycd-label">Live card proof</div>
-      {isMlb?mlbProof&&<div style={{width:'min(100%,280px)',margin:'8px auto'}}><SponsorFlipCard sponsor={mlbProof} section="active" eager/></div>:
+      {isCreator&&!isMlb?<div style={{width:'min(100%,280px)',margin:'8px auto'}}><SponsorFlipCard sponsor={{id:existing?.id||'creator-preview',sponsorName:name||'Content creator',frontImage:frontUrl,backImage:backUrl,frontAlt:name,backAlt:name,destinationUrl:destination,schoolIds:[school?.hsid||hsid],sections:['active'],design,creator}} section="active" eager/></div>:isMlb?mlbProof&&<div style={{width:'min(100%,280px)',margin:'8px auto'}}><SponsorFlipCard sponsor={mlbProof} section="active" eager/></div>:
       <div style={{display:'grid',gridTemplateColumns:'minmax(0,1fr)',gap:12,margin:'8px auto',width:'min(100%,320px)'}}>
         {(['front','back'] as const).map(which=><div key={which}><div className="ycd-muted ycd-small">{which==='front'?'Front':'Back'} · {uploadError[which]?'upload failed':uploadState[which].startsWith('Preparing ')?'preparing':(which==='front'?front:back)?'NEW IMAGE':'Existing image'}</div><div style={{position:'relative',aspectRatio:'5/7',overflow:'hidden',background:'#111'}}>{uploadError[which]||uploadState[which].startsWith('Preparing ')?<div role="status" style={{color:'#fff',padding:8}}>{uploadError[which]?'Select a valid image to see its proof.':'Preparing new image…'}</div>:<SponsorArtworkFace image={which==='front'?frontUrl:backUrl} alt={name||'Sponsor proof'} design={design[which]} side={which} eager preview/>}</div></div>)}
       </div>}
