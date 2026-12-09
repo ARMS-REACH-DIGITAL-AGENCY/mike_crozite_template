@@ -50,7 +50,14 @@ export default function SponsorCreatorCardBack({sponsor,visible,onFlipBack}:{spo
       .creator-heading{display:flex;align-items:center;justify-content:space-between;flex:none;padding:2cqi;gap:2cqi;font:700 3.5cqi/1.1 Oswald,Arial,sans-serif;border-bottom:1px solid #998f83}
       .creator-heading button,.creator-feed button{cursor:pointer;color:inherit;font:inherit;border:0;background:transparent;text-decoration:underline}
       .creator-feed{flex:1 1 0%;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;touch-action:pan-y;padding:2cqi;color:#21180e;font:400 4cqi/1.35 Arial,sans-serif}
-      .yat-creator-back .creator-feed:has(.pp-ig-viewer){overflow:hidden}
+      /* The same card expands and restores as the shared viewer opens/closes;
+         no scroll, resize or portal is applied to the gallery itself. */
+      .yat-creator-back:has(.pp-ig-feed-inline-open) .creator-hero,
+      .yat-creator-back:has(.pp-ig-feed-inline-open) .creator-heading{display:none}
+      .yat-creator-back:has(.pp-ig-feed-inline-open) .creator-fz{flex:1 1 0%;min-height:0;overflow:hidden}
+      .yat-creator-back:has(.pp-ig-feed-inline-open) .creator-feed{flex:1 1 0%;min-width:0;min-height:0;padding:0;overflow:hidden;background:#050505}
+      .yat-creator-back:has(.pp-ig-feed-inline-open) .creator-feed .pp-ig-viewer button{background:rgba(0,0,0,.65);color:#fff;text-decoration:none}
+      .yat-creator-back:has(.pp-ig-feed-inline-open) .fz-tab-strip{flex:0 0 auto}
       .yat-creator-back .fz-tab-strip{display:flex;flex:none;gap:0;width:100%}
       .yat-creator-back .fz-tab-btn{flex:1 1 0%;min-width:0;padding:2cqi 0;display:flex;flex-direction:column;align-items:center;gap:1cqi}
       .yat-creator-back .fz-tab-btn i{font-size:6cqi}

@@ -69,6 +69,12 @@ assert.match(creatorCard, /<PlayerInstagramFeed[^>]*inlineFeed=/,'Creator playba
 assert.doesNotMatch(creatorCard, /VISIT CREATOR|VIEW .* PROFILE|href=/,'Creator posts must not navigate away');
 assert.match(playerFeed, /inlinePosts \? node : createPortal\(node, document\.body\)/,'Inline mode never portals outside the card');
 assert.match(playerFeed, /pp-ig-feed-inline/);
+assert.match(playerFeed, /current\?' pp-ig-feed-inline-open'/,'Only an open post expands the card; close restores the normal back');
+assert.match(creatorCard, /:has\(\.pp-ig-feed-inline-open\) \.creator-hero,\s*\.yat-creator-back:has\(\.pp-ig-feed-inline-open\) \.creator-heading\{display:none\}/,'Hide artwork and heading during playback');
+assert.match(creatorCard, /:has\(\.pp-ig-feed-inline-open\) \.creator-feed\{[^}]*padding:0;overflow:hidden/,'Full media viewport fits the back');
+assert.match(creatorCard, /:has\(\.pp-ig-feed-inline-open\) \.fz-tab-strip\{flex:0 0 auto\}/,'Social tabs stay docked');
+assert.match(playerFeed, /\.pp-ig-feed-inline-open \.pp-ig-media\{position:absolute;inset:0;width:100%;height:100%/,'Media occupies the entire viewer');
+assert.match(playerFeed, /\.pp-ig-inline-caption/,'Caption is accessible without reducing video height');
 assert.match(creatorApi, /p\.media_url_expires_at > now\(\)/,'Provide the same fresh native video URLs as the profile API');
 assert.match(creatorApi, /p\.published_at DESC NULLS LAST LIMIT 30/);
 console.log('PASS: common video viewer, in-card creator playback, fresh posts, instant publisher edits, verified roles, photos and Meta sync');
