@@ -14,7 +14,7 @@ assert.match(viewer, /externalPosts && current\.permalink && \(/);
 assert.match(viewer, /nativeVideoUrl \? \(/);
 assert.match(viewer, /const embedShown = false;/, 'Never render Instagram blocked-error iframe in News viewer');
 assert.match(viewer, /Video preview only — open ORIGINAL POST to watch on Instagram/, 'Unavailable Instagram video gets an explicit honest fallback');
-assert.match(viewer, /autoPlay\s+muted\s+controls\s+playsInline/);
+assert.match(viewer, /autoPlay\s+muted=\{inlinePosts \? creatorMuted : true\}\s+controls\s+playsInline/);
 assert.match(viewer, /Video preview only — in-page playback unavailable/);
 assert.match(viewer, /aria-label=\{p.media_url \? 'Video available' : 'Preview only'\}/);
 assert.match(viewer, /externalPosts && current.permalink && <a href/);

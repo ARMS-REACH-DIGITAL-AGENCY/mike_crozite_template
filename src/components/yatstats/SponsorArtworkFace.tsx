@@ -1,16 +1,18 @@
 import type { FaceDesign } from '@/lib/sponsorCardDesign';
 import { hasSponsorText } from '@/lib/sponsorCardDesign';
 
-export default function SponsorArtworkFace({image,alt,design,side,eager=false,preview=false,url}:{image:string;alt:string;design:FaceDesign;side:'front'|'back';eager?:boolean;preview?:boolean;url?:string}) {
+export default function SponsorArtworkFace({image,alt,design,side,eager=false,preview=false,url,brandFrame=false}:{image:string;alt:string;design:FaceDesign;side:'front'|'back';eager?:boolean;preview?:boolean;url?:string;brandFrame?:boolean}) {
   const overlay=hasSponsorText(design);
   const left={transform:'translate('+design.leftX+'%, '+design.leftY+'%)'};
   const right={transform:'translate('+design.rightX+'%, '+design.rightY+'%)'};
   return <div className={'yat-face yat-'+side+' yat-sponsor-art-design'+(preview?' yat-sponsor-art-preview':'')}>
     {image&&<img className="yat-sponsor-design-image" src={image} alt={alt} loading={eager?'eager':'lazy'} style={{objectPosition:design.imageX+'% '+design.imageY+'%',transform:'scale('+design.zoom/100+')',transformOrigin:design.imageX+'% '+design.imageY+'%'}}/>}
-    {overlay&&<>
-      <div className="yat-shade"/>
+    {overlay&&<div className="yat-shade"/>}
+    {(overlay||brandFrame)&&<>
       <div className="yat-front-print-frame" aria-hidden="true"/>
       <img className="yat-front-brand-watermark" src="/img/yatstats-logo-stacked-white.svg" alt="" aria-hidden="true"/>
+    </>}
+    {overlay&&<>
       {design.designation&&<span className="yat-sponsor-badge">{design.designation}</span>}
       <div className={'yat-front-content'+(side==='back'?' yat-sponsor-design-back-content':'')}>
         <div className="yat-front-bottom-row">
