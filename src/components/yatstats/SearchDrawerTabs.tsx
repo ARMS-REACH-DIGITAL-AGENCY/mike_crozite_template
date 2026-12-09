@@ -594,7 +594,6 @@ export default function SearchDrawerTabs() {
     let controller: AbortController | null = null;
     let disposed = false;
     let canSeeAdminHsid = false;
-    let adminPermissionVersion = 0;
     let lastSchoolPrograms: any[] | null = null;
     let intendedKey: string | null = null;
     let lockedTeam: { id: string; name: string } | null = null;
@@ -846,9 +845,10 @@ export default function SearchDrawerTabs() {
     };
     results.addEventListener('click', onResultsClick);
 
-    // Reuse the very same server-verified global-publisher permission used by
-    // the additional photo/sponsor upload options. A stored email/UID is not
-    // proof of admin rights. Keep public Global Search free of admin labels.
+    // HSIDs are already part of public search response data. Show them beside
+    // city/state only for Pete's two signed-in Firebase accounts. This is a
+    // display preference, not a grant of upload/publishing privileges.
+    const adminEmails = new Set(['pcdaction@gmail.com', 'pete@yatstats.com']);
     function showAdminSchoolIds(allowed: boolean) {
       if (disposed || canSeeAdminHsid === allowed) return;
       canSeeAdminHsid = allowed;
@@ -858,27 +858,13 @@ export default function SearchDrawerTabs() {
         });
       }
     }
-    async function refreshAdminPermission() {
-      const version = ++adminPermissionVersion;
-      const user = auth.currentUser;
-      if (!user) { showAdminSchoolIds(false); return; }
-      let allowed = false;
-      try {
-        const token = await user.getIdToken();
-        const res = await fetch('/api/contribute/sponsor-demo', {
-          credentials: 'include', cache: 'no-store',
-          headers: { 'x-firebase-token': token },
-        });
-        if (res.ok) allowed = (await res.json()).allowed === true;
-      } catch { /* Fail closed on expired identity or unavailable API. */ }
-      if (version === adminPermissionVersion) showAdminSchoolIds(allowed);
+    function refreshAdminPermission() {
+      const email = auth.currentUser?.email?.trim().toLowerCase() || '';
+      showAdminSchoolIds(adminEmails.has(email));
     }
-    const stopAuthListener = onAuthStateChanged(auth, () => { void refreshAdminPermission(); });
-    const onSearchAuthChanged = () => { void refreshAdminPermission(); };
-    const onSearchSignOut = () => {
-      ++adminPermissionVersion;
-      showAdminSchoolIds(false);
-    };
+    const stopAuthListener = onAuthStateChanged(auth, refreshAdminPermission);
+    const onSearchAuthChanged = () => { refreshAdminPermission(); };
+    const onSearchSignOut = () => { showAdminSchoolIds(false); };
     window.addEventListener('yat-auth-success', onSearchAuthChanged);
     window.addEventListener('yat-sign-out', onSearchSignOut);
 
@@ -977,7 +963,6 @@ export default function SearchDrawerTabs() {
       drawer.removeEventListener('search', scheduleSearch, true);
       modeButtons.forEach((button) => button.removeEventListener('click', onModeClick, true));
       results.removeEventListener('click', onResultsClick);
-      ++adminPermissionVersion;
       stopAuthListener();
       window.removeEventListener('yat-auth-success', onSearchAuthChanged);
       window.removeEventListener('yat-sign-out', onSearchSignOut);
