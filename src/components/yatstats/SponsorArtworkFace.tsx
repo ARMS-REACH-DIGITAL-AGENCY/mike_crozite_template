@@ -3,12 +3,23 @@ import { hasSponsorText } from '@/lib/sponsorCardDesign';
 
 export default function SponsorArtworkFace({image,alt,design,side,eager=false,preview=false,url,brandFrame=false}:{image:string;alt:string;design:FaceDesign;side:'front'|'back';eager?:boolean;preview?:boolean;url?:string;brandFrame?:boolean}) {
   const overlay=hasSponsorText(design);
+  const creatorFront=brandFrame&&side==='front';
   const left={transform:'translate('+design.leftX+'%, '+design.leftY+'%)'};
   const right={transform:'translate('+design.rightX+'%, '+design.rightY+'%)'};
-  return <div className={'yat-face yat-'+side+' yat-sponsor-art-design'+(preview?' yat-sponsor-art-preview':'')}>
+  return <div className={'yat-face yat-'+side+' yat-sponsor-art-design'+(preview?' yat-sponsor-art-preview':'')+(creatorFront?' yat-creator-front-framed':'')}>
     {image&&<img className="yat-sponsor-design-image" src={image} alt={alt} loading={eager?'eager':'lazy'} style={{objectPosition:design.imageX+'% '+design.imageY+'%',transform:'scale('+design.zoom/100+')',transformOrigin:design.imageX+'% '+design.imageY+'%'}}/>}
     {overlay&&<div className="yat-shade"/>}
-    {(overlay||brandFrame)&&<>
+    {creatorFront ? <>
+      {/* A real, opaque white rule, above the artwork. The top-left gap
+          is reserved for the same stacked logo used on every player card. */}
+      <div className="yat-creator-white-frame" aria-hidden="true" style={{position:'absolute',inset:'clamp(7px,2.4cqi,10px)',zIndex:5,pointerEvents:'none'}}>
+        <svg viewBox="0 0 500 700" preserveAspectRatio="none" width="100%" height="100%" style={{display:'block',overflow:'visible'}}>
+          <path d="M 105 0 H 500 V 700 H 0 V 64" fill="none" stroke="#000" strokeOpacity=".65" strokeWidth="2.8" vectorEffect="non-scaling-stroke"/>
+          <path d="M 105 0 H 500 V 700 H 0 V 64" fill="none" stroke="#fff" strokeWidth="1.5" vectorEffect="non-scaling-stroke"/>
+        </svg>
+      </div>
+      <img className="yat-front-brand-watermark yat-creator-frame-logo" src="/img/yatstats-logo-stacked-white.svg" alt="" aria-hidden="true" style={{zIndex:6,filter:'drop-shadow(0 0 1px #000)'}}/>
+    </> : (overlay||brandFrame)&&<>
       <div className="yat-front-print-frame" aria-hidden="true"/>
       <img className="yat-front-brand-watermark" src="/img/yatstats-logo-stacked-white.svg" alt="" aria-hidden="true"/>
     </>}
@@ -308,6 +319,10 @@ export default function SponsorArtworkFace({image,alt,design,side,eager=false,pr
       .yat-sponsor-art-design{overflow:hidden;background:#0b0b0b;color:#fff;position:absolute;inset:0;container-type:inline-size;container-name:yat-front}
       .yat-sponsor-art-design .yat-sponsor-design-image{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
       .yat-sponsor-art-design .yat-front-content{position:relative;box-sizing:border-box;z-index:3}
+      .yat-creator-front-framed{isolation:isolate}
+      .yat-creator-front-framed .yat-sponsor-design-image{z-index:0}
+      .yat-creator-front-framed .yat-creator-white-frame{inset:7px;inset:clamp(7px,2.4cqi,10px);background:none;border:0;opacity:1;visibility:visible}
+      .yat-creator-front-framed .yat-creator-frame-logo{display:block;opacity:1;visibility:visible}
       .yat-sponsor-art-design .yat-front-name{overflow-wrap:normal;color:#fff}
       .yat-sponsor-art-design .yat-front-flip-button{background:#8a1538;border:1px solid rgba(255,255,255,.38);white-space:nowrap;text-align:center;text-decoration:none;overflow:hidden;text-overflow:ellipsis}
       .yat-sponsor-art-design .yat-front-next-game-text{overflow-wrap:anywhere}
