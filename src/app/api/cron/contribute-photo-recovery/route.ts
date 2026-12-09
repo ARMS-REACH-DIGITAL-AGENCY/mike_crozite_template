@@ -83,6 +83,46 @@ export async function GET(req: NextRequest) {
         results.push({id:item.id,outcome:'repair-failed'});
       }
     }
+    // Repair the latest approved logo per destination when the old dedupe
+    // path marked the upload approved without recording a published asset.
+    const { rows: missingLogos } = await query<Pending>(
+      `SELECT id,playerid,hsid,purpose,s3_key,date_taken,team_at_time,
+          description,uploaded_at,sha256 FROM (
+          SELECT DISTINCT ON (purpose, CASE WHEN purpose='school_logo' THEN hsid ELSE team_at_time END)
+            id::text,playerid,hsid,purpose,s3_key,date_taken,team_at_time,
+            description,uploaded_at,sha256
+          FROM media_upload
+          WHERE purpose IN ('school_logo','team_logo') AND status='approved'
+          ORDER BY purpose, CASE WHEN purpose='school_logo' THEN hsid ELSE team_at_time END,
+            uploaded_at DESC,id DESC
+        ) latest
+        WHERE latest.s3_key LIKE 'staging/contribute/%'
+          AND latest.description::jsonb->'moderation'->>'decision'='approve'
+          AND NOT COALESCE(latest.description::jsonb->'published_assets' ?
+            CASE WHEN latest.purpose='school_logo' THEN 'schools/'||latest.hsid||'.png'
+                 ELSE 'teams/'||latest.team_at_time||'.png' END,false)
+          AND NOT EXISTS (
+            SELECT 1 FROM media_upload newer WHERE newer.purpose=latest.purpose
+              AND (CASE WHEN newer.purpose='school_logo' THEN newer.hsid=latest.hsid
+                        ELSE newer.team_at_time=latest.team_at_time END)
+              AND newer.status IN ('approved','pending')
+              AND (newer.uploaded_at,newer.id::text)>(latest.uploaded_at,latest.id)
+          )
+        ORDER BY uploaded_at DESC LIMIT $1`, [BATCH]
+    );
+    for (const item of missingLogos) {
+      try {
+        const details = parse(item.description);
+        const written = await promoteUpload(item);
+        if (!written.length) throw new Error('Logo was not published');
+        await query(`UPDATE media_upload SET description=$2 WHERE id=$1 AND status='approved'`,
+          [item.id,JSON.stringify({...details,published_assets:written,logo_recovered_at:new Date().toISOString()})]);
+        results.push({id:item.id,outcome:'logo-repaired'});
+      } catch (error) {
+        console.error('[contribute/recovery] approved logo repair failed',item.id,error);
+        results.push({id:item.id,outcome:'logo-repair-failed'});
+      }
+    }
     for (const item of pending) {
       const details = parse(item.description);
       try {
@@ -95,7 +135,8 @@ export async function GET(req: NextRequest) {
 
         // Pre-existing uploads may be byte-identical: compute missing hashes
         // for older siblings before deciding; duplicate files never appear twice.
-        const { rows: siblings } = await query<Pending>(
+        const isLogo = purpose === 'school_logo' || purpose === 'team_logo';
+        const { rows: siblings } = isLogo ? { rows: [] } : await query<Pending>(
           `SELECT id::text, playerid, hsid, purpose, s3_key, date_taken, team_at_time,
                   description, uploaded_at, sha256 FROM media_upload
              WHERE id <> $1 AND playerid = $2 AND purpose = $3 AND date_taken = $4::date
