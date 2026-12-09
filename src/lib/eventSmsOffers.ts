@@ -65,8 +65,30 @@ function campaignOf(pageUrl: string): string {
 /** The event offer for a JOIN form address on a school (hsid), or null. */
 export function eventSignupOfferFor(pageUrl: string, homeHsid: string | number | null | undefined): EventSignupOffer | null {
   const offer = EVENT_SIGNUP_OFFERS[campaignOf(pageUrl)];
-  if (!offer || String(homeHsid ?? '') !== offer.hsid) return null;
-  return offer;
+  if (offer && String(homeHsid ?? '') === offer.hsid) return offer;
+
+  // Each numeric school hub has its own six-month offer and signup drawer.
+  // Example: https://1450.yatstats.com/?join=1&promo=SF1450
+  // Mismatched HSID/code pairs cannot pre-apply on another school's hub.
+  try {
+    const url = new URL(pageUrl);
+    const school = String(homeHsid ?? '');
+    const promo = (url.searchParams.get('promo') || '').trim().toUpperCase();
+    if (url.searchParams.get('join') !== '1' || !/^[1-9][0-9]{0,5}$/.test(school) || promo !== `SF${school}`) return null;
+    return {
+      hsid: school,
+      promoCode: promo,
+      formNote: [
+        'WELCOME TO YOUR SCHOOL ALUMNI BASEBALL COMMUNITY!',
+        'Your school-specific six-month Super Fan code has been pre-applied.',
+        'Create a free account below to activate six months of Super Fan access. No credit card required.',
+        'Text updates are optional and not required to register.',
+      ].join('\n'),
+      thankYouText: `YAT?STATS: Welcome! Your six-month complimentary Super Fan code is ${promo}. Find players, contribute photos and reconnect at ${url.origin}\n`,
+    };
+  } catch {
+    return null;
+  }
 }
 
 /**
