@@ -12,7 +12,7 @@ const compiled = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2021 },
 }).outputText;
 const exportsObject = {};
-vm.runInNewContext(compiled, { exports: exportsObject, require, console, URLSearchParams }, { filename });
+vm.runInNewContext(compiled, { exports: exportsObject, require: (name) => name === '@/lib/firebase' ? {auth:{currentUser:null},onAuthStateChanged:()=>()=>{}} : name === '@/lib/teamLogo' ? {teamLogoPath:()=>null} : name === './FavoriteButton' ? {loadFavoriteIds:async()=>new Set()} : require(name), console, URLSearchParams }, { filename });
 const { renderSchoolRows } = exportsObject;
 const rows = [
   { hsid: '5004', hsname: 'Hamilton', hslocation: 'Chandler, AZ', current_aa: 18, microsite_url: 'https://hamilton.az.yatstats.com/', bracket_eligible: true },
