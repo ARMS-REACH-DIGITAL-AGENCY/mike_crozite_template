@@ -719,7 +719,7 @@ export default function SearchDrawerTabs() {
     function renderData(searchMode: SearchMode, data: any) {
       if (searchMode === 'school') {
         lastSchoolPrograms = Array.isArray(data.programs) ? data.programs : [];
-        results.innerHTML = renderSchoolRows(lastSchoolPrograms, 'No school matches.', true, false, { globalSearch: true, showAdminHsid: canSeeAdminHsid });
+        results.innerHTML = renderSchoolRows(lastSchoolPrograms || [], 'No school matches.', true, false, { globalSearch: true, showAdminHsid: canSeeAdminHsid });
       } else {
         results.innerHTML = searchMode === 'name'
           ? renderPlayerRows(Array.isArray(data.players) ? data.players : [], 'No player matches.')
