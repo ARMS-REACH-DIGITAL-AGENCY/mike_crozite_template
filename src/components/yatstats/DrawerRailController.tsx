@@ -130,6 +130,12 @@ function closeRightDrawer(right: DrawerState['right']) {
 }
 
 function restoreDrawerState() {
+  // An explicit sign-up deep link overrides any saved desktop rail state.
+  // Otherwise restore could close the account drawer opened by AccountDrawer.
+  if (new URLSearchParams(window.location.search).get('join') === '1') {
+    forceAccountDrawerOpen();
+    return;
+  }
   // Android's "Desktop site" can report a desktop-width viewport while
   // remaining touch-only. Never resurrect a remembered desktop side rail
   // there: it can reserve an empty right column across the school rows.
