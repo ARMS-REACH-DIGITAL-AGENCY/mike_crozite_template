@@ -178,3 +178,9 @@ assert.match(creatorFace,/\(overlay\|\|brandFrame\)&&<>/);
 assert.match(creatorFace,/\{overlay&&<div className="yat-shade"\/>\}/,'Frame-only creator artwork must not be darkened');
 assert.match(creatorFace,/yat-front-print-frame/);
 assert.match(creatorFace,/yatstats-logo-stacked-white\.svg/);
+
+assert.match(creatorFace,/const creatorFront=brandFrame&&side==='front'/);
+assert.match(creatorFace,/className="yat-creator-white-frame"[^\n]*zIndex:5/,'White frame must be above the artwork');
+assert.match(creatorFace,/<path d="M 105 0 H 500 V 700 H 0 V 64" fill="none" stroke="#fff" strokeWidth="1.5" vectorEffect="non-scaling-stroke"\/>/,'Opaque white frame, not a translucent background gradient');
+assert.match(creatorFace,/\.yat-creator-front-framed \.yat-sponsor-design-image\{z-index:0\}/);
+assert.match(creatorFace,/yat-creator-frame-logo/);
