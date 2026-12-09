@@ -46,7 +46,7 @@ assert.match(route, /revalidateTag\(SPONSOR_LOGO_TAG/);
 assert.doesNotMatch(migration, /school_splash_sponsorships/);
 
 // The splash lookup is refreshed by that tag; its selection logic is unchanged.
-const splash = read('src/app/api/splash-sponsor/[hsid]/route.ts');
+const splash = read('src/lib/splashSponsors.ts');
 assert.match(splash, /tags: \[SPONSOR_LOGO_TAG\]/);
 assert.match(splash, /revalidate: 120/);
 

@@ -66,8 +66,7 @@ const SPLASH_CSS = `
 #yatSplash .yat-splash-logo{margin-top:calc(var(--yat-splash-w) * .05)}
 #yatSplash .yat-splash-logo img{display:block;width:var(--yat-splash-w);height:auto;animation:yatSplashGlint .6s ease-out .6s both,yatSplashGlow 2.4s ease-in-out 1.2s infinite}
 #yatSplash .yat-splash-tag{margin-top:calc(var(--yat-splash-w) * .02)}
-#yatSplash .yat-splash-credit{opacity:0;transition:opacity .5s ease}
-#yatSplash.yat-sponsor-reveal .yat-splash-credit{opacity:1}
+#yatSplash .yat-splash-credit{opacity:1;animation:yatSplashFadeIn .5s ease 2.2s both}
 #yatSplash .yat-splash-credit{font-size:clamp(11px,2.6vw,15px);line-height:1.35}
 #yatSplash .yat-splash-compliments{font-weight:500}
 #yatSplash .yat-splash-partner-slot{display:flex;align-items:center;justify-content:center;height:clamp(42px,7vh,80px);margin:clamp(4px,1vh,10px) 0}
@@ -104,63 +103,6 @@ if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fit);window.ad
 // Pick one active alumnus per splash, reusing the already-fetched roster; no timers.
 const ROTATE_SPLASH_PLAYERS = "(function(){\n  var splash=document.getElementById('yatSplash');\n  var holder=document.getElementById('yatSplashPlayer');\n  if(!splash||!holder)return;\n  var picture=holder.querySelector('img');\n  if(!picture)return;\n  // Remove failed sources so the empty-image border cannot appear in Chrome.\n  picture.addEventListener('error',function(){\n    picture.removeAttribute('src');\n    var caption=holder.querySelector('.yat-splash-player-caption');\n    if(caption)caption.textContent='';\n  });\n  var school=holder.getAttribute('data-school')||'default';\n  var base='https://yatstats-assets.s3.us-west-2.amazonaws.com/players/';\n  var previousKey='yat_splash_last_player_'+school;\n  var knownKey='yat_splash_working_cutouts_'+school;\n  var rotationKey='yat_splash_rotation_v2_'+school;\n  var poolSignature='';\n  var pendingQueue=[];\n  var currentId='';\n  var started=false;\n  var playerDetails={};\n  // School-specific approved captions are data, not page code. The staged\n  // roster may refresh them later without any additional database reads.\n  try{\n    var verifiedDetails=JSON.parse(holder.getAttribute('data-featured-details')||'{}');\n    if(verifiedDetails&&typeof verifiedDetails==='object'&&!Array.isArray(verifiedDetails))\n      playerDetails=verifiedDetails;\n  }catch(e){}\n  function visible(){return splash.isConnected&&getComputedStyle(splash).display!=='none';}\n  function filterIds(items){\n    if(!Array.isArray(items))return [];\n    return Array.from(new Set(items.filter(function(id){\n      return typeof id==='string'&&/^(?:\\d+|YAT\\d+)$/i.test(id);\n    })));\n  }\n  function shuffle(items){\n    for(var i=items.length-1;i>0;i--){\n      var j=Math.floor(Math.random()*(i+1)),x=items[i];items[i]=items[j];items[j]=x;\n    }\n    return items;\n  }\n  function readIds(raw){\n    try{return filterIds(JSON.parse(raw||'[]'));}catch(e){return [];}\n  }\n  // Keep one tiny line per field for typical team names. Fit unusually long\n  // names to the actual available space instead of wrapping into a tall block.\n  function fitCaption(caption){\n    var rect=caption.getBoundingClientRect();\n    var available=Math.max(70,window.innerWidth-rect.left-12);\n    var spans=caption.querySelectorAll('span');\n    for(var i=0;i<spans.length;i++){\n      var span=spans[i];\n      span.style.fontSize='';\n      span.style.whiteSpace='nowrap';\n      var full=span.scrollWidth;\n      var base=parseFloat(getComputedStyle(span).fontSize)||11;\n      if(full>available){\n        span.style.fontSize=Math.max(8,base*available/full).toFixed(2)+'px';\n        if(span.scrollWidth>available+1){\n          span.style.whiteSpace='normal';\n          span.style.overflowWrap='anywhere';\n          span.style.maxWidth=available+'px';\n        }\n      }\n    }\n  }\n  function showCaption(id){\n    var caption=holder.querySelector('.yat-splash-player-caption');\n    var meta=playerDetails[id];\n    if(!caption)return;\n    caption.textContent='';\n    if(!meta)return;\n    if(meta.name){\n      var name=document.createElement('span');\n      name.className='yat-splash-player-caption-name';\n      name.textContent=String(meta.name);\n      caption.appendChild(name);\n    }\n    if(meta.team){\n      var team=document.createElement('span');\n      team.className='yat-splash-player-caption-team';\n      team.textContent=String(meta.team);\n      caption.appendChild(team);\n    }\n    fitCaption(caption);\n  }\n  window.addEventListener('resize',function(){\n    var caption=holder.querySelector('.yat-splash-player-caption');\n    if(caption)fitCaption(caption);\n  });\n  function showCutout(id,src){\n    if(currentId||!visible())return;\n    currentId=id;\n    picture.src=src;\n    showCaption(id);\n    holder.classList.add('is-visible');\n    try{\n      localStorage.setItem(previousKey,id);\n      // Persist the unshown players only after the chosen image actually loads.\n      // Reloading the replay route walks a shuffled deck before repeating.\n      localStorage.setItem(rotationKey,JSON.stringify({signature:poolSignature,remaining:pendingQueue}));\n      var working=readIds(localStorage.getItem(knownKey));\n      localStorage.setItem(knownKey,JSON.stringify(filterIds([id].concat(working)).slice(0,12)));\n    }catch(e){}\n  }\n  function tryImage(id,onFailure){\n    if(currentId||!visible())return;\n    var sources=[base+'then-web/'+encodeURIComponent(id)+'.webp',\n                 base+'then-cutouts/'+encodeURIComponent(id)+'.png'];\n    function next(index){\n      if(currentId||!visible())return;\n      if(index>=sources.length){if(onFailure)onFailure();return;}\n      var src=sources[index];\n      var img=new Image();\n      img.onload=function(){\n        if(img.naturalWidth>0)showCutout(id,src);\n        else next(index+1);\n      };\n      img.onerror=function(){next(index+1);};\n      img.src=src;\n    }\n    next(0);\n  }\n  function begin(ids,confirmedIds){\n    if(started||!visible())return;\n    var pool=filterIds(ids);\n    if(!pool.length)return;\n    started=true;\n    var previous='';\n    var remaining=[];\n    poolSignature=pool.slice().sort().join('|');\n    try{\n      previous=localStorage.getItem(previousKey)||'';\n      var saved=JSON.parse(localStorage.getItem(rotationKey)||'{}');\n      if(saved&&saved.signature===poolSignature)\n        remaining=readIds(JSON.stringify(saved.remaining)).filter(function(id){return pool.indexOf(id)!==-1;});\n    }catch(e){}\n    // One shuffled round per school: every eligible player gets a turn before\n    // the previous eight are repeated. The sole seeded cutout is only a\n    // fallback after other candidates have been considered.\n    if(!remaining.length)remaining=shuffle(pool.slice());\n    // Avoid showing the last player again at the boundary between rounds.\n    if(remaining.length>1&&remaining[0]===previous){\n      remaining.push(remaining.shift());\n    }\n    // Always leave confirmed working cutouts as last-resort fallbacks.\n    // A failed candidate must never leave the splash permanently blank.\n    var backups=filterIds(confirmedIds||[]).filter(function(id){return pool.indexOf(id)!==-1;});\n    pendingQueue=remaining.concat(backups.filter(function(id){return remaining.indexOf(id)===-1;}));\n    function tryRemaining(){\n      if(currentId||!visible())return;\n      var next=pendingQueue.shift();\n      if(next)tryImage(next,tryRemaining);\n    }\n    tryRemaining();\n  }\n  var staticIds=filterIds((holder.getAttribute('data-featured-ids')||'').split(','));\n  var staticConfirmed=filterIds((holder.getAttribute('data-confirmed-ids')||'').split(','));\n  function applyRoster(payload){\n    if(!payload||typeof payload!=='object')return;\n    if(payload.school&&String(payload.school)!==school)return;\n    var details=payload.details||{};\n    Object.keys(details).forEach(function(id){playerDetails[id]=details[id];});\n    if(currentId)showCaption(currentId);\n    if(!started)begin(filterIds(payload.active),[]);\n  }\n  // Register before reading server data: React may stream the roster before\n  // this inline listener executes, so support both event and saved payload.\n  document.addEventListener('yat:splash-players',function(event){\n    applyRoster(event.detail);\n  });\n  if(staticIds.length)begin(staticIds,staticConfirmed);\n  if(window.__yatSplashRoster)applyRoster(window.__yatSplashRoster);\n})();";
 
-const SPONSOR_LOOKUP = `(function(){
- var splash=document.getElementById('yatSplash'),sponsor=document.getElementById('yatSplashSponsor');
- if(!splash||!sponsor)return;
- var started=Date.now();splash.setAttribute('data-yat-mounted-at',String(started));
- splash.setAttribute('data-yat-sponsor-state','checking');
- var slot=sponsor.querySelector('.yat-splash-partner-slot');
- if(!slot){splash.setAttribute('data-yat-sponsor-state','none');return;}
- var preset=slot.querySelector('img'),settled=false,selected=false;
- function noSponsor(){
-  if(settled)return;settled=true;
-  splash.setAttribute('data-yat-sponsor-state','none');
- }
- function revealWhenReady(){
-  if(settled||!selected||!splash.isConnected)return;
-  var elapsed=Date.now()-started;
-  if(elapsed<2200){setTimeout(revealWhenReady,2200-elapsed);return;}
-  var logo=slot.querySelector('img.yat-splash-partner');
-  if(!logo||!logo.complete||!logo.naturalWidth)return;
-  settled=true;
-  splash.setAttribute('data-yat-sponsor-at',String(Date.now()));
-  splash.setAttribute('data-yat-sponsor-state','ready');
-  splash.classList.add('yat-sponsor-reveal');
- }
- function usePreset(){
-  if(settled||selected)return;
-  if(!preset){noSponsor();return;}
-  selected=true;splash.setAttribute('data-yat-sponsor-state','pending');
-  preset.addEventListener('load',revealWhenReady,{once:true});
-  preset.addEventListener('error',noSponsor,{once:true});
-  revealWhenReady();
- }
- var id=sponsor.getAttribute('data-school');
- if(!/^[0-9]+$/.test(id||'')){usePreset();return;}
- // Resolve the school-specific assignment BEFORE revealing any fallback.
- // A slow or failed lookup must not flash a different brand or change a
- // sponsor that is already visible. No late logo swaps after the deadline.
- setTimeout(noSponsor,6500);
- fetch('/api/splash-sponsor/'+encodeURIComponent(id),{credentials:'same-origin'})
- .then(function(r){if(!r.ok)throw Error('Sponsor lookup unavailable');return r.json();}).then(function(data){
-  if(settled||selected)return;
-  var s=data&&data.sponsor;
-  if(!s||!s.logoUrl){usePreset();return;}
-  selected=true;splash.setAttribute('data-yat-sponsor-state','pending');
-  var img=new Image();img.className='yat-splash-partner';img.alt=s.name||'Sponsor';
-  img.onload=function(){
-   if(settled||!splash.isConnected)return;
-   // Preserve a valid HTTPS destination for the chosen sponsor.
-   if(typeof s.websiteUrl==='string'&&s.websiteUrl.indexOf('https://')===0){
-    var a=document.createElement('a');a.className='yat-splash-partner-link';a.href=s.websiteUrl;a.target='_blank';a.rel='noopener sponsored';a.appendChild(img);slot.replaceChildren(a);
-   }else slot.replaceChildren(img);
-   revealWhenReady();
-  };
-  img.onerror=noSponsor;
-  img.src=s.logoUrl;
- }).catch(noSponsor);
-})();`;
-
 // A light sweep across one image, masked to its shape.
 function shine(src: string, delay: string): CSSProperties {
   return { ['--yat-shine-mask' as string]: `url("${src}")`, ['--yat-shine-delay' as string]: delay } as CSSProperties;
@@ -174,7 +116,7 @@ export default function SchoolSplash({ crestUrl, schoolName, location = '', part
   const initialPlayerId = '';
   const initialPlayerDetails = featuredPlayerDetails[initialPlayerId];
   return (
-    <div id="yatSplash" aria-hidden="true" suppressHydrationWarning>
+    <div id="yatSplash" aria-hidden="true" data-yat-has-sponsor={partner ? '1' : '0'} suppressHydrationWarning>
       <style dangerouslySetInnerHTML={{ __html: SPLASH_CSS }} />
       {/* Reuse the player-profile field, blending its top edge into black. */}
       <div className="yat-splash-field" />
@@ -215,7 +157,7 @@ export default function SchoolSplash({ crestUrl, schoolName, location = '', part
           {location ? <p className="yat-splash-city">{location}</p> : null}
         </div>
       </div>
-      <div className="yat-splash-place yat-splash-place-credit yat-splash-credit" id="yatSplashSponsor" data-school={schoolId}>
+      {partner && <div className="yat-splash-place yat-splash-place-credit yat-splash-credit" id="yatSplashSponsor" data-school={schoolId}>
         <p className="yat-splash-compliments">compliments of</p>
         <div className="yat-splash-partner-slot">
           {partner ? (partner.websiteUrl ? (
@@ -229,11 +171,10 @@ export default function SchoolSplash({ crestUrl, schoolName, location = '', part
           )) : null}
         </div>
         
-      </div>
+      </div>}
       {previewMode && <button type="button" className="yat-splash-continue">Enter YAT?STATS →</button>}
       <script dangerouslySetInnerHTML={{ __html: FIT_WORDS }} />
       <script dangerouslySetInnerHTML={{ __html: ROTATE_SPLASH_PLAYERS }} />
-      <script dangerouslySetInnerHTML={{ __html: SPONSOR_LOOKUP }} />
     </div>
   );
 }

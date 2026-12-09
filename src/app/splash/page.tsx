@@ -42,7 +42,7 @@ export default async function SplashReplayPage() {
       featuredPlayerIds={featured?.ids ?? []}
       confirmedCutoutIds={featured?.confirmedCutouts ?? []}
       featuredPlayerDetails={featured?.details ?? {}}
-      partner={getSplashSponsor(hsid) ?? getTitlePartner(hsid)}
+      partner={(await getSplashSponsor(hsid)) ?? getTitlePartner(hsid)}
     />
   );
 }
