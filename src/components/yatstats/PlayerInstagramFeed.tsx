@@ -28,15 +28,19 @@ type SchoolFeed = { hsid: string; name: string };
 
 const INSTAGRAM_EMBED_HEADER = 54;
 
-export default function PlayerInstagramFeed({ playerId, firstName, schoolFeed, externalPosts, initialPostId, onClose, renderFooter }: {
+export default function PlayerInstagramFeed({ playerId, firstName, schoolFeed, externalPosts, initialPostId, onClose, renderFooter, inlineFeed }: {
   playerId: string; firstName: string; schoolFeed?: SchoolFeed;
   externalPosts?: InstagramViewerPost[]; initialPostId?: string; onClose?: () => void;
+  /** Gallery sponsor cards reuse the profile grid and native player in their own Fun Zone. */
+  inlineFeed?: { posts: InstagramViewerPost[]; platformLabel: string; icon: string };
   /** Extra controls under the caption (News likes, shares and comments). */
   renderFooter?: (post: InstagramViewerPost) => ReactNode;
 }) {
   const schoolHsid = schoolFeed?.hsid;
+  const inlinePosts = inlineFeed?.posts;
+  const platformLabel = inlineFeed?.platformLabel || 'Instagram';
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const [posts, setPosts] = useState<InstagramViewerPost[] | null>(externalPosts || null);
+  const [posts, setPosts] = useState<InstagramViewerPost[] | null>(inlinePosts || externalPosts || null);
   const [open, setOpen] = useState<number | null>(null);
   const [brokenPictureId, setBrokenPictureId] = useState<string | null>(null);
   const [brokenVideoId, setBrokenVideoId] = useState<string | null>(null);
@@ -86,7 +90,7 @@ export default function PlayerInstagramFeed({ playerId, firstName, schoolFeed, e
   }, []);
 
   useEffect(() => {
-    if (externalPosts) return;
+    if (externalPosts || inlinePosts) return;
     const el = rootRef.current;
     if (!el) return;
     let done = false;
@@ -108,12 +112,13 @@ export default function PlayerInstagramFeed({ playerId, firstName, schoolFeed, e
     });
     io.observe(el);
     return () => io.disconnect();
-  }, [playerId, schoolHsid, externalPosts]);
+  }, [playerId, schoolHsid, externalPosts, inlinePosts]);
 
   // News posts can be filled in (picture, @handle, caption) after the viewer
   // opens: take the new details as they come, but only a newly chosen post
   // moves the viewer.
   const [openedFor, setOpenedFor] = useState<string | undefined>(undefined);
+  if (inlinePosts && posts !== inlinePosts) setPosts(inlinePosts);
   if (externalPosts && posts !== externalPosts) setPosts(externalPosts);
   if (externalPosts && openedFor !== initialPostId) {
     const index = externalPosts.findIndex(p => p.id === initialPostId);
@@ -133,7 +138,7 @@ export default function PlayerInstagramFeed({ playerId, firstName, schoolFeed, e
 
   // Esc closes, arrows step; the page behind doesn't scroll while open.
   useEffect(() => {
-    if (open === null) return;
+    if (open === null || inlinePosts) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') close();
       else if (e.key === 'ArrowRight') step(1);
@@ -146,7 +151,7 @@ export default function PlayerInstagramFeed({ playerId, firstName, schoolFeed, e
       window.removeEventListener('keydown', onKey);
       document.body.style.overflow = prevOverflow;
     };
-  }, [open, step, close]);
+  }, [open, step, close, inlinePosts]);
 
   const current = open !== null && posts ? posts[open] : null;
   const nativeVideoUrl = current?.media_type === 'video' && current.media_url && brokenVideoId !== current.id
@@ -194,13 +199,14 @@ export default function PlayerInstagramFeed({ playerId, firstName, schoolFeed, e
   const publishedDate = current?.published_at
     ? new Date(current.published_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
     : null;
+  const renderViewer = (node: ReactNode) => inlinePosts ? node : createPortal(node, document.body);
   return (
-    <div ref={rootRef} className="pp-ig-feed">
-      {!externalPosts && posts && posts.length > 0 && (
+    <div ref={rootRef} className={'pp-ig-feed'+(inlinePosts?' pp-ig-feed-inline':'')} onKeyDown={inlinePosts ? e => { if(e.key==='Escape' && current){e.stopPropagation();close();} } : undefined}>
+      {!externalPosts && (!inlinePosts || !current) && posts && posts.length > 0 && (
         <>
           <div className={`pp-ig-head${schoolFeed ? ' pp-ig-head-school' : ''}`}>
             <span>
-              <i className="ri-instagram-line" /> {schoolFeed ? `${schoolFeed.name} on Instagram` : firstName ? `${firstName} on Instagram` : 'On Instagram'}
+              <i className={inlineFeed?.icon || 'ri-instagram-line'} /> {inlineFeed ? (firstName ? `${firstName} on ${platformLabel}` : `On ${platformLabel}`) : schoolFeed ? `${schoolFeed.name} on Instagram` : firstName ? `${firstName} on Instagram` : 'On Instagram'}
             </span>
           </div>
           <div className="pp-ig-grid" role="list">
@@ -213,7 +219,7 @@ export default function PlayerInstagramFeed({ playerId, firstName, schoolFeed, e
                   {p.media_type === 'carousel' && <i className="ri-stack-line pp-ig-kind" aria-label="Several photos" />}
                 </>
               );
-              return p.permalink ? (
+              return (p.permalink || inlinePosts) ? (
                 <button
                   key={p.id}
                   type="button"
@@ -236,12 +242,12 @@ export default function PlayerInstagramFeed({ playerId, firstName, schoolFeed, e
       {/* Portaled to body so the profile's tabs cannot clip the viewer.
           Show the original S3 image using contain: Instagram embeds can be
           taller than the available mobile viewport and were cropping photos. */}
-      {current && createPortal(
+      {current && renderViewer(
         <div
-          className={`pp-ig-viewer${viewerScale > 1 ? ' pp-ig-viewer-zoomed' : ''}`}
+          className={`pp-ig-viewer${!inlinePosts && viewerScale > 1 ? ' pp-ig-viewer-zoomed' : ''}`}
           role="dialog"
-          aria-modal="true"
-          aria-label={'Instagram post by @' + (current.handle || 'unknown')}
+          aria-modal={inlinePosts ? undefined : true}
+          aria-label={platformLabel + ' post by @' + (current.handle || 'unknown')}
           onClick={(e) => {
             if (e.target === e.currentTarget) close();
           }}
@@ -256,10 +262,10 @@ export default function PlayerInstagramFeed({ playerId, firstName, schoolFeed, e
             step(end < start ? 1 : -1);
           }}
         >
-          <div className="pp-ig-frame" style={viewerScale > 1 ? { transform: `scale(${viewerScale})` } : undefined}>
+          <div className="pp-ig-frame" style={!inlinePosts && viewerScale > 1 ? { transform: `scale(${viewerScale})` } : undefined}>
             <div className="pp-ig-post-source">
-              <i className="ri-instagram-line" aria-hidden="true" />
-              <strong>{current.handle ? '@' + current.handle : 'Instagram'}</strong>
+              <i className={inlineFeed?.icon || 'ri-instagram-line'} aria-hidden="true" />
+              <strong>{current.handle ? '@' + current.handle : platformLabel}</strong>
               {externalPosts && current.permalink && (
                 <a href={current.permalink} target="_blank" rel="noopener noreferrer">
                   ORIGINAL POST <i className="ri-external-link-line" aria-hidden="true" />
@@ -278,7 +284,7 @@ export default function PlayerInstagramFeed({ playerId, firstName, schoolFeed, e
                   preload="metadata"
                   poster={current.thumbnail_url || undefined}
                   onError={() => setBrokenVideoId(current.id)}
-                  aria-label={'Play Instagram Reel by @' + (current.handle || 'unknown')}
+                  aria-label={'Play '+platformLabel+' video by @' + (current.handle || 'unknown')}
                   style={{ width: '100%', height: '100%', objectFit: 'contain', background: '#050505' }}
                 />
               ) : embedShown && embedUrl ? (
@@ -370,8 +376,7 @@ export default function PlayerInstagramFeed({ playerId, firstName, schoolFeed, e
           <div className="pp-ig-count">
             {(open ?? 0) + 1} / {count}
           </div>
-        </div>,
-        document.body
+        </div>
       )}
       <style>{`
         .pp-ig-feed { width:100%; margin:0 0 14px; }
@@ -423,6 +428,29 @@ export default function PlayerInstagramFeed({ playerId, firstName, schoolFeed, e
           .pp-ig-count { bottom:20px; }
         }
         .pp-ig-kind { position:absolute; top:5px; right:5px; color:#fff; font-size:16px; text-shadow:0 1px 3px rgba(0,0,0,.7); }
+        /* Opt-in card mode only. Profile and News still use the full-screen portal. */
+        .pp-ig-feed-inline{margin:0;min-height:0;--fg:#21180e}
+        .pp-ig-feed-inline .pp-ig-head{font-size:3.5cqi;color:#21180e;margin:0 0 2cqi}
+        .pp-ig-feed-inline .pp-ig-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:1cqi}
+        .pp-ig-feed-inline .pp-ig-tile{width:100%;height:auto;aspect-ratio:3/4;background:rgba(0,0,0,.08);border:0;padding:0}
+        .pp-ig-feed-inline .pp-ig-tile img{object-fit:contain}
+        .pp-ig-feed-inline .pp-ig-kind{font-size:5cqi;top:1cqi;right:1cqi}
+        .pp-ig-feed-inline:has(.pp-ig-viewer){height:100%;display:flex;min-height:0}
+        .pp-ig-feed-inline .pp-ig-viewer{position:relative;inset:auto;width:100%;height:100%;box-sizing:border-box;padding:0 0 11cqi;align-items:stretch;z-index:auto;background:#121212;min-height:0;overflow:hidden}
+        .pp-ig-feed-inline .pp-ig-frame{width:100%;height:100%;min-height:0;transform:none;border-radius:0}
+        .pp-ig-feed-inline .pp-ig-post-source{min-height:0;padding:2cqi 10cqi 2cqi 2cqi;font-size:3.5cqi}
+        .pp-ig-feed-inline .pp-ig-post-source i{font-size:4.5cqi}
+        .pp-ig-feed-inline .pp-ig-post-details{padding:1.5cqi 2cqi;max-height:16cqi}
+        .pp-ig-feed-inline .pp-ig-caption{font-size:3.3cqi;max-height:10cqi}
+        .pp-ig-feed-inline .pp-ig-post-date{font-size:2.8cqi;margin-top:1cqi}
+        .pp-ig-feed-inline .pp-ig-close,.pp-ig-feed-inline .pp-ig-nav{width:8cqi;height:8cqi;border:0;padding:0;border-radius:50%;background:rgba(255,255,255,.16);color:#fff;font-size:6cqi;text-decoration:none;display:flex;align-items:center;justify-content:center}
+        .pp-ig-feed-inline .pp-ig-close{top:1cqi;right:1cqi}
+        .pp-ig-feed-inline .pp-ig-nav{top:auto;bottom:1.5cqi;transform:none}
+        .pp-ig-feed-inline .pp-ig-nav.prev{left:25%}
+        .pp-ig-feed-inline .pp-ig-nav.next{right:25%}
+        .pp-ig-feed-inline .pp-ig-count{bottom:3.5cqi;font-size:3cqi}
+        .pp-ig-feed-inline .pp-ig-native-unavailable span{font-size:3.5cqi;bottom:2cqi;left:2cqi;right:2cqi;padding:2cqi}
+        .pp-ig-feed-inline .pp-ig-media-unavailable{font-size:3.5cqi;padding:2cqi}
       `}</style>
     </div>
   );
