@@ -38,3 +38,14 @@ assert.ok(rail.includes('mask-image:linear-gradient(to bottom,transparent 0%,rgb
 assert.doesNotMatch(rail, /height:118%;|height:122%;/, 'never restore unsafe shared HS enlargement');
 
 console.log('PASS: shared Story photos and timeline month thumbnails use fixed, uncropped heights');
+
+// New current portraits must work before asynchronous cutout processing.
+const anchor = rail.slice(rail.indexOf('className="zt-person zt-person-now"'), rail.indexOf('alt={`${firstName(slide.title)} back-card action photo`}'));
+const anchorOrder = ["apiCutoutUrl('back', photo)", '/players/back-card/', '/players/back/', "webCutoutUrl('now', photo)", "apiCutoutUrl('now', photo)", '/players/now-thumb/', '/players/now/'];
+let previous = -1;
+for (const source of anchorOrder) { const next = anchor.indexOf(source); assert.ok(next > previous, 'montage source missing or out of order: ' + source); previous = next; }
+assert.match(anchor, /fallbackAt=\{3\}/, 'all headshot sources must use headshot positioning');
+const today = rail.slice(rail.indexOf("if (slide.kind === 'today') {", rail.indexOf('// Today: his current headshot')), rail.indexOf("if (slide.kind === 'lifeyear') {", rail.indexOf('// Today: his current headshot')));
+assert.match(today, /\/players\/now-thumb\//);
+assert.match(today, /\/players\/now\//);
+console.log('PASS: newly uploaded current portraits retain thumbnail and original fallbacks');
