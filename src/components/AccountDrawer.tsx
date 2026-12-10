@@ -25,7 +25,24 @@ function schoolFansName(schoolName?: string | null): string {
 // After a new fan joins: show the top of the drawer, then close it so they
 // land on the school site (Pete, Nov 2026: first-time visitors may not know
 // to scroll up to the X).
+function woodsTributeJoin(url:string, hsid?:string): boolean {
+  try {
+    const p=new URL(url).searchParams;
+    return (!hsid || hsid==='5004') && p.get('tribute')==='woods' && p.get('join')==='1' && p.get('promo')?.toUpperCase()==='SF5004';
+  } catch { return false; }
+}
+
+function continueWoodsTribute() {
+  const url=new URL(window.location.href);
+  const named=url.hostname==='hamilton.az.yatstats.com';
+  const target=new URL(named?'/connect-contribute/woods-tribute':'/5004/connect-contribute/woods-tribute',url.origin);
+  const playerId=url.searchParams.get('playerId');
+  if(playerId && /^YAT[0-9]+$/.test(playerId))target.searchParams.set('playerId',playerId);
+  window.location.replace(target.href);
+}
+
 function finishJoinDrawer() {
+  if(woodsTributeJoin(window.location.href)){continueWoodsTribute();return;}
   try {
     const drawer = document.getElementById('drawerAccount');
     drawer?.scrollTo?.({ top: 0, behavior: 'smooth' });
@@ -227,10 +244,13 @@ export default function AccountDrawerContent({ subdomain, schoolName, initialTab
   // event note and fill in + apply the event's free Superfan code, so the
   // button already reads FREE. `subdomain` is the school's hsid.
   const [eventOfferNote, setEventOfferNote] = useState('');
+  const [woodsJoin,setWoodsJoin]=useState(false);
   useEffect(() => {
+    const woods=woodsTributeJoin(window.location.href,subdomain);
+    setWoodsJoin(woods);
     const offer = eventSignupOfferFor(window.location.href, subdomain);
     if (!offer) return;
-    setEventOfferNote(offer.formNote);
+    setEventOfferNote(woods?'HAMILTON BASEBALL ALUMNI\nHelp us honor Coach Woods with a quick one-minute video tribute. Join below to receive six months of complimentary Super Fan access. No credit card required. Already registered? Sign in to continue.':offer.formNote);
     setPromoCode(offer.promoCode);
     setJoinPromoState('valid');
   }, [subdomain]);
@@ -714,6 +734,7 @@ export default function AccountDrawerContent({ subdomain, schoolName, initialTab
         }
       } catch {}
 
+      if(woodsJoin){continueWoodsTribute();return;}
       setMessage('Sign in successful!');
       setMessageType('success');
       setTimeout(() => setMessage(''), 1500);
@@ -823,8 +844,8 @@ export default function AccountDrawerContent({ subdomain, schoolName, initialTab
       // valid code grants free Superfan immediately (no Stripe). An invalid
       // or failed code stops here with an error — it must never fall through
       // to Stripe checkout.
-      const enteredPromo = promoCode.trim();
-      const clickedSuperfanCta = sessionStorage.getItem('pending_superfan');
+      const enteredPromo = woodsJoin ? 'SF5004' : promoCode.trim();
+      const clickedSuperfanCta = woodsJoin || sessionStorage.getItem('pending_superfan');
       if (clickedSuperfanCta && enteredPromo && uid) {
         try {
           const promoRes = await fetch('/api/promo/redeem', {
@@ -1102,6 +1123,7 @@ export default function AccountDrawerContent({ subdomain, schoolName, initialTab
 
           {/* First thing after joining or logging in: the ways to connect
               and contribute. Sign Out sits at the bottom. */}
+          {woodsJoin&&<button type="button" onClick={continueWoodsTribute} style={{width:'100%',padding:12,background:'var(--fg)',color:'var(--bg)',fontFamily:'var(--yat-font-ui)',fontWeight:800,border:0,borderRadius:8,marginBottom:12}}>CONTINUE TO COACH WOODS TRIBUTE</button>}
           <ContributeShortcuts />
 
           {!isSuperfan && !superfanLaunching && (
@@ -1342,6 +1364,7 @@ export default function AccountDrawerContent({ subdomain, schoolName, initialTab
               {eventOfferNote && (
                 <p className="yat-join-event-note" style={{ fontSize: '13px', lineHeight: 1.5, margin: '0 0 12px', color: 'var(--ink)', fontWeight: 600, whiteSpace: 'pre-line' }}>{eventOfferNote}</p>
               )}
+              {woodsJoin&&<div style={{margin:'0 0 12px'}}><label htmlFor="woods-signup-code" style={{fontSize:12,fontWeight:700}}>YOUR COMPLIMENTARY SUPER FAN CODE</label><input id="woods-signup-code" readOnly value="SF5004" style={{display:'block',width:'100%',padding:'11px 12px',marginTop:5,border:'1px solid #3ba55d',borderRadius:8,background:'rgba(128,128,128,.08)',color:'var(--fg)',fontSize:14,fontWeight:800}}/><p style={{fontSize:12,color:'#3ba55d',margin:'5px 0 0'}}>Code pre-applied — six months free.</p></div>}
               <div style={{ display: 'flex', gap: '8px', marginBottom: '8px' }}>
                 <input
                   type="text"
@@ -1405,6 +1428,7 @@ export default function AccountDrawerContent({ subdomain, schoolName, initialTab
                 <p style={{ fontSize: '11px', lineHeight: 1.45, margin: 0 }}>{FAN_SMS_DISCLOSURE}</p>
                 <p style={{ fontSize: '11px', margin: '8px 0 0' }}><a href="https://yatstats.com/privacy-policy" target="_blank" rel="noopener noreferrer">Privacy Policy</a> · <a href="https://yatstats.com/terms-and-conditions" target="_blank" rel="noopener noreferrer">Terms &amp; Conditions</a></p>
               </fieldset>
+              {!woodsJoin&&<>
               <button
                 className="yat-account-membership-cta"
                 type="submit"
@@ -1513,7 +1537,9 @@ export default function AccountDrawerContent({ subdomain, schoolName, initialTab
               </div>
 
 
-              {joinPromoState === 'valid' && (
+              </>}
+
+              {(woodsJoin || joinPromoState === 'valid') && (
                 <button
                   className="yat-account-membership-cta yat-account-school-fans-cta"
                   type="submit"
