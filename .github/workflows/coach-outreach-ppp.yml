@@ -1,0 +1,25 @@
+name: Arizona PPP header capture
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright @aws-sdk/client-s3 sharp
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/coach-outreach-ppp.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ppp-header-proof
+          path: ppp-proof/
