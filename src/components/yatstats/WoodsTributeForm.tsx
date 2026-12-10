@@ -9,7 +9,9 @@ type Review={id:string;playerId:string;playerName:string;submittedAt:string;down
 const FRAME='woods-tribute-upload-frame';
 function openJoin(pid:string){
   const u=new URL(window.location.href);
-  u.searchParams.set('join','1');u.searchParams.set('promo','WOODY10RINGS');
+  // Preserve this tribute route and selected player through the existing JOIN drawer.
+  const offer=new URL('https://hamilton.az.yatstats.com/?join=1&promo=SF5004&utm_source=flowcode&utm_medium=qr&utm_campaign=superfan6_2027_bracket&utm_content=hsid_5004');
+  offer.searchParams.forEach((value,key)=>u.searchParams.set(key,value));
   if(pid)u.searchParams.set('playerId',pid);
   if(u.href!==window.location.href){window.location.assign(u.href);return;}
   document.body.classList.add('drawer-account-open','drawer-open');
