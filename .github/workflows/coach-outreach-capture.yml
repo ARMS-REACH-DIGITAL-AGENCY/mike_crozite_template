@@ -1,24 +1,24 @@
-name: Coach outreach screenshot assets
+name: Coach outreach screenshot assets - Arizona 2027
 on:
   push:
-    branches: [coach-outreach-screenshots-20261204]
+    branches: [coach-outreach-arizona-20261209]
     paths: ['.github/workflows/coach-outreach-capture.yml']
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: coach-outreach-v3-batch-85
+  group: coach-outreach-v3-batch-arizona-33
   cancel-in-progress: false
 jobs:
   pilot:
-    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Retry Active Alumni capture after GitHub startup failure'
+    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Capture 33 Arizona bracket schools'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-      HSIDS: '1959'
+      HSIDS: '5004'
       CAPTURE_KINDS: active
       UPLOAD: 'true'
     steps:
@@ -32,21 +32,21 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/coach-outreach" --no-package-lock --no-audit --no-fund playwright@1.58.2 @aws-sdk/client-s3@3.955.0 pg@8.20.0 sharp@0.34.5
           cp scripts/coach-outreach-capture.mjs "$RUNNER_TEMP/coach-outreach/"
           "$RUNNER_TEMP/coach-outreach/node_modules/.bin/playwright" install --with-deps chromium
-      - name: Capture Trinity Active Alumni and verify unobstructed gallery
+      - name: Capture Hamilton Active Alumni and verify unobstructed gallery
         run: |
           node "$RUNNER_TEMP/coach-outreach/coach-outreach-capture.mjs"
           node --input-type=module <<'JS'
           import {readFile} from 'node:fs/promises';
           const rows=JSON.parse(await readFile('outreach-proof/manifest.json','utf8'));
           const img=rows[0]?.images?.[0];
-          const res=await fetch('https://yatstats-assets.s3.us-west-2.amazonaws.com/coach-outreach/v3/1959/active.jpg?v=5',{method:'HEAD',signal:AbortSignal.timeout(15000)});
-          if(rows.length!==1||String(rows[0].hsid)!=='1959'||img?.captureVersion!=='v5-active'||!res.ok||res.headers.get('x-amz-meta-captureversion')!=='v5-active'||res.headers.get('x-amz-meta-splash')!=='absent'||Number(res.headers.get('x-amz-meta-visiblecards'))<3)throw Error('Trinity gallery repair gate failed');
-          console.log('TRINITY_ACTIVE_GALLERY_VERIFIED',res.headers.get('x-amz-meta-visiblecards'));
+          const res=await fetch('https://yatstats-assets.s3.us-west-2.amazonaws.com/coach-outreach/v3/5004/active.jpg?v=5',{method:'HEAD',signal:AbortSignal.timeout(15000)});
+          if(rows.length!==1||String(rows[0].hsid)!=='5004'||img?.captureVersion!=='v5-active'||!res.ok||res.headers.get('x-amz-meta-captureversion')!=='v5-active'||res.headers.get('x-amz-meta-splash')!=='absent'||Number(res.headers.get('x-amz-meta-visiblecards'))<3)throw Error('Hamilton gallery repair gate failed');
+          console.log('HAMILTON_ACTIVE_GALLERY_VERIFIED',res.headers.get('x-amz-meta-visiblecards'));
           JS
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: trinity-active-gallery-proof
+          name: hamilton-active-gallery-proof
           path: outreach-proof/
           if-no-files-found: error
   capture:
@@ -60,15 +60,15 @@ jobs:
       matrix:
         include:
           - shard: 1
-            hsids: '23,42,46,89,97,108,140,169,173,196,237,262,449,473,544,549,641'
+            hsids: '23,123,237,488,617,761,1081'
           - shard: 2
-            hsids: '717,1059,1151,1189,1450,1454,1472,1514,1556,1561,1588,1656,1668,1772,1787,1801,1920'
+            hsids: '1092,1450,1594,1868,2606,3498,3677'
           - shard: 3
-            hsids: '1959,1981,2186,2196,2197,2397,2436,2490,2566,2594,2738,2749,2879,2933,2936,3032,3048'
+            hsids: '5004,6370,6631,7292,8759,8904,9020'
           - shard: 4
-            hsids: '3085,3161,3498,3665,3726,3823,3998,4154,4248,4280,4636,5065,5099,5610,5623,5973,6544'
+            hsids: '9021,9112,9511,9655,10148,10430,13562'
           - shard: 5
-            hsids: '7660,7761,8749,8805,9272,9504,9660,10274,10306,10523,10675,12675,12824,13779,16159,16376,16552'
+            hsids: '14068,14072,15525,16857,17227'
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
@@ -101,7 +101,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
-      EXPECTED_HSIDS: '23,42,46,89,97,108,140,169,173,196,237,262,449,473,544,549,641,717,1059,1151,1189,1450,1454,1472,1514,1556,1561,1588,1656,1668,1772,1787,1801,1920,1959,1981,2186,2196,2197,2397,2436,2490,2566,2594,2738,2749,2879,2933,2936,3032,3048,3085,3161,3498,3665,3726,3823,3998,4154,4248,4280,4636,5065,5099,5610,5623,5973,6544,7660,7761,8749,8805,9272,9504,9660,10274,10306,10523,10675,12675,12824,13779,16159,16376,16552'
+      EXPECTED_HSIDS: '23,123,237,488,617,761,1081,1092,1450,1594,1868,2606,3498,3677,5004,6370,6631,7292,8759,8904,9020,9021,9112,9511,9655,10148,10430,13562,14068,14072,15525,16857,17227'
     steps:
       - uses: actions/setup-node@v4
         with:
@@ -110,14 +110,14 @@ jobs:
         with:
           pattern: outreach-v5-shard-*
           path: shards
-      - name: Verify exact school manifest and all 170 public S3 image URLs
+      - name: Verify exact school manifest and all 66 public S3 image URLs
         shell: bash
         run: |
           mkdir -p verified
           node --input-type=module <<'JS'
           import {readFile,readdir,writeFile} from 'node:fs/promises';
           const expected=process.env.EXPECTED_HSIDS.split(',');
-          if(expected.length!==85||new Set(expected).size!==85)throw Error('Expected exactly 85 unique schools');
+          if(expected.length!==33||new Set(expected).size!==33)throw Error('Expected exactly 33 unique schools');
           const base='https://yatstats-assets.s3.us-west-2.amazonaws.com/coach-outreach/v3/';
           const rows=[];
           for(const dir of await readdir('shards'))rows.push(...JSON.parse(await readFile('shards/'+dir+'/manifest.json','utf8')));
@@ -140,11 +140,11 @@ jobs:
               }catch(e){failures.push({hsid,kind,error:String(e)});}
             }
           }
-          if(rows.length!==85||matched.size!==85||rows.some(r=>!expected.includes(String(r.hsid))))failures.push({error:'Manifest does not contain exactly the intended 85 unique schools'});
-          const report={expectedSchools:85,expectedImages:170,verifiedImages:verified.length,verified,failures};
+          if(rows.length!==33||matched.size!==33||rows.some(r=>!expected.includes(String(r.hsid))))failures.push({error:'Manifest does not contain exactly the intended 85 unique schools'});
+          const report={expectedSchools:33,expectedImages:66,verifiedImages:verified.length,verified,failures};
           await writeFile('verified/manifest.json',JSON.stringify(report,null,2));
-          console.log('S3_VERIFICATION '+JSON.stringify({schools:matched.size,expected:170,verified:verified.length,failures}));
-          if(verified.length!==170||failures.length)process.exitCode=1;
+          console.log('S3_VERIFICATION '+JSON.stringify({schools:matched.size,expected:66,verified:verified.length,failures}));
+          if(verified.length!==66||failures.length)process.exitCode=1;
           JS
       - uses: actions/upload-artifact@v4
         if: always()
