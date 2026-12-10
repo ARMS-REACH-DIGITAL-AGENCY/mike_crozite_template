@@ -1,0 +1,58 @@
+name: Verify visible Erick headshot on live PPP
+on:
+  push:
+    branches: [repair-dessens-timeline-cutouts-20261210]
+    paths: ['.github/workflows/verify-dessens-visible-headshot.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          npm install --no-save --no-audit --no-fund playwright@1.58.2 sharp@0.34.5
+          npx playwright install --with-deps chromium
+      - name: Check visible portrait, not just image loading
+        run: |
+          node --input-type=module <<'JS'
+          import {chromium} from 'playwright';
+          import sharp from 'sharp';
+          const url='https://notre-dame-prep.az.yatstats.com/player/YAT184872/erick-dessens';
+          const browser=await chromium.launch({headless:true});
+          try {
+            for(const [name,viewport] of [['mobile',{width:393,height:852}],['desktop',{width:1440,height:900}]]){
+              const context=await browser.newContext({viewport,deviceScaleFactor:1,isMobile:name==='mobile',hasTouch:name==='mobile',colorScheme:'dark',reducedMotion:'reduce'});
+              await context.addCookies([{name:'yat_splash_seen',value:'1',url:new URL(url).origin+'/'},{name:'yat_ga_internal',value:'1',url:new URL(url).origin+'/'}]);
+              const p=await context.newPage();
+              const res=await p.goto(url,{waitUntil:'domcontentloaded',timeout:90000});
+              if(!res?.ok())throw Error('Profile HTTP '+res?.status());
+              const now=p.locator('.zt-person-now').first();
+              await now.waitFor({state:'attached',timeout:90000});
+              await p.waitForFunction(()=>{const i=document.querySelector('.zt-person-now');return i?.complete&&i.naturalWidth>0&&getComputedStyle(i).visibility==='visible'&&Number(getComputedStyle(i).opacity)>.95&&/now-web|kind=now/.test(i.currentSrc)},{},{timeout:45000});
+              await p.waitForTimeout(1800);
+              const stack=p.locator('.zt-person-stack').first();
+              const image=await stack.screenshot({animations:'disabled'});
+              const src=await now.getAttribute('src');
+              await now.evaluate(i=>i.style.setProperty('visibility','hidden','important'));
+              const hidden=await stack.screenshot({animations:'disabled'});
+              await now.evaluate(i=>i.style.removeProperty('visibility'));
+              const a=await sharp(image).removeAlpha().raw().toBuffer({resolveWithObject:true});
+              const b=await sharp(hidden).removeAlpha().raw().toBuffer({resolveWithObject:true});
+              if(a.info.width!==b.info.width||a.info.height!==b.info.height)throw Error('Screenshot dimensions changed');
+              let pixels=0;let x0=a.info.width,y0=a.info.height,x1=-1,y1=-1;
+              for(let y=0;y<a.info.height;y++)for(let x=0;x<a.info.width;x++){
+                const i=(y*a.info.width+x)*3;
+                if(Math.abs(a.data[i]-b.data[i])+Math.abs(a.data[i+1]-b.data[i+1])+Math.abs(a.data[i+2]-b.data[i+2])>45){pixels++;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);}
+              }
+              console.log('VISIBLE_HEADSHOT '+JSON.stringify({name,src,changedPixels:pixels,changedBounds:[x0,y0,x1,y1],frame:[a.info.width,a.info.height]}));
+              console.log('VISUAL_PROOF_'+name+' '+(await sharp(image).resize({width:Math.min(a.info.width,700)}).jpeg({quality:65}).toBuffer()).toString('base64'));
+              if(pixels<150||x1-x0<12||y1-y0<20)throw Error('Current portrait is not visibly painted');
+              await context.close();
+            }
+          }finally{await browser.close();}
+          JS
