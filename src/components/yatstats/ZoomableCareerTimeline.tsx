@@ -428,9 +428,9 @@ const REVEAL_KEYFRAMES: Record<Reveal, Keyframe[]> = {
 function SmartImage({ src, srcs, alt, className, style, reveal, hold = false, revealDelay = 0, onSettled, fallbackAt = 1 }: {
   src?: string; srcs?: string[]; alt: string; className?: string; style?: CSSProperties;
   // Index of the first source that counts as a fallback for data-fallback.
-  // The anchor's secondary image tries FOUR back-card action-photo sources
-  // (web cutout, API cutout, back-card WebP, original JPG); only after all
-  // four fail may a headshot appear.
+  // The anchor's secondary image tries THREE back-card action-photo sources
+  // (API cutout, back-card WebP, original JPG); only after all three fail
+  // may a headshot appear, including its freshly uploaded original.
   fallbackAt?: number;
   // Set only for the anchor slide's first appearance (always rendered
   // client-side, after the timeline's data fetches, so onLoad reliably
@@ -2177,9 +2177,11 @@ export default function ZoomableCareerTimeline({ playerId, photoId, variant = 'c
                       `${S3_BASE}/players/back-card/${encodeURIComponent(photo)}.webp`,
                       `${S3_BASE}/players/back/${encodeURIComponent(photo)}.jpg`,
                       webCutoutUrl('now', photo),
+                      apiCutoutUrl('now', photo),
+                      `${S3_BASE}/players/now-thumb/${encodeURIComponent(photo)}.webp`,
                     ]}
-                    src={apiCutoutUrl('now', photo)}
-                    fallbackAt={4}
+                    src={`${S3_BASE}/players/now/${encodeURIComponent(photo)}.jpg`}
+                    fallbackAt={3}
                     alt={`${firstName(slide.title)} back-card action photo`}
                     reveal={introDone ? undefined : 'right'}
                     hold={!hsSettled}
@@ -2211,7 +2213,7 @@ export default function ZoomableCareerTimeline({ playerId, photoId, variant = 'c
           // stretched over the whole banner.
           if (slide.kind === 'today') {
             return (
-              <SmartImage key={slide.id} className="zt-person zt-person-yati" style={{ opacity }} srcs={[apiCutoutUrl('now', photo)]} src={`${S3_BASE}/players/now/${encodeURIComponent(photo)}.jpg`} alt={`${resolvedPlayerName || 'Player'} today`} />
+              <SmartImage key={slide.id} className="zt-person zt-person-yati" style={{ opacity }} srcs={[apiCutoutUrl('now', photo), webCutoutUrl('now', photo), `${S3_BASE}/players/now-thumb/${encodeURIComponent(photo)}.webp`]} src={`${S3_BASE}/players/now/${encodeURIComponent(photo)}.jpg`} alt={`${resolvedPlayerName || 'Player'} today`} />
             );
           }
           if (slide.kind === 'lifeyear') {
