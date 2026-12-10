@@ -63,14 +63,14 @@ export default function WoodsTributeForm({roster,initialPlayerId}:{roster:WoodsP
   return <div className="woods-tribute">
     <div className="woods-kicker">HAMILTON BASEBALL · ALUMNI TRIBUTE</div>
     <h1>Honoring Coach Woods</h1>
-    <p>Record one selfie video answering Questions #1 and #2, plus the version of Question #3 that applies to you.</p>
+    <p>Record one selfie video answering all three interview questions.</p>
     <label htmlFor="woods-player">Find your player profile</label>
     <select id="woods-player" value={pid} disabled={busy} onChange={e=>{setPid(e.target.value);setMessage('');}}><option value="">Select your name</option>{roster.map(p=><option value={p.playerId} key={p.playerId}>{p.name}</option>)}</select>
     <div className="woods-question"><strong>Interview Question #1:</strong><p>In one word... define Coach Woods.</p></div>
     <div className="woods-question"><strong>Interview Question #2:</strong><p>Tell us how he may have played a part in you playing at the next-level after high school?</p></div>
-    {<div className="woods-question"><strong>Interview Question #3 (Active Alumni)</strong><p>{"For the Hamilton fan base who may not know...  What's in store for the 2027 season coming up.... at the start of the season... Where ya'gonna be YAT?"}</p></div>}
-    {<div className="woods-question"><strong>Interview Question #3 (Retired Alumni)</strong><p>{"Here's your chance to tell the Hamilton Baseball Community what you've been up to all these years..."}<br/>Where YAT Now?<br/>(Business and/or Personal)</p></div>}
-    <p>Answer only the version of Question #3 that applies to you.</p>
+    {player?.status==='ACTIVE'&&<div className="woods-question"><strong>Interview Question #3 (Active Alumni)</strong><p>{"For the Hamilton fan base who may not know...  What's in store for the 2027 season coming up.... at the start of the season... Where ya'gonna be YAT?"}</p></div>}
+    {player?.status==='RETIRED'&&<div className="woods-question"><strong>Interview Question #3 (Retired Alumni)</strong><p>{"Here's your chance to tell the Hamilton Baseball Community what you've been up to all these years..."}<br/>Where YAT Now?<br/>(Business and/or Personal)</p></div>}
+    {!player&&<div className="woods-question"><strong>Interview Question #3</strong><p>Select your name above to display your third interview question.</p></div>}
     <label className="woods-consent"><input type="checkbox" checked={consent} disabled={busy} onChange={e=>setConsent(e.target.checked)}/> I confirm this is my video, or I have permission to submit it, and YAT?STATS may review and use it for the Coach Woods tribute.</label>
     <div className="woods-actions"><button type="button" disabled={busy} onClick={()=>choose(true)}>RECORD VIDEO</button><button type="button" disabled={busy} onClick={()=>choose(false)}>UPLOAD VIDEO</button></div>
     <form ref={form} action={signed?.url||'#'} method="post" encType="multipart/form-data" target={FRAME}>{signed&&Object.entries(signed.fields).map(([name,value])=><input key={name} type="hidden" name={name} value={value}/>)}<input type="file" name="file" hidden ref={file} accept="video/mp4,video/quicktime,video/webm,video/x-m4v,.mp4,.mov,.webm,.m4v" onChange={()=>void pick()}/></form>
