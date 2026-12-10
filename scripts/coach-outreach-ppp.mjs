@@ -1,0 +1,34 @@
+import { chromium } from 'playwright';
+import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
+import sharp from 'sharp';
+import { readFile,mkdir,writeFile } from 'node:fs/promises';
+const rows=JSON.parse(await readFile('scripts/coach-outreach-arizona-2027.json','utf8'));
+if(rows.length!==33||new Set(rows.map(r=>r.hsid)).size!==33)throw Error('Invalid manifest');
+const s3=new S3Client({region:'us-west-2'}), browser=await chromium.launch();
+await mkdir('ppp-proof',{recursive:true});
+const results=[];
+try{for(const r of rows){let ctx;try{
+const u=new URL(r.profile),m=u.pathname.match(/\/player\/(YAT\d+)\/([a-z0-9-]+)\/?$/i);
+if(!m||!u.hostname.endsWith('.az.yatstats.com')||new URL(r.signup).searchParams.get('promo')!=='SF'+r.hsid)throw Error('Invalid profile or promo');
+const key='coach-outreach/v4/'+r.hsid+'/player-header/'+m[1]+'_'+m[2]+'.jpg';
+ctx=await browser.newContext({viewport:{width:1920,height:1080},deviceScaleFactor:1,colorScheme:'dark'});
+await ctx.addInitScript(()=>localStorage.setItem('yat-theme','dark'));
+await ctx.addCookies([{name:'yat_splash_seen',value:'1',url:u.origin+'/'}]);
+const p=await ctx.newPage();const response=await p.goto(u.href,{waitUntil:'domcontentloaded',timeout:90000});
+if(!response?.ok()||!p.url().includes(m[1]))throw Error('Wrong player');
+const timeline=p.locator('#playerCareerImages');await timeline.waitFor({state:'visible',timeout:60000});
+await p.locator('#yatSplash').waitFor({state:'hidden',timeout:30000});
+await p.evaluate(async()=>{await document.fonts.ready;await Promise.allSettled([...document.images].filter(i=>i.getBoundingClientRect().top<innerHeight).map(i=>i.decode()));});
+const box=await timeline.boundingBox();if(!box||box.height<40)throw Error('Timeline missing');
+const cutouts=await timeline.locator('img').evaluateAll(imgs=>imgs.filter(i=>i.complete&&i.naturalWidth>0).length);
+if(cutouts<2)throw Error('Insufficient loaded timeline images');
+const height=Math.ceil(box.y+box.height);if(height<150||height>1080)throw Error('Invalid crop');
+const jpg=await sharp(await p.screenshot({clip:{x:0,y:0,width:1920,height},animations:'disabled'})).jpeg({quality:88}).toBuffer();
+if(jpg.length<15000)throw Error('Image too small');
+await writeFile('ppp-proof/'+r.hsid+'.jpg',jpg);
+await s3.send(new PutObjectCommand({Bucket:'yatstats-assets',Key:key,Body:jpg,ContentType:'image/jpeg',Metadata:{hsid:r.hsid,yatid:m[1],captureversion:'v4'}}));
+const url='https://yatstats-assets.s3.us-west-2.amazonaws.com/'+key;
+const check=await fetch(url,{method:'HEAD'});if(!check.ok||check.headers.get('content-type')!=='image/jpeg')throw Error('Public verification failed');
+results.push({...r,url,status:'verified'});
+}catch(e){results.push({...r,status:'failed',error:String(e)});}finally{await ctx?.close();await writeFile('ppp-proof/manifest.json',JSON.stringify(results,null,2));}}}finally{await browser.close();}
+if(results.some(r=>r.status!=='verified'))process.exitCode=1;
