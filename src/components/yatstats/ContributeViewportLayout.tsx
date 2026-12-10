@@ -24,6 +24,7 @@ export function ContributePortalRail() {
         );
         return option.id === 'video' ? (
           <a key={option.id} href="#sec-video" className="cc-portal-shortcut" onClick={(event) => {
+            if(window.location.pathname.endsWith('/woods-tribute')){event.preventDefault();window.location.assign(window.location.pathname.replace(/\/woods-tribute$/,'')+'#sec-video');return;}
             event.preventDefault();
             scrollToContributeSection('sec-video');
           }}>{artwork}</a>
@@ -96,8 +97,8 @@ export default function ContributeViewportLayout() {
   return <style jsx global>{`
     body:has(.cc-portal-rail) { --row3-h:84px; }
     .yat-row3-shell:has(.cc-portal-rail) { height:84px!important; min-height:84px!important; }
-    .cc-portal-rail { display:flex;align-items:center;gap:8px;height:84px;width:100%;padding:4px 18px;overflow-x:auto;scrollbar-width:thin;box-sizing:border-box;background:var(--bg,#111);color:var(--fg,#fff); }
-    .cc-portal-shortcut { appearance:none;flex:0 0 104px;width:104px;display:flex;flex-direction:column;align-items:center;gap:5px;padding:0;border:0;background:transparent;color:inherit;text-decoration:none;cursor:pointer; }
+    .cc-portal-rail { display:flex!important;align-items:center;justify-content:flex-start!important;gap:4px;height:84px;width:100%;padding:4px 6px;overflow-x:auto;scrollbar-width:thin;box-sizing:border-box;background:var(--bg,#111);color:var(--fg,#fff); }
+    .cc-portal-shortcut { appearance:none;flex:0 0 64px!important;width:64px!important;display:flex;flex-direction:column;align-items:center;gap:5px;padding:0;border:0;background:transparent;color:inherit;text-decoration:none;cursor:pointer; }
     .cc-portal-icon { display:grid;place-items:center;width:54px;height:54px;border:1px solid var(--line,#888);border-radius:50%;background:var(--card-bg,transparent); }
     .cc-portal-icon svg { width:28px;height:28px; }
     .cc-portal-label { font:700 10px/12px var(--yat-font-compact,'Barlow Condensed',sans-serif);white-space:nowrap; }
@@ -149,8 +150,8 @@ export default function ContributeViewportLayout() {
     body #drawerContribute .ycd-header,body #drawerContribute .ycd-body {box-sizing:border-box;max-width:100%;width:100%;}
     body #drawerContribute .ycd-header {position:sticky;top:0;z-index:3;background:var(--bg,#111);}
     @media(max-width:740px) {
-      .cc-portal-rail { padding-inline:8px;gap:4px; }
-      .cc-portal-shortcut { flex-basis:86px;width:86px; }
+      .cc-portal-rail { padding-inline:4px;gap:3px; }
+      .cc-portal-shortcut { flex-basis:62px!important;width:62px!important; }
       .cc-portal-label { font-size:9px; }
       #sec-mentor .ccd > .ccd-columns { display:flex;flex-direction:column;gap:12px;height:auto;padding:0 8px!important; }
       #sec-mentor .ccd-columns .ccd-workspace,
