@@ -1539,7 +1539,7 @@ export default function AccountDrawerContent({ subdomain, schoolName, initialTab
 
               </>}
 
-              {(woodsJoin || joinPromoState === 'valid') && (
+              {joinPromoState === 'valid' && (
                 <button
                   className="yat-account-membership-cta yat-account-school-fans-cta"
                   type="submit"
