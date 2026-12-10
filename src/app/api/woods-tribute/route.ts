@@ -1,0 +1,54 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { identifyContributor, isReviewer, contributionsToday, logContribution } from '@/lib/contributeServer';
+import { woodsRoster, signWoodsUpload, submitWoodsUpload, listWoodsUploads, WOODS_MAX_BYTES, WOODS_TYPES } from '@/lib/woodsTribute';
+import { findOrCreateGhlContact, sendGHLEmail } from '@/lib/gohighlevel';
+
+export const runtime='nodejs';
+export const dynamic='force-dynamic';
+const json=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'private, no-store'}});
+const fail=(error:string,status=400)=>json({error},status);
+async function viewer(req:NextRequest){return identifyContributor(req,req.headers.get('x-firebase-token')).catch(()=>null);}
+export async function GET(req:NextRequest){
+  const who=await viewer(req);
+  if(!who?.profile)return fail('Create an account or sign in first.',401);
+  if(req.nextUrl.searchParams.get('review')==='1'){
+    if(!isReviewer(who))return fail('Reviewer access required.',403);
+    try{return json({submissions:await listWoodsUploads()});}
+    catch(e){console.error('[woods-tribute] review unavailable',e);return fail('Tribute storage is unavailable.',503);}
+  }
+  return json({registered:true,canReview:isReviewer(who)});
+}
+export async function POST(req:NextRequest){
+  const who=await viewer(req);
+  if(!who?.profile)return fail('Create an account or sign in first.',401);
+  const body=await req.json().catch(()=>null);
+  if(!body || !['sign','submit'].includes(body.action))return fail('Unknown action.');
+  if(body.consent!==true)return fail('Please confirm permission to share your video with YAT?STATS.');
+  try{
+    const player=(await woodsRoster()).find(p=>p.playerId===body.playerId);
+    if(!player)return fail('Select a Hamilton alumni profile.',404);
+    if(await contributionsToday(who.uid)>=3)return fail('Daily contribution limit reached. Please try tomorrow.',429);
+    if(body.action==='sign'){
+      const type=String(body.contentType||'').toLowerCase(), size=Number(body.size);
+      if(!WOODS_TYPES[type])return fail('Choose an MP4, MOV, WebM or M4V video.');
+      if(!Number.isFinite(size)||size<=0||size>WOODS_MAX_BYTES)return fail('Video must be under 500 MB.',413);
+      return json(await signWoodsUpload(player,who.uid,type));
+    }
+    const result=await submitWoodsUpload(player,who.uid,String(body.key||''));
+    if(!result)return fail('Video was not received. Please try uploading again.',409);
+    if(result.created){
+      await logContribution(who,'contribute_woods_tribute_pending',{hsid:'5004',playerid:player.playerId,pageUrl:null,details:{submission:result.item.id,campaign:'woods_tribute'}});
+      if(process.env.VERCEL_ENV==='production'){
+        try{
+          const id=await findOrCreateGhlContact('pete@yatstats.com','Pete','DeLuca');
+          if(id){
+            const safe=player.name.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]!));
+            const sent=await sendGHLEmail(id,'Coach Woods tribute video received','<p>New Hamilton tribute video from '+safe+' ('+player.playerId+').</p><p><a href="https://hamilton.az.yatstats.com/connect-contribute/woods-tribute">Open the tribute review page</a></p>');
+            if(!sent)console.error('[woods-tribute] reviewer notification not sent',result.item.id);
+          }
+        }catch(e){console.error('[woods-tribute] reviewer notification failed',e);}
+      }
+    }
+    return json({submitted:true,id:result.item.id});
+  }catch(e){console.error('[woods-tribute] submission unavailable',e);return fail('Upload is unavailable right now. Please try again.',503);}
+}
