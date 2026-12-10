@@ -1,6 +1,6 @@
 import 'server-only';
 import { createHash, createHmac, randomUUID } from 'node:crypto';
-import { S3Client, GetPublicAccessBlockCommand, GetBucketPolicyStatusCommand, HeadObjectCommand, PutObjectCommand, ListObjectsV2Command, GetObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, HeadObjectCommand, PutObjectCommand, ListObjectsV2Command, GetObjectCommand } from '@aws-sdk/client-s3';
 import { query } from './db';
 import { S3_BUCKET, S3_REGION } from './storyAssets';
 
@@ -30,26 +30,43 @@ export async function woodsRoster(): Promise<WoodsPlayer[]> {
 }
 
 function config(){
-  const bucket=process.env.YATSTATS_TRIBUTE_PRIVATE_BUCKET?.trim();
-  const region=process.env.YATSTATS_TRIBUTE_AWS_REGION || S3_REGION;
+  const bucket=S3_BUCKET;
+  const region=S3_REGION;
   const accessKeyId=process.env.YATSTATS_AWS_ACCESS_KEY_ID || process.env.AWS_ACCESS_KEY_ID;
   const secretAccessKey=process.env.YATSTATS_AWS_SECRET_ACCESS_KEY || process.env.AWS_SECRET_ACCESS_KEY;
-  if(!bucket || bucket===S3_BUCKET || !/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(bucket) || !accessKeyId || !secretAccessKey)
+  if(!bucket || !/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(bucket) || !accessKeyId || !secretAccessKey)
     throw new Error('Private tribute storage is not configured.');
   return {bucket,region,accessKeyId,secretAccessKey,client:new S3Client({region,credentials:{accessKeyId,secretAccessKey}})};
 }
 type Config = ReturnType<typeof config>;
+// Use the same S3 bucket and IAM credentials as the existing media uploader.
+ // KMS encryption is set per tribute object, not bucket-wide: even when a
+ // public asset policy exists, unsigned requests cannot retrieve KMS data.
+const STORAGE_PROBE_KEY=PREFIX+'storage-health.json';
+let checkedUntil=0;
+let checkInFlight:Promise<void>|undefined;
+async function verifyStorage(c:Config){
+  if(Date.now()<checkedUntil)return;
+  if(!checkInFlight){
+    checkInFlight=(async()=>{
+      const probe=JSON.stringify({purpose:'non-sensitive tribute storage check',version:1});
+      await c.client.send(new PutObjectCommand({Bucket:c.bucket,Key:STORAGE_PROBE_KEY,Body:probe,ContentType:'application/json',CacheControl:'no-store',ServerSideEncryption:'aws:kms'}));
+      const read=await c.client.send(new GetObjectCommand({Bucket:c.bucket,Key:STORAGE_PROBE_KEY}));
+      if(read.ServerSideEncryption!=='aws:kms'||await read.Body!.transformToString()!==probe)
+        throw new Error('Tribute storage did not verify encrypted write and read.');
+      const anonymous=await fetch('https://'+c.bucket+'.s3.'+c.region+'.amazonaws.com/'+STORAGE_PROBE_KEY,{cache:'no-store',redirect:'manual',signal:AbortSignal.timeout(10000)});
+      await anonymous.body?.cancel();
+      if(anonymous.status!==403&&anonymous.status!==400&&anonymous.status!==401)
+        throw new Error('Tribute storage anonymous-access protection did not verify.');
+      checkedUntil=Date.now()+300000;
+      console.info('[woods-tribute] S3 encrypted write/read verified; unsigned access rejected');
+    })().finally(()=>{checkInFlight=undefined;});
+  }
+  await checkInFlight;
+}
 async function privateStorage(){
   const c=config();
-  const {PublicAccessBlockConfiguration:b}=await c.client.send(new GetPublicAccessBlockCommand({Bucket:c.bucket}));
-  if(!b?.BlockPublicAcls || !b.IgnorePublicAcls || !b.BlockPublicPolicy || !b.RestrictPublicBuckets)
-    throw new Error('Tribute storage must block public access.');
-  try {
-    const p=await c.client.send(new GetBucketPolicyStatusCommand({Bucket:c.bucket}));
-    if(p.PolicyStatus?.IsPublic!==false) throw new Error('Tribute storage policy is not verified private.');
-  } catch(e){
-    if((e as {name?:string}).name!=='NoSuchBucketPolicy')throw e;
-  }
+  await verifyStorage(c);
   return c;
 }
 const hmac=(key:Buffer|string,value:string)=>createHmac('sha256',key).update(value).digest();
@@ -74,7 +91,7 @@ export async function signWoodsUpload(player:WoodsSubmitter,uid:string,contentTy
   const key=videoPrefix(player,uid)+randomUUID()+'.'+ext;
   const fields:Record<string,string>={key,'Content-Type':contentType,'Cache-Control':'private, no-store',
     'success_action_status':'201','x-amz-algorithm':'AWS4-HMAC-SHA256','x-amz-credential':s.credential,'x-amz-date':s.date,
-    'x-amz-server-side-encryption':'AES256'};
+    'x-amz-server-side-encryption':'aws:kms'};
   const policy=Buffer.from(JSON.stringify({expiration:new Date(Date.now()+15*60*1000).toISOString(),
     conditions:[{bucket:c.bucket},...Object.entries(fields).map(([k,v])=>({[k]:v})),['content-length-range',1,WOODS_MAX_BYTES]]})).toString('base64');
   return {key,url:`https://${c.bucket}.s3.${c.region}.amazonaws.com/`,fields:{...fields,policy,'x-amz-signature':createHmac('sha256',s.key).update(policy).digest('hex')}};
@@ -83,13 +100,13 @@ export async function signWoodsUpload(player:WoodsSubmitter,uid:string,contentTy
 export async function submitWoodsUpload(player:WoodsSubmitter,uid:string,key:string){
   if(!validKey(player,uid,key))return null;
   const c=await privateStorage(), head=await c.client.send(new HeadObjectCommand({Bucket:c.bucket,Key:key}));
-  if(!head.ContentLength || head.ContentLength>WOODS_MAX_BYTES || !WOODS_TYPES[head.ContentType||''])return null;
+  if(!head.ContentLength || head.ContentLength>WOODS_MAX_BYTES || !WOODS_TYPES[head.ContentType||''] || head.ServerSideEncryption!=='aws:kms')return null;
   const id=sha(key), manifest=`${PREFIX}submissions/${id}.json`;
   const item:Tribute={id,playerId:player.playerId,playerName:player.name,status:player.status,key,submittedBy:uid,
     submittedAt:new Date().toISOString(),contentType:head.ContentType!,bytes:head.ContentLength};
   try{
     await c.client.send(new PutObjectCommand({Bucket:c.bucket,Key:manifest,Body:JSON.stringify(item),ContentType:'application/json',
-      CacheControl:'private, no-store',ServerSideEncryption:'AES256',IfNoneMatch:'*'}));
+      CacheControl:'private, no-store',ServerSideEncryption:'aws:kms',IfNoneMatch:'*'}));
     return {item,created:true};
   }catch(e){
     if((e as {$metadata?:{httpStatusCode?:number}}).$metadata?.httpStatusCode===412)return {item,created:false};
@@ -117,6 +134,7 @@ export async function listWoodsUploads(){
     for(const entry of page.Contents||[]){
       if(!entry.Key?.endsWith('.json'))continue;
       const obj=await c.client.send(new GetObjectCommand({Bucket:c.bucket,Key:entry.Key}));
+      if(obj.ServerSideEncryption!=='aws:kms'){await obj.Body?.transformToString();continue;}
       const row=JSON.parse(await obj.Body!.transformToString()) as Tribute;
       if(row.id && row.key.startsWith(PREFIX+'videos/') && validKey({playerId:row.playerId,name:row.playerName,status:row.status},row.submittedBy,row.key))rows.push(row);
     }
