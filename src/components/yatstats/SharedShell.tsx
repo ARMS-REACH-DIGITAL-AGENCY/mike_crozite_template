@@ -84,7 +84,7 @@ function readRequestedSection(): string {
   // The Connect & Contribute Portal is its own page (/connect-contribute),
   // and so are its review queue (/contribute-review) and bulk upload
   // (/contribute-review/bulk).
-  if (/\/(connect-contribute|contribute-review(\/bulk)?)\/?$/.test(window.location.pathname)) return 'mentor';
+  if (/\/(connect-contribute(?:\/woods-tribute)?|contribute-review(\/bulk)?)\/?$/.test(window.location.pathname)) return 'mentor';
 
   const hash = window.location.hash || '';
   if (hash.startsWith('#sec-')) return normalizeSection(hash);
@@ -140,7 +140,7 @@ export default function SharedShell({
   // Profile addresses carry the YAT ID; photo files are named by it (step 6).
   const profilePhotoId = playerPhotoId(playerRouteMatch ? decodeURIComponent(playerRouteMatch[1]) : '', profilePlayerId);
   const isPlayerProfile = pathname.includes('/player/') || pathname.includes('/profile/');
-  const isContributeRoute = /\/(connect-contribute|contribute-review(?:\/bulk)?)\/?$/.test(pathname);
+  const isContributeRoute = /\/(connect-contribute(?:\/woods-tribute)?|contribute-review(?:\/bulk)?)\/?$/.test(pathname);
   // A saved Where YAT Now proof is a private standalone page, not a gallery tab.
   // The gallery section controller must not hide it or show an empty roster strip.
   const isPrivateProofRoute = /\/where-yat-proof\/?$/.test(pathname);
