@@ -7,7 +7,16 @@ import { S3_BUCKET, S3_REGION } from './storyAssets';
 export const WOODS_MAX_BYTES = 500 * 1024 * 1024;
 export const WOODS_TYPES: Record<string,string> = {'video/mp4':'mp4','video/quicktime':'mov','video/webm':'webm','video/x-m4v':'m4v'};
 export type WoodsPlayer = { playerId: string; name: string; status: 'ACTIVE' | 'RETIRED' };
-type Tribute = { id: string; playerId: string; playerName: string; status: string; key: string; submittedBy: string; submittedAt: string; contentType: string; bytes: number };
+export type WoodsOtherStatus = 'ACTIVE' | 'RETIRED' | 'COACH_OR_OTHER';
+export type WoodsSubmitter = WoodsPlayer | { playerId: null; name: string; status: WoodsOtherStatus };
+export function woodsOtherSubmitter(name:unknown,status:unknown):WoodsSubmitter|null {
+  if(typeof name!=='string'||typeof status!=='string')return null;
+  const clean=name.trim().replace(/\s+/g,' ');
+  if(clean.length<2||clean.length>120||/[\u0000-\u001f\u007f]/.test(clean)||!/[\p{L}]/u.test(clean))return null;
+  if(status!=='ACTIVE'&&status!=='RETIRED'&&status!=='COACH_OR_OTHER')return null;
+  return {playerId:null,name:clean,status};
+}
+type Tribute = { id: string; playerId: string | null; playerName: string; status: string; key: string; submittedBy: string; submittedAt: string; contentType: string; bytes: number };
 const PREFIX = 'hamilton-woods-tribute/';
 
 export async function woodsRoster(): Promise<WoodsPlayer[]> {
@@ -52,15 +61,17 @@ function signing(c:Config){
   const key=hmac(hmac(hmac(hmac('AWS4'+c.secretAccessKey,day),c.region),'s3'),'aws4_request');
   return {date,scope,key,credential:`${c.accessKeyId}/${scope}`};
 }
-const videoPrefix=(pid:string,uid:string)=>`${PREFIX}videos/${pid}/${uidKey(uid)}/`;
-function validKey(pid:string,uid:string,key:string){
-  return key.startsWith(videoPrefix(pid,uid)) && /^[0-9a-f-]{36}\.(mp4|mov|webm|m4v)$/.test(key.slice(videoPrefix(pid,uid).length));
+const storageId=(p:{playerId:string|null;name:string;status:string})=>p.playerId || 'other-'+sha(p.name+'\n'+p.status);
+const videoPrefix=(p:{playerId:string|null;name:string;status:string},uid:string)=>`${PREFIX}videos/${storageId(p)}/${uidKey(uid)}/`;
+function validKey(p:{playerId:string|null;name:string;status:string},uid:string,key:string){
+  const prefix=videoPrefix(p,uid);
+  return key.startsWith(prefix) && /^[0-9a-f-]{36}\.(mp4|mov|webm|m4v)$/.test(key.slice(prefix.length));
 }
 
-export async function signWoodsUpload(player:WoodsPlayer,uid:string,contentType:string){
+export async function signWoodsUpload(player:WoodsSubmitter,uid:string,contentType:string){
   const ext=WOODS_TYPES[contentType]; if(!ext)throw new Error('Unsupported video.');
   const c=await privateStorage(), s=signing(c);
-  const key=videoPrefix(player.playerId,uid)+randomUUID()+'.'+ext;
+  const key=videoPrefix(player,uid)+randomUUID()+'.'+ext;
   const fields:Record<string,string>={key,'Content-Type':contentType,'Cache-Control':'private, no-store',
     'success_action_status':'201','x-amz-algorithm':'AWS4-HMAC-SHA256','x-amz-credential':s.credential,'x-amz-date':s.date,
     'x-amz-server-side-encryption':'AES256'};
@@ -69,8 +80,8 @@ export async function signWoodsUpload(player:WoodsPlayer,uid:string,contentType:
   return {key,url:`https://${c.bucket}.s3.${c.region}.amazonaws.com/`,fields:{...fields,policy,'x-amz-signature':createHmac('sha256',s.key).update(policy).digest('hex')}};
 }
 
-export async function submitWoodsUpload(player:WoodsPlayer,uid:string,key:string){
-  if(!validKey(player.playerId,uid,key))return null;
+export async function submitWoodsUpload(player:WoodsSubmitter,uid:string,key:string){
+  if(!validKey(player,uid,key))return null;
   const c=await privateStorage(), head=await c.client.send(new HeadObjectCommand({Bucket:c.bucket,Key:key}));
   if(!head.ContentLength || head.ContentLength>WOODS_MAX_BYTES || !WOODS_TYPES[head.ContentType||''])return null;
   const id=sha(key), manifest=`${PREFIX}submissions/${id}.json`;
@@ -107,7 +118,7 @@ export async function listWoodsUploads(){
       if(!entry.Key?.endsWith('.json'))continue;
       const obj=await c.client.send(new GetObjectCommand({Bucket:c.bucket,Key:entry.Key}));
       const row=JSON.parse(await obj.Body!.transformToString()) as Tribute;
-      if(row.id && row.key.startsWith(PREFIX+'videos/') && validKey(row.playerId,row.submittedBy,row.key))rows.push(row);
+      if(row.id && row.key.startsWith(PREFIX+'videos/') && validKey({playerId:row.playerId,name:row.playerName,status:row.status},row.submittedBy,row.key))rows.push(row);
     }
     marker=page.IsTruncated?page.NextContinuationToken:undefined;
   }while(marker&&rows.length<250);
