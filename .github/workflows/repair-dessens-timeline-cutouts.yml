@@ -1,0 +1,82 @@
+name: Repair Erick Dessens timeline cutouts
+on:
+  push:
+    branches: [repair-dessens-timeline-cutouts-20261210]
+    paths: ['.github/workflows/repair-dessens-timeline-cutouts.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: player-cutout-processing
+  cancel-in-progress: false
+jobs:
+  repair:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_REGION: us-west-2
+      AWS_DEFAULT_REGION: us-west-2
+      YATSTATS_S3_BUCKET: yatstats-assets
+      DRY_RUN: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install boto3 pillow rembg onnxruntime
+      - uses: actions/cache@v4
+        with:
+          path: ~/.u2net
+          key: rembg-u2net-models
+      - name: Verify original photos and rebuild only YAT184872
+        shell: bash
+        run: |
+          python - <<'PY'
+          import boto3, hashlib, io, importlib.util, urllib.request
+          from PIL import Image
+          def load(name, path):
+              spec = importlib.util.spec_from_file_location(name, path)
+              mod = importlib.util.module_from_spec(spec)
+              spec.loader.exec_module(mod)
+              return mod
+          cuts = load('cuts', 'scripts/process-player-cutouts-s3.py')
+          web = load('web', 'scripts/build-web-cutouts-s3.py')
+          s3 = boto3.client('s3', region_name='us-west-2')
+          bucket = 'yatstats-assets'
+          pid = 'YAT184872'
+          pairs = [(kind, f'players/{kind}/{pid}.jpg') for kind in ('then', 'now')]
+          sources = {kind: s3.get_object(Bucket=bucket, Key=key) for kind, key in pairs}
+          for kind, source_key in pairs:
+              source = sources[kind]
+              raw = source['Body'].read()
+              Image.open(io.BytesIO(raw)).verify()
+              print('SOURCE', source_key, 'bytes', len(raw), 'sha256', hashlib.sha256(raw).hexdigest())
+              cut_key = f'players/{kind}-cutouts/{pid}.png'
+              web_key = f'players/{kind}-web/{pid}.webp'
+              def transparent(data):
+                  im = Image.open(io.BytesIO(data)).convert('RGBA')
+                  lo, hi = im.getchannel('A').getextrema()
+                  return lo < 16 and hi > 230 and im.width > 50 and im.height > 50
+              try:
+                  existing = s3.get_object(Bucket=bucket, Key=cut_key)
+                  png = existing['Body'].read()
+                  if existing['LastModified'] < source['LastModified'] or not transparent(png):
+                      raise ValueError('cutout older than source or not transparent')
+                  print('CURRENT', cut_key)
+              except Exception:
+                  png = cuts.process_image_bytes(raw)
+                  if not transparent(png):
+                      raise ValueError(f'Invalid generated {kind} cutout')
+                  s3.put_object(Bucket=bucket, Key=cut_key, Body=png, ContentType='image/png', CacheControl='public, max-age=0, must-revalidate')
+              result = web.build_web_image(kind, png)
+              if not transparent(result):
+                  raise ValueError(f'Invalid generated {kind} web image')
+              s3.put_object(Bucket=bucket, Key=web_key, Body=result, ContentType='image/webp', CacheControl='public, max-age=0, must-revalidate')
+              for key in (cut_key, web_key):
+                  url = f'https://{bucket}.s3.us-west-2.amazonaws.com/{key}'
+                  with urllib.request.urlopen(urllib.request.Request(url, headers={'Cache-Control':'no-cache'}), timeout=30) as res:
+                      assert res.status == 200 and transparent(res.read()), key
+                  print('PUBLIC_VERIFIED', url)
+          PY
