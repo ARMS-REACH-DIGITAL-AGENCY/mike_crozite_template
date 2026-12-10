@@ -1,0 +1,66 @@
+name: Verify Erick Dessens live timeline
+on:
+  push:
+    branches: [repair-dessens-timeline-cutouts-20261210]
+    paths: ['.github/workflows/verify-dessens-live-timeline.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install browser
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1.58.2
+          npx playwright install --with-deps chromium
+      - name: Verify real mobile montage and desktop montage
+        run: |
+          node --input-type=module <<'JS'
+          import {chromium} from 'playwright';
+          import {mkdir,writeFile} from 'node:fs/promises';
+          const url='https://notre-dame-prep.az.yatstats.com/player/YAT184872/erick-dessens';
+          const b=await chromium.launch({headless:true});
+          const results=[];
+          await mkdir('proof',{recursive:true});
+          try {
+            for(const [name,viewport] of [['mobile',{width:393,height:852}],['desktop',{width:1920,height:1080}]]){
+              const context=await b.newContext({viewport,deviceScaleFactor:1,isMobile:name==='mobile',hasTouch:name==='mobile',colorScheme:'dark',userAgent:name==='mobile'?'Mozilla/5.0 (Linux; Android 14; SM-S928U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36':undefined});
+              await context.addCookies([{name:'yat_splash_seen',value:'1',url:new URL(url).origin+'/'},{name:'yat_ga_internal',value:'1',url:new URL(url).origin+'/'}]);
+              const page=await context.newPage();
+              const imageResponses=[];
+              page.on('response',r=>{if(/YAT184872/i.test(r.url())&&/players\/|api\/cutout/.test(r.url()))imageResponses.push({status:r.status(),url:r.url()})});
+              let error=null;
+              try {
+                const response=await page.goto(url,{waitUntil:'domcontentloaded',timeout:90000});
+                if(!response?.ok())throw Error('Profile HTTP '+response?.status());
+                await page.locator('.zt-person-then').first().waitFor({state:'attached',timeout:90000});
+                await page.waitForFunction(()=>[...document.querySelectorAll('.zt-person-then,.zt-person-now')].filter(i=>i.complete&&i.naturalWidth>0&&getComputedStyle(i).visibility==='visible'&&Number(getComputedStyle(i).opacity)>0.8).length>=2,{},{timeout:45000});
+                await page.waitForTimeout(1600);
+              }catch(e){error=String(e);}
+              const state=await page.evaluate(()=>[...document.querySelectorAll('.zt-person-then,.zt-person-now')].map(i=>{
+                const r=i.getBoundingClientRect(),s=getComputedStyle(i);const scale=Math.min(r.width/i.naturalWidth,r.height/i.naturalHeight);
+                const visibleWidth=i.naturalWidth*scale, right=r.right,left=right-visibleWidth;
+                return {class:i.className,src:i.currentSrc||i.src,complete:i.complete,natural:[i.naturalWidth,i.naturalHeight],visibility:s.visibility,opacity:s.opacity,box:[r.x,r.y,r.width,r.height],objectFit:s.objectFit,objectPosition:s.objectPosition,approxVisibleImageX:[left,right],fallback:i.dataset.fallback};
+              }));
+              await page.screenshot({path:'proof/'+name+'.png',fullPage:false});
+              const hs=state.find(x=>x.class.includes('zt-person-then')&&x.natural[0]>0&&x.visibility==='visible'&&Number(x.opacity)>0.8);
+              const now=state.find(x=>x.class.includes('zt-person-now')&&x.natural[0]>0&&x.visibility==='visible'&&Number(x.opacity)>0.8&&/now-web|kind=now|now-thumb|players\/now\//.test(x.src));
+              const pass=!!(hs&&now&&now.approxVisibleImageX[1]>0&&now.approxVisibleImageX[0]<viewport.width);
+              results.push({name,url:page.url(),pass,error,state,imageResponses});
+              console.log('LIVE_TIMELINE '+JSON.stringify(results.at(-1)));
+              await context.close();
+            }
+          } finally {await b.close();await writeFile('proof/results.json',JSON.stringify(results,null,2));}
+          if(results.length!==2||results.some(r=>!r.pass))process.exitCode=1;
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: erick-live-timeline-proof
+          path: proof/
+          if-no-files-found: warn
