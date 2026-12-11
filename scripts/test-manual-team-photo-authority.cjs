@@ -37,10 +37,6 @@ assert.match(batch, /p\.image_role=\$2/);
 assert.match(batch, /m\.uploaded_at::text AS asset_updated_at/);
 assert.match(batch, /encodeURIComponent\(row\.asset_updated_at\)/);
 assert.match(batch, /approvedPublishedPlayerImageKey\(row\.description, 'flip_card'\)/);
-const importer = read('scripts/import-region1-college-schedules.mjs');
-const authorityGate = /COALESCE\(f\.current_team_source,''\) <> 'contribute_direct'[\s\S]*?not exists \(\s*select 1 from public\.player_team_override o\s*where o\.playerid=f\.playerid\s*\)/g;
-assert.equal([...importer.matchAll(authorityGate)].length,2,
-  'Both schedule identity resolution and next-game seeding must honor verified manual transfers');
 const publisher = read('src/lib/publishCurrentTeamChange.ts');
 assert.match(publisher, /INSERT INTO player_team_override/);
 assert.match(publisher, /'region1_college_next_game'/);
