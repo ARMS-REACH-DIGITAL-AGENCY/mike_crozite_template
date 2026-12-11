@@ -9,8 +9,14 @@ permissions:
 jobs:
   capture:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        hsid: [9020,5004,23,123,237,488,617,761,1081,1092,1450,1594,1868,2606,3498,3677,6370,6631,7292,8759,8904,9021,9112,9511,9655,10148,10430,13562,14068,14072,15525,16857,17227]
     env:
+      HSIDS: ${{ matrix.hsid }}
       AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
     steps:
@@ -18,11 +24,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install --no-save playwright @aws-sdk/client-s3 sharp
-      - run: npx playwright install --with-deps chromium
-      - run: node scripts/coach-outreach-ppp.mjs
+      - run: |
+          mkdir -p "$RUNNER_TEMP/coach-outreach"
+          npm install --prefix "$RUNNER_TEMP/coach-outreach" --no-package-lock --no-audit --no-fund playwright@1.58.2 @aws-sdk/client-s3@3.955.0 sharp@0.34.5
+          cp scripts/coach-outreach-ppp.mjs "$RUNNER_TEMP/coach-outreach/"
+          "$RUNNER_TEMP/coach-outreach/node_modules/.bin/playwright" install --with-deps chromium
+      - run: node "$RUNNER_TEMP/coach-outreach/coach-outreach-ppp.mjs"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ppp-header-proof
+          name: ppp-header-proof-${{ matrix.hsid }}
           path: ppp-proof/
+          if-no-files-found: error
