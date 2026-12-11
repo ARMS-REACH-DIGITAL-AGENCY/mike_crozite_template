@@ -1,6 +1,9 @@
 name: Arizona PPP header capture
 on:
   workflow_dispatch:
+  push:
+    branches: [coach-outreach-arizona-20261209]
+    paths: ['.github/workflows/coach-outreach-ppp.yml']
 permissions:
   contents: read
 jobs:
