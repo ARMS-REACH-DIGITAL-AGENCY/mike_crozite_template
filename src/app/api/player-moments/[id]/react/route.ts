@@ -4,14 +4,15 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { query } from "@/lib/db";
-import { ensurePlayerMomentSocialTables, getMomentSession } from "@/lib/playerMomentSocial";
+import { ensurePlayerMomentSocialTables } from "@/lib/playerMomentSocial";
+import { identifyFan } from "@/lib/fanIdentity";
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     await ensurePlayerMomentSocialTables();
 
-    const session = getMomentSession(req.cookies);
-    if (!session?.uid) {
+    const fan = await identifyFan(req);
+    if (!fan) {
       return NextResponse.json({ error: "Sign in is required to YAT-A-BOY a memory." }, { status: 401 });
     }
 
@@ -24,7 +25,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const existing = await query(
       `select id from public.player_moment_reactions
        where moment_id = $1 and contributor_firebase_uid = $2 and reaction_type = 'yataboy'`,
-      [momentId, session.uid]
+      [momentId, fan.uid]
     );
 
     let reacted: boolean;
@@ -36,7 +37,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         `insert into public.player_moment_reactions (moment_id, contributor_firebase_uid, reaction_type)
          values ($1, $2, 'yataboy')
          on conflict (moment_id, contributor_firebase_uid, reaction_type) do nothing`,
-        [momentId, session.uid]
+        [momentId, fan.uid]
       );
       reacted = true;
     }

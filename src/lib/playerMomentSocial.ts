@@ -2,7 +2,7 @@
 // Shared helpers for the Golden Line social layer (YAT-A-BOY reactions and
 // wall-post comments on uploaded memories). Kept separate from
 // api/player-moments/route.ts so the reaction and comment routes don't need
-// to duplicate table setup or session parsing.
+// to duplicate table setup.
 
 import { query } from "@/lib/db";
 
@@ -41,36 +41,13 @@ export async function ensurePlayerMomentSocialTables() {
   `);
 }
 
-export type YatMomentSession = {
-  uid?: string;
-  email?: string;
-  firstName?: string | null;
-  lastName?: string | null;
-};
-
-interface CookieReader {
-  get(name: string): { value: string } | undefined;
-}
-
-// login/register write the current session under "yat-platform-session";
-// "yat-session" only ever appears as a legacy artifact. Matches the read
-// order in api/auth/session/route.ts and the fixed player-moments GET/POST.
-export function getMomentSession(cookies: CookieReader): YatMomentSession | null {
-  const raw = cookies.get("yat-platform-session")?.value || cookies.get("yat-session")?.value;
-  if (!raw) return null;
-
-  try {
-    const parsed = JSON.parse(raw) as YatMomentSession;
-    if (!parsed?.uid) return null;
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-
-export function getSessionDisplayName(session: YatMomentSession) {
-  const first = String(session.firstName || "").trim();
-  const last = String(session.lastName || "").trim();
+// A display name for a comment/reaction author, from their server-side
+// profile (looked up by the verified uid from fanIdentity.identifyFan -
+// never from the plain-JSON "yat-platform-session" cookie, which the
+// browser can edit to claim any uid, name or email).
+export function displayNameFromProfile(profile: { first_name?: string | null; last_name?: string | null; email?: string | null } | null, fallbackEmail?: string | null) {
+  const first = String(profile?.first_name || "").trim();
+  const last = String(profile?.last_name || "").trim();
   const name = [first, last].filter(Boolean).join(" ").trim();
-  return name || String(session.email || "YAT?STATS Fan").trim();
+  return name || String(profile?.email || fallbackEmail || "YAT?STATS Fan").trim();
 }
