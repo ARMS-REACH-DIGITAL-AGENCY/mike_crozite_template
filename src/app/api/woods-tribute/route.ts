@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { identifyContributor, isReviewer, logContribution } from '@/lib/contributeServer';
-import { woodsRoster, woodsOtherSubmitter, beginWoodsMultipart, storeWoodsChunk, finishWoodsMultipart, abortWoodsMultipart, listWoodsUploads, WOODS_MAX_BYTES, WOODS_TYPES, WOODS_CHUNK_BYTES } from '@/lib/woodsTribute';
+import { woodsPlayer, woodsOtherSubmitter, beginWoodsMultipart, storeWoodsChunk, finishWoodsMultipart, abortWoodsMultipart, listWoodsUploads, WOODS_MAX_BYTES, WOODS_TYPES, WOODS_CHUNK_BYTES } from '@/lib/woodsTribute';
 import { findOrCreateGhlContact, sendGHLEmail } from '@/lib/gohighlevel';
 
 export const runtime='nodejs';
@@ -10,6 +10,14 @@ const json=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{'C
 const fail=(error:string,status=400)=>json({error},status);
 async function viewer(req:NextRequest){return identifyContributor(req,req.headers.get('x-firebase-token')).catch(()=>null);}
 export async function GET(req:NextRequest){
+  // These are public profile fields already visible in Global Search.
+  const playerId=req.nextUrl.searchParams.get('playerId');
+  if(playerId){
+    try{
+      const player=await woodsPlayer(playerId,req.nextUrl.searchParams.get('schoolId'));
+      return player?json({player}):fail('Player profile not found. Please use Other.',404);
+    }catch(e){console.error('[woods-tribute] player lookup failed',e);return fail('Player lookup unavailable. Please retry.',503);}
+  }
   const who=await viewer(req);
   if(!who?.profile)return fail('Create an account or sign in first.',401);
   if(req.nextUrl.searchParams.get('review')==='1'){
@@ -44,8 +52,8 @@ export async function POST(req:NextRequest){
   if(body.consent!==true)return fail('Please confirm permission to share your video with YAT?STATS.');
   try{
     const other=body.playerId==='other';
-    const player=other?woodsOtherSubmitter(body.otherName,body.otherStatus):(await woodsRoster()).find(p=>p.playerId===body.playerId);
-    if(!player)return fail(other?'Enter your name and select your status.':'Select a Hamilton alumni profile.',400);
+    const player=other?woodsOtherSubmitter(body.otherName,body.otherStatus):await woodsPlayer(body.playerId,body.schoolId);
+    if(!player)return fail(other?'Enter your name and select your status.':'Select a player profile or use Other.',400);
     if(body.action==='begin'){
       const type=String(body.contentType||'').toLowerCase(), size=Number(body.size);
       if(!WOODS_TYPES[type])return fail('Choose an MP4, MOV, WebM or M4V video.');
