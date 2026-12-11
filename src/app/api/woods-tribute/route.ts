@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { identifyContributor, isReviewer, contributionsToday, logContribution } from '@/lib/contributeServer';
+import { identifyContributor, isReviewer, logContribution } from '@/lib/contributeServer';
 import { woodsRoster, woodsOtherSubmitter, signWoodsUpload, submitWoodsUpload, listWoodsUploads, WOODS_MAX_BYTES, WOODS_TYPES } from '@/lib/woodsTribute';
 import { findOrCreateGhlContact, sendGHLEmail } from '@/lib/gohighlevel';
 
@@ -28,7 +28,6 @@ export async function POST(req:NextRequest){
     const other=body.playerId==='other';
     const player=other?woodsOtherSubmitter(body.otherName,body.otherStatus):(await woodsRoster()).find(p=>p.playerId===body.playerId);
     if(!player)return fail(other?'Enter your name and select your status.':'Select a Hamilton alumni profile.',400);
-    if(await contributionsToday(who.uid)>=3)return fail('Daily contribution limit reached. Please try tomorrow.',429);
     if(body.action==='sign'){
       const type=String(body.contentType||'').toLowerCase(), size=Number(body.size);
       if(!WOODS_TYPES[type])return fail('Choose an MP4, MOV, WebM or M4V video.');
