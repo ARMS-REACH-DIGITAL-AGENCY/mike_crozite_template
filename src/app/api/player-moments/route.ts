@@ -8,22 +8,11 @@ import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { query } from "@/lib/db";
 import { addTagToGHLContact, findOrCreateGhlContact } from "@/lib/gohighlevel";
 import { ensurePlayerMomentSocialTables } from "@/lib/playerMomentSocial";
+import { identifyFan } from "@/lib/fanIdentity";
+import { getUserProfile, type UserProfile } from "@/lib/userProfile";
 
 const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 const DEFAULT_S3_REGION = "us-west-2";
-
-type YatSession = {
-  uid?: string;
-  email?: string;
-  contactId?: string | null;
-  firstName?: string | null;
-  lastName?: string | null;
-  role?: string | null;
-  plan?: string | null;
-  isSuperfan?: boolean;
-  homeHsid?: string | null;
-  homeSchoolName?: string | null;
-};
 
 type StoredImage = {
   imageUrl: string | null;
@@ -136,29 +125,14 @@ function normalizeVisibility(value: unknown) {
   return raw === "private" ? "private" : "public";
 }
 
-function getSession(req: NextRequest): YatSession | null {
-  // login/register write the CURRENT session under "yat-platform-session";
-  // "yat-session" is only ever cleared as a legacy artifact, never set with
-  // real data by the present login flow. Reading only the legacy name here
-  // meant this endpoint rejected every upload as signed-out regardless of
-  // actual login state. Mirrors the read order in /api/auth/session/route.ts.
-  const raw = req.cookies.get("yat-platform-session")?.value || req.cookies.get("yat-session")?.value;
-  if (!raw) return null;
-
-  try {
-    const parsed = JSON.parse(raw) as YatSession;
-    if (!parsed?.uid || !parsed?.email) return null;
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-
-function getContributorName(session: YatSession) {
-  const first = String(session.firstName || "").trim();
-  const last = String(session.lastName || "").trim();
+// Who's signed in, from the Firebase ID token or signed auth pass (never
+// from the plain-JSON "yat-platform-session" cookie - the browser can edit
+// that to claim any uid, name or email it likes).
+function getContributorName(profile: UserProfile | null, fallbackEmail: string) {
+  const first = String(profile?.first_name || "").trim();
+  const last = String(profile?.last_name || "").trim();
   const name = [first, last].filter(Boolean).join(" ").trim();
-  return name || String(session.email || "YAT?STATS Fan").trim();
+  return name || String(profile?.email || fallbackEmail || "YAT?STATS Fan").trim();
 }
 
 function parsePhotoDate(value: string) {
@@ -335,6 +309,19 @@ const returningSql = `
   created_at
 `;
 
+// Same shape as returningSql, but a public read only gets the viewer's own
+// contact details back. Visibility (public vs. private) already keeps
+// someone else's private moments out of the GET entirely; this keeps a
+// *public* moment from handing out who posted it - their email, phone,
+// Firebase account id, ARMS/HighLevel contact id, or any internal sync
+// error text - to any visitor who knows the player's id.
+const publicReturningSql = returningSql
+  .replace("contributor_email,", "case when m.contributor_firebase_uid = $2 then contributor_email else null end as contributor_email,")
+  .replace("contributor_phone,", "case when m.contributor_firebase_uid = $2 then contributor_phone else null end as contributor_phone,")
+  .replace("contributor_firebase_uid,", "case when m.contributor_firebase_uid = $2 then contributor_firebase_uid else null end as contributor_firebase_uid,")
+  .replace("ghl_contact_id,", "case when m.contributor_firebase_uid = $2 then ghl_contact_id else null end as ghl_contact_id,")
+  .replace("arms_sync_error,", "case when m.contributor_firebase_uid = $2 then arms_sync_error else null end as arms_sync_error,");
+
 export async function GET(req: NextRequest) {
   try {
     await ensureTable();
@@ -344,11 +331,11 @@ export async function GET(req: NextRequest) {
 
     if (!playerId) return NextResponse.json({ error: "playerId query parameter is required" }, { status: 400 });
 
-    const session = getSession(req);
-    const viewerUid = String(session?.uid || "").trim();
+    const fan = await identifyFan(req);
+    const viewerUid = fan?.uid ? String(fan.uid).trim() : "";
 
     const { rows } = await query(
-      `select ${returningSql},
+      `select ${publicReturningSql},
         coalesce(r.reaction_count, 0) as reaction_count,
         coalesce(vr.viewer_reacted, false) as viewer_reacted,
         coalesce(c.comments, '[]'::json) as comments
@@ -391,10 +378,11 @@ export async function POST(req: NextRequest) {
   try {
     await ensureTable();
 
-    const session = getSession(req);
-    if (!session) {
+    const fan = await identifyFan(req);
+    if (!fan) {
       return NextResponse.json({ error: "Sign in is required before submitting a Golden Line memory." }, { status: 401 });
     }
+    const profile = await getUserProfile(fan.uid);
 
     const formData = await req.formData();
 
@@ -405,13 +393,13 @@ export async function POST(req: NextRequest) {
     const stage = clean(formData.get("stage"), "Fan Memory");
     const title = clean(formData.get("title"), `${stage} memory`);
     const caption = clean(formData.get("caption"));
-    const contributorName = getContributorName(session);
-    const contributorEmail = String(session.email || "").trim().toLowerCase();
-    const contributorFirebaseUid = String(session.uid || "").trim();
-    const contributorRole = String(session.role || "fan").trim() || "fan";
-    const contributorPlan = String(session.plan || "fan").trim() || "fan";
-    const contributorHomeHsid = String(session.homeHsid || "").trim();
-    const contributorHomeSchoolName = String(session.homeSchoolName || "").trim();
+    const contributorEmail = String(profile?.email || fan.email || "").trim().toLowerCase();
+    const contributorName = getContributorName(profile, contributorEmail);
+    const contributorFirebaseUid = fan.uid;
+    const contributorRole = String(profile?.role || "fan").trim() || "fan";
+    const contributorPlan = String(profile?.plan || "fan").trim() || "fan";
+    const contributorHomeHsid = String(profile?.home_hsid || "").trim();
+    const contributorHomeSchoolName = String(profile?.home_school_name || "").trim();
     const relationship = clean(formData.get("relationship"));
     const visibility = normalizeVisibility(formData.get("visibility"));
     const isPrivate = visibility === "private";
@@ -446,7 +434,7 @@ export async function POST(req: NextRequest) {
         contributorName, contributorEmail || null, contributorFirebaseUid, contributorRole, contributorPlan,
         contributorHomeHsid || null, contributorHomeSchoolName || null, relationship,
         playerName || null, pageUrl || null, photoTakenDate, photoTakenYear, sortDate,
-        visibility, isPrivate, storedImage.imageUrl, storedImage.imageS3Key, storedImage.imageDataUrl, file.type, session.contactId || null,
+        visibility, isPrivate, storedImage.imageUrl, storedImage.imageS3Key, storedImage.imageDataUrl, file.type, profile?.arms_contact_id || null,
       ]
     );
 

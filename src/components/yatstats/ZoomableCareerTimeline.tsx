@@ -1,6 +1,7 @@
 'use client';
 
 import { CSSProperties, Fragment, MouseEvent, PointerEvent as ReactPointerEvent, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { auth } from '@/lib/firebase';
 import { usePathname } from 'next/navigation';
 import { usePlayerProfile } from '@/context/PlayerProfileContext';
 import { teamLogoPath } from '@/lib/teamLogo';
@@ -17,6 +18,15 @@ const S3_BASE = 'https://yatstats-assets.s3.us-west-2.amazonaws.com';
 // stays as the fallback for a cutout the job hasn't reached yet.
 function webCutoutUrl(kind: 'then' | 'back' | 'now', playerId: string) {
   return `${S3_BASE}/players/${kind}-web/${encodeURIComponent(playerId)}.webp`;
+}
+// The platform-session cookie doesn't prove who's signed in to the server
+// anymore (and isn't even readable server-side in the cross-site iframe
+// demo) - send the Firebase ID token too, same as elsewhere (e.g.
+// WhereYatReactions.tsx's sessionHeaders()).
+async function momentAuthHeaders(): Promise<Record<string, string>> {
+  await auth.authStateReady?.();
+  const token = await auth.currentUser?.getIdToken().catch(() => '');
+  return token ? { 'x-firebase-token': token } : {};
 }
 function apiCutoutUrl(kind: 'then' | 'back' | 'now', playerId: string) {
   return `/api/cutout?kind=${kind}&id=${encodeURIComponent(playerId)}`;
@@ -507,7 +517,11 @@ function ReactionButton({ moment, session, onToggled }: { moment: Slide; session
     onToggled(moment.id, !prevReacted, prevReacted ? Math.max(0, prevCount - 1) : prevCount + 1);
 
     try {
-      const res = await fetch(`/api/player-moments/${moment.momentDbId}/react`, { method: 'POST', credentials: 'include' });
+      const res = await fetch(`/api/player-moments/${moment.momentDbId}/react`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: await momentAuthHeaders(),
+      });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || 'Reaction failed');
       onToggled(moment.id, Boolean(data.reacted), Number(data.count) || 0);
@@ -564,7 +578,7 @@ function MomentDetailModal({ moment, session, onClose, onCommentPosted, onReacti
       const res = await fetch(`/api/player-moments/${moment.momentDbId}/comments`, {
         method: 'POST',
         credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(await momentAuthHeaders()) },
         body: JSON.stringify({ body }),
       });
       const data = await res.json();

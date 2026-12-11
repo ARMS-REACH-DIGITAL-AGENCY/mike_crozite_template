@@ -4,7 +4,9 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { query } from "@/lib/db";
-import { ensurePlayerMomentSocialTables, getMomentSession, getSessionDisplayName } from "@/lib/playerMomentSocial";
+import { ensurePlayerMomentSocialTables, displayNameFromProfile } from "@/lib/playerMomentSocial";
+import { identifyFan } from "@/lib/fanIdentity";
+import { getUserProfile } from "@/lib/userProfile";
 
 const MAX_COMMENT_LENGTH = 600;
 
@@ -38,8 +40,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   try {
     await ensurePlayerMomentSocialTables();
 
-    const session = getMomentSession(req.cookies);
-    if (!session?.uid) {
+    const fan = await identifyFan(req);
+    if (!fan) {
       return NextResponse.json({ error: "Sign in is required to comment on a memory." }, { status: 401 });
     }
 
@@ -55,13 +57,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       return NextResponse.json({ error: "Comment cannot be empty." }, { status: 400 });
     }
 
-    const contributorName = getSessionDisplayName(session);
+    const profile = await getUserProfile(fan.uid);
+    const contributorName = displayNameFromProfile(profile, fan.email);
 
     const { rows } = await query(
       `insert into public.player_moment_comments (moment_id, contributor_firebase_uid, contributor_name, body)
        values ($1, $2, $3, $4)
        returning id::text, contributor_name, body, created_at`,
-      [momentId, session.uid, contributorName, text]
+      [momentId, fan.uid, contributorName, text]
     );
 
     return NextResponse.json({ success: true, comment: rows[0] });

@@ -2,6 +2,7 @@
 
 import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from 'react';
 import { usePlayerProfile } from '@/context/PlayerProfileContext';
+import { auth } from '@/lib/firebase';
 
 const STAGE_OPTIONS = [
   'Youth Baseball',
@@ -157,10 +158,17 @@ export default function GoldenLineUploadPanel() {
     setUploadStatus('Uploading memory...');
 
     try {
+      // The platform-session cookie alone doesn't prove who's signed in
+      // (the server now requires a verified identity) and isn't readable
+      // server-side in the cross-site iframe demo anyway - send the
+      // Firebase ID token too, same as the Golden Line reactions/comments.
+      await auth.authStateReady?.();
+      const idToken = await auth.currentUser?.getIdToken().catch(() => '');
       const res = await fetch('/api/player-moments', {
         method: 'POST',
         body: formData,
         credentials: 'include',
+        headers: idToken ? { 'x-firebase-token': idToken } : undefined,
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || 'Upload failed');
