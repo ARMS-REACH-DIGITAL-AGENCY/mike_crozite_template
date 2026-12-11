@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import { auth } from '@/lib/firebase';
 
 type ProfileMeta = {
   playerId: string;
@@ -236,7 +237,13 @@ export default function ProfilePageEnhancer({ meta }: { meta: ProfileMeta }) {
         formData.set('playerName', meta.displayName || '');
         formData.set('pageUrl', window.location.href);
         if (status) status.textContent = 'Uploading memory and notifying ARMS...';
-        const res = await fetch('/api/player-moments', { method: 'POST', body: formData });
+        await auth.authStateReady?.();
+        const idToken = await auth.currentUser?.getIdToken().catch(() => '');
+        const res = await fetch('/api/player-moments', {
+          method: 'POST',
+          body: formData,
+          headers: idToken ? { 'x-firebase-token': idToken } : undefined,
+        });
         const data = await parseApiResponse(res);
         if (!res.ok) throw new Error(data?.error || 'Upload failed');
         const sync = data?.moment?.arms_sync_status;
