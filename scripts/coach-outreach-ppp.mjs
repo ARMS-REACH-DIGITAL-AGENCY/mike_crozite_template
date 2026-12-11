@@ -7,10 +7,10 @@ if(rows.length!==33||new Set(rows.map(r=>r.hsid)).size!==33)throw Error('Invalid
 const s3=new S3Client({region:'us-west-2'}), browser=await chromium.launch();
 await mkdir('ppp-proof',{recursive:true});
 const results=[];
-try{for(const r of rows.filter(r=>!process.env.HSIDS||process.env.HSIDS.split(',').includes(String(r.hsid)))){let ctx;try{const variants={};for(const [variant,width] of [['desktop',1920],['mobile',768]]){console.log('START',r.hsid);
+try{for(const r of rows.filter(r=>!process.env.HSIDS||process.env.HSIDS.split(',').includes(String(r.hsid)))){let ctx;try{const variants={};for(const [variant,width] of [['desktop',1920],['standard',1200],['mobile',768]]){console.log('START',r.hsid);
 const u=new URL(r.profile),m=u.pathname.match(/\/player\/(YAT\d+)\/([a-z0-9-]+)\/?$/i);
 if(!m||!u.hostname.endsWith('.az.yatstats.com')||new URL(r.signup).searchParams.get('promo')!=='SF'+r.hsid)throw Error('Invalid profile or promo');
-const key='coach-outreach/v5-responsive/'+r.hsid+'/player-header/'+m[1]+'_'+m[2]+'-'+variant+'.jpg';
+const key='coach-outreach/v7-responsive/'+r.hsid+'/player-header/'+m[1]+'_'+m[2]+'-'+variant+'.jpg';
 ctx=await browser.newContext({viewport:{width,height:1600},deviceScaleFactor:1,colorScheme:'dark'});
 await ctx.addInitScript(()=>localStorage.setItem('yat-theme','dark'));
 await ctx.addCookies([{name:'yat_splash_seen',value:'1',url:u.origin+'/'}]);
@@ -26,7 +26,7 @@ const height=Math.ceil(box.y+box.height+80);if(height<150||height>1600)throw Err
 const jpg=await sharp(await p.screenshot({clip:{x:0,y:0,width,height},animations:'disabled',timeout:30000})).jpeg({quality:88}).toBuffer();
 if(jpg.length<15000)throw Error('Image too small');
 await writeFile('ppp-proof/'+r.hsid+'-'+variant+'.jpg',jpg);
-await s3.send(new PutObjectCommand({Bucket:'yatstats-assets',Key:key,Body:jpg,ContentType:'image/jpeg',Metadata:{hsid:String(r.hsid),yatid:m[1],captureversion:'v5-responsive',variant}}),{abortSignal:AbortSignal.timeout(30000)});
+await s3.send(new PutObjectCommand({Bucket:'yatstats-assets',Key:key,Body:jpg,ContentType:'image/jpeg',Metadata:{hsid:String(r.hsid),yatid:m[1],captureversion:'v7-responsive',variant}}),{abortSignal:AbortSignal.timeout(30000)});
 const url='https://yatstats-assets.s3.us-west-2.amazonaws.com/'+key;
 const check=await fetch(url,{method:'HEAD',signal:AbortSignal.timeout(15000)});if(!check.ok||check.headers.get('content-type')!=='image/jpeg')throw Error('Public verification failed');
 variants[variant]={url,width,height};await ctx.close();ctx=undefined;}results.push({...r,variants,status:'verified'});
