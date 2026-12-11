@@ -20,10 +20,12 @@ function openJoin(pid:string){
   window.dispatchEvent(new CustomEvent('yat:acct-tab',{detail:'register'}));
 }
 export default function WoodsTributeForm({roster,initialPlayerId}:{roster:WoodsPlayer[];initialPlayerId:string}){
-  const [pid,setPid]=useState(initialPlayerId),player=roster.find(p=>p.playerId===pid);
+  const [pid,setPid]=useState(initialPlayerId),[player,setPlayer]=useState<WoodsPlayer|undefined>(roster.find(p=>p.playerId===initialPlayerId));
+  const [finding,setFinding]=useState(false);
+  const lookupSequence=useRef(0);
   const [otherName,setOtherName]=useState(''),[otherStatus,setOtherStatus]=useState<WoodsOtherStatus|''>('');
   const other=pid==='other',status=other?otherStatus:player?.status;
-  const selection=()=>other?{playerId:'other',otherName:otherName.trim(),otherStatus}:{playerId:pid};
+  const selection=()=>other?{playerId:'other',otherName:otherName.trim(),otherStatus}:{playerId:player?.lookupId||pid,schoolId:player?.schoolId};
   useEffect(()=>{try{const saved=sessionStorage.getItem('woods-other-draft');if(saved){const d=JSON.parse(saved);if(d.pid==='other'&&!initialPlayerId){setPid('other');setOtherName(d.name||'');setOtherStatus(d.status||'');}sessionStorage.removeItem('woods-other-draft');}}catch{}},[initialPlayerId]);
   const join=()=>{try{if(other)sessionStorage.setItem('woods-other-draft',JSON.stringify({pid,name:otherName,status:otherStatus}));}catch{}openJoin(other?'':pid);};
   const [consent,setConsent]=useState(false),[busy,setBusy]=useState(false);
@@ -46,12 +48,21 @@ export default function WoodsTributeForm({roster,initialPlayerId}:{roster:WoodsP
     const d=await r.json().catch(()=>({}));if(r.status===401){setRegistered(false);join();throw Error('Create an account or sign in first.');}
     if(!r.ok)throw Error(d.error||'Please try again.');return d;
   };
-  const choose=(record:boolean)=>{
+  const selectPlayer=async(p:{playerId:string;schoolId?:string})=>{
     if(uploadLock.current)return;
+    const request=++lookupSequence.current;setFinding(true);setPlayer(undefined);setPid('');setMessage('');
+    try{const params=new URLSearchParams({playerId:p.playerId});if(p.schoolId)params.set('schoolId',p.schoolId);
+      const r=await fetch(API+'?'+params,{cache:'no-store'});const d=await r.json();if(request!==lookupSequence.current)return;
+      if(!r.ok||!d.player)throw Error(d.error||'Player profile not found.');setPlayer(d.player);setPid(d.player.playerId);
+    }catch(e){if(request===lookupSequence.current)setMessage(e instanceof Error?e.message:'Player lookup failed. Please retry.');}
+    finally{if(request===lookupSequence.current)setFinding(false);}
+  };
+  const choose=(record:boolean)=>{
+    if(uploadLock.current||finding)return;
     setSuccessful(false);
     setMessage('');if(registered===false){join();return;}
     if(registered!==true){setMessage('Checking your account. Please try again.');return;}
-    if(!player&&!other){setMessage('Select your Hamilton player profile first.');return;}
+    if(!player&&!other){setMessage('Select a player profile first.');return;}
     if(other&&(otherName.trim().length<2||!otherStatus)){setMessage('Enter your name and select your status.');return;}
     if(!consent){setMessage('Please confirm permission to share your video with YAT?STATS.');return;}
     if(file.current){if(record)file.current.setAttribute('capture','user');else file.current.removeAttribute('capture');file.current.click();}
@@ -111,8 +122,9 @@ export default function WoodsTributeForm({roster,initialPlayerId}:{roster:WoodsP
     <h1>Honoring Coach Woods</h1>
     <p>Record one selfie video answering all three interview questions.</p>
     <strong className="woods-find">FIND YOUR PLAYER PROFILE</strong>
-    {player?<div className="woods-selected"><i className="ri-user-line" aria-hidden="true"/><span><strong>{player.name}</strong><small>Hamilton · {player.status}</small></span><button type="button" disabled={busy} onClick={()=>{setPid('');setMessage('');}}>CHANGE</button></div>:!other&&<div inert={busy}><ContributeSearch mode="player" playerOnly onPlayer={p=>{if(uploadLock.current)return;const match=roster.find(r=>r.playerId.toUpperCase()===p.playerId.toUpperCase());if(!match){setMessage('Select a Hamilton active or retired alumnus, or use Other if your profile is missing.');return;}setPid(match.playerId);setMessage('');}}/></div>}
-    {!player&&<button type="button" className="woods-other-link" disabled={busy} onClick={()=>{setPid(other?'':'other');setMessage('');}}>{other?'BACK TO PLAYER SEARCH':'OTHER — ENTER YOUR NAME'}</button>}
+    {player?<div className="woods-selected"><i className="ri-user-line" aria-hidden="true"/><span><strong>{player.name}</strong><small>{player.schoolName||'YAT?STATS'} · {player.status}</small></span><button type="button" disabled={busy} onClick={()=>{++lookupSequence.current;setPlayer(undefined);setPid('');setMessage('');}}>CHANGE</button></div>:!other&&<div inert={busy}><ContributeSearch mode="player" playerOnly onPlayer={p=>void selectPlayer(p)}/></div>}
+    {finding&&<p role="status">Finding player profile…</p>}
+    {!player&&<button type="button" className="woods-other-link" disabled={busy} onClick={()=>{++lookupSequence.current;setFinding(false);setPlayer(undefined);setPid(other?'':'other');setMessage('');}}>{other?'BACK TO PLAYER SEARCH':'OTHER — ENTER YOUR NAME'}</button>}
     {other&&<><label htmlFor="woods-other-name">Your full name</label><input id="woods-other-name" className="woods-other-input" value={otherName} maxLength={120} disabled={busy} autoComplete="name" onChange={e=>setOtherName(e.target.value)} placeholder="First and last name"/><label htmlFor="woods-other-status">Your status</label><select id="woods-other-status" value={otherStatus} disabled={busy} onChange={e=>setOtherStatus(e.target.value as WoodsOtherStatus|'')}><option value="">Select your status</option><option value="ACTIVE">Active Alumni</option><option value="RETIRED">Retired Alumni</option><option value="COACH_OR_OTHER">Coach / Other</option></select></>}
     <div className="woods-question"><strong>Interview Question #1:</strong><p>In one word... define Coach Woods.</p></div>
     <div className="woods-question"><strong>Interview Question #2:</strong><p>Tell us how he may have played a part in you playing at the next-level after high school?</p></div>
@@ -121,7 +133,7 @@ export default function WoodsTributeForm({roster,initialPlayerId}:{roster:WoodsP
     {status==='COACH_OR_OTHER'&&<div className="woods-question"><strong>Interview Question #3</strong><p>Share a favorite memory of Coach Woods, or tell us what you are doing now.</p></div>}
     {!status&&<div className="woods-question"><strong>Interview Question #3</strong><p>Select your name or status above to display your third interview question.</p></div>}
     <label className="woods-consent"><input type="checkbox" checked={consent} disabled={busy} onChange={e=>setConsent(e.target.checked)}/> I confirm this is my video, or I have permission to submit it, and YAT?STATS may review and use it for the Coach Woods tribute.</label>
-    <div className="woods-actions"><button type="button" disabled={busy} onClick={()=>choose(true)}>RECORD VIDEO</button><button type="button" disabled={busy} onClick={()=>choose(false)}>UPLOAD VIDEO</button></div>
+    <div className="woods-actions"><button type="button" disabled={busy||finding} onClick={()=>choose(true)}>RECORD VIDEO</button><button type="button" disabled={busy||finding} onClick={()=>choose(false)}>UPLOAD VIDEO</button></div>
     <input type="file" hidden ref={file} accept="video/mp4,video/quicktime,video/webm,video/x-m4v,.mp4,.mov,.webm,.m4v" onChange={()=>void pick()}/>
     {busy&&<div className="woods-progress" role="status" aria-live="polite"><span className="woods-spinner" aria-hidden="true"/><strong>DO NOT CLOSE THIS PAGE</strong><span>{phase} · {progress}%</span><progress max={100} value={progress} aria-label="Video upload progress"/><small>Keep this page open until you see the confirmation.</small></div>}
     {!busy&&pending.current&&<button type="button" onClick={()=>void runUpload()}>RETRY UPLOAD</button>}
