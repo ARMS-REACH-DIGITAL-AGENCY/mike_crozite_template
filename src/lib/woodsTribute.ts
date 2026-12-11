@@ -1,6 +1,6 @@
 import 'server-only';
-import { createHash, createHmac, randomUUID } from 'node:crypto';
-import { S3Client, HeadObjectCommand, PutObjectCommand, ListObjectsV2Command, GetObjectCommand } from '@aws-sdk/client-s3';
+import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { S3Client, HeadObjectCommand, PutObjectCommand, ListObjectsV2Command, GetObjectCommand, CreateMultipartUploadCommand, UploadPartCommand, ListPartsCommand, CompleteMultipartUploadCommand, DeleteObjectsCommand, AbortMultipartUploadCommand } from '@aws-sdk/client-s3';
 import { query } from './db';
 import { S3_BUCKET, S3_REGION } from './storyAssets';
 
@@ -95,6 +95,87 @@ export async function signWoodsUpload(player:WoodsSubmitter,uid:string,contentTy
   const policy=Buffer.from(JSON.stringify({expiration:new Date(Date.now()+15*60*1000).toISOString(),
     conditions:[{bucket:c.bucket},...Object.entries(fields).map(([k,v])=>({[k]:v})),['content-length-range',1,WOODS_MAX_BYTES]]})).toString('base64');
   return {key,url:`https://${c.bucket}.s3.${c.region}.amazonaws.com/`,fields:{...fields,policy,'x-amz-signature':createHmac('sha256',s.key).update(policy).digest('hex')}};
+}
+
+// Same-origin chunks stay below the Vercel function request limit.
+// Two 3 MiB chunks form each 6 MiB S3 multipart part.
+export const WOODS_CHUNK_BYTES=3*1024*1024;
+const PART_BYTES=2*WOODS_CHUNK_BYTES;
+type UploadTicket={key:string;uploadId:string;uid:string;size:number;contentType:string;expires:number};
+function ticket(c:Config,t:UploadTicket){
+  const payload=Buffer.from(JSON.stringify(t)).toString('base64url');
+  return payload+'.'+createHmac('sha256',c.secretAccessKey).update('woods-multipart-v1:'+payload).digest('base64url');
+}
+function parseTicket(c:Config,value:string,uid:string):UploadTicket{
+  if(value.length>4096)throw Error('Invalid upload session');
+  const [payload,sig,extra]=value.split('.');
+  if(!payload||!sig||extra)throw Error('Invalid upload session');
+  const expected=createHmac('sha256',c.secretAccessKey).update('woods-multipart-v1:'+payload).digest();
+  const actual=Buffer.from(sig,'base64url');
+  if(actual.length!==expected.length||!timingSafeEqual(actual,expected))throw Error('Invalid upload session');
+  const t=JSON.parse(Buffer.from(payload,'base64url').toString()) as UploadTicket;
+  if(t.uid!==uidKey(uid)||t.expires<Date.now()||!t.uploadId||!t.key.startsWith(PREFIX+'videos/')||
+    !Number.isSafeInteger(t.size)||t.size<=0||t.size>WOODS_MAX_BYTES||!WOODS_TYPES[t.contentType])
+    throw Error('Upload session expired or invalid');
+  return t;
+}
+const stageKey=(t:UploadTicket,p:number)=>PREFIX+'multipart/'+sha(t.key)+'/part-'+p+'.bin';
+export async function beginWoodsMultipart(player:WoodsSubmitter,uid:string,contentType:string,size:number){
+  if(!WOODS_TYPES[contentType]||!Number.isSafeInteger(size)||size<=0||size>WOODS_MAX_BYTES)throw Error('Invalid video');
+  const c=await privateStorage(), key=videoPrefix(player,uid)+randomUUID()+'.'+WOODS_TYPES[contentType];
+  const res=await c.client.send(new CreateMultipartUploadCommand({Bucket:c.bucket,Key:key,ContentType:contentType,CacheControl:'private, no-store',ServerSideEncryption:'aws:kms'}));
+  if(!res.UploadId)throw Error('S3 did not create an upload session');
+  const token=ticket(c,{key,uploadId:res.UploadId,uid:uidKey(uid),size,contentType,expires:Date.now()+2*60*60*1000});
+  console.info('[woods-tribute] multipart session ready');
+  return {key,token,chunkBytes:WOODS_CHUNK_BYTES};
+}
+export async function storeWoodsChunk(uid:string,token:string,index:number,bytes:Buffer){
+  const c=config(), t=parseTicket(c,token,uid), count=Math.ceil(t.size/WOODS_CHUNK_BYTES);
+  if(!Number.isSafeInteger(index)||index<0||index>=count||bytes.length!==Math.min(WOODS_CHUNK_BYTES,t.size-index*WOODS_CHUNK_BYTES))throw Error('Invalid upload chunk');
+  const part=Math.floor(index/2)+1, first=index%2===0, last=index===count-1;
+  if(first&&!last){
+    await c.client.send(new PutObjectCommand({Bucket:c.bucket,Key:stageKey(t,part),Body:bytes,ContentType:'application/octet-stream',CacheControl:'no-store',ServerSideEncryption:'aws:kms'}));
+    return;
+  }
+  let body=bytes;
+  if(!first){
+    const prior=await c.client.send(new GetObjectCommand({Bucket:c.bucket,Key:stageKey(t,part)}));
+    const firstBytes=Buffer.from(await prior.Body!.transformToByteArray());
+    if(firstBytes.length!==WOODS_CHUNK_BYTES||prior.ServerSideEncryption!=='aws:kms')throw Error('Previous chunk is incomplete');
+    body=Buffer.concat([firstBytes,bytes]);
+  }
+  const out=await c.client.send(new UploadPartCommand({Bucket:c.bucket,Key:t.key,UploadId:t.uploadId,PartNumber:part,Body:body}));
+  if(!out.ETag)throw Error('S3 did not confirm the video part');
+}
+export async function finishWoodsMultipart(player:WoodsSubmitter,uid:string,token:string,key:string){
+  const c=config(),t=parseTicket(c,token,uid);
+  if(t.key!==key||!validKey(player,uid,key))throw Error('Video does not belong to this submission');
+  // A retry after S3 completed the object must not create another video.
+  let complete=false;
+  try{
+    const head=await c.client.send(new HeadObjectCommand({Bucket:c.bucket,Key:key}));
+    complete=head.ContentLength===t.size&&head.ServerSideEncryption==='aws:kms'&&head.ContentType===t.contentType;
+  }catch(e){
+    const code=(e as {$metadata?:{httpStatusCode?:number}}).$metadata?.httpStatusCode;
+    if(code!==404&&code!==403)throw e;
+  }
+  if(!complete){
+    const res=await c.client.send(new ListPartsCommand({Bucket:c.bucket,Key:key,UploadId:t.uploadId,MaxParts:1000}));
+    const parts=(res.Parts||[]).sort((a,b)=>(a.PartNumber||0)-(b.PartNumber||0));
+    const expected=Math.ceil(t.size/PART_BYTES);
+    if(parts.length!==expected||parts.some((p,i)=>p.PartNumber!==i+1||!p.ETag||p.Size!==Math.min(PART_BYTES,t.size-i*PART_BYTES)))throw Error('Video transfer is incomplete. Retry the upload.');
+    await c.client.send(new CompleteMultipartUploadCommand({Bucket:c.bucket,Key:key,UploadId:t.uploadId,MultipartUpload:{Parts:parts.map(p=>({PartNumber:p.PartNumber!,ETag:p.ETag!}))}}));
+  }
+  const staged=Math.floor(Math.ceil(t.size/WOODS_CHUNK_BYTES)/2);
+  if(staged)await c.client.send(new DeleteObjectsCommand({Bucket:c.bucket,Delete:{Objects:Array.from({length:staged},(_,i)=>({Key:stageKey(t,i+1)})),Quiet:true}})).catch(e=>console.warn('[woods-tribute] temporary chunk cleanup failed',e));
+  console.info('[woods-tribute] multipart object completed');
+  return submitWoodsUpload(player,uid,key);
+}
+export async function abortWoodsMultipart(uid:string,token:string){
+  const c=config(),t=parseTicket(c,token,uid);
+  await c.client.send(new AbortMultipartUploadCommand({Bucket:c.bucket,Key:t.key,UploadId:t.uploadId})).catch(e=>{if((e as {name?:string}).name!=='NoSuchUpload')throw e;});
+  const staged=Math.floor(Math.ceil(t.size/WOODS_CHUNK_BYTES)/2);
+  if(staged)await c.client.send(new DeleteObjectsCommand({Bucket:c.bucket,Delete:{Objects:Array.from({length:staged},(_,i)=>({Key:stageKey(t,i+1)})),Quiet:true}}));
 }
 
 export async function submitWoodsUpload(player:WoodsSubmitter,uid:string,key:string){
