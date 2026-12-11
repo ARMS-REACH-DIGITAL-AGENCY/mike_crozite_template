@@ -312,12 +312,15 @@ const returningSql = `
 // Same shape as returningSql, but a public read only gets the viewer's own
 // contact details back. Visibility (public vs. private) already keeps
 // someone else's private moments out of the GET entirely; this keeps a
-// *public* moment from handing out who posted it - their email, phone, and
-// account id - to any visitor who knows the player's id.
+// *public* moment from handing out who posted it - their email, phone,
+// Firebase account id, ARMS/HighLevel contact id, or any internal sync
+// error text - to any visitor who knows the player's id.
 const publicReturningSql = returningSql
   .replace("contributor_email,", "case when m.contributor_firebase_uid = $2 then contributor_email else null end as contributor_email,")
   .replace("contributor_phone,", "case when m.contributor_firebase_uid = $2 then contributor_phone else null end as contributor_phone,")
-  .replace("contributor_firebase_uid,", "case when m.contributor_firebase_uid = $2 then contributor_firebase_uid else null end as contributor_firebase_uid,");
+  .replace("contributor_firebase_uid,", "case when m.contributor_firebase_uid = $2 then contributor_firebase_uid else null end as contributor_firebase_uid,")
+  .replace("ghl_contact_id,", "case when m.contributor_firebase_uid = $2 then ghl_contact_id else null end as ghl_contact_id,")
+  .replace("arms_sync_error,", "case when m.contributor_firebase_uid = $2 then arms_sync_error else null end as arms_sync_error,");
 
 export async function GET(req: NextRequest) {
   try {
