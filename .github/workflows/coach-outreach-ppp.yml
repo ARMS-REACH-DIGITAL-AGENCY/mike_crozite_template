@@ -9,12 +9,12 @@ permissions:
 jobs:
   capture:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       max-parallel: 5
       matrix:
-        hsid: [9020,5004,23,123,237,488,617,761,1081,1092,1450,1594,1868,2606,3498,3677,6370,6631,7292,8759,8904,9021,9112,9511,9655,10148,10430,13562,14068,14072,15525,16857,17227]
+        hsid: [9020]
     env:
       HSIDS: ${{ matrix.hsid }}
       AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
