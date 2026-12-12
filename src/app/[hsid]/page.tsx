@@ -23,6 +23,8 @@ import {
 import { getSchoolCrestUrl } from "@/lib/schoolAssets";
 import { getCanonicalBaseUrl } from "@/lib/canonicalUrl";
 import { getSchoolCanonicalUrl } from "@/lib/schoolCanonical";
+import { jsonLdScript } from "@/lib/playerJourneySeo";
+import { toPlayerSlug } from "@/lib/slug";
 import { query } from "@/lib/db";
 import { parseNewsVideo, publicNewsHeadline } from "@/lib/newsVideo";
 import { fetchInstagramPostPreview } from "@/lib/instagramPostPreview";
@@ -103,6 +105,52 @@ const PRESERVE_TARGET_FIELDS = [
 
 function asRows(value: unknown): Row[] {
   return Array.isArray(value) ? (value as Row[]) : [];
+}
+
+// School schema pilot: reuse only records visible in the first-paint
+// Active Alumni gallery. No extra database queries or legacy player URLs.
+function schoolHubJsonLd(schoolName: string, schoolLocation: string, base: string, roster: Row[]) {
+  const root = base.replace(/\/+$/, "");
+  const schoolId = root + "/#school";
+  const alumniId = root + "/#active-alumni";
+  const [city, ...regionParts] = schoolLocation.split(",").map(part => part.trim());
+  const region = regionParts.join(", ");
+  const seen = new Set<string>();
+  const items = roster.flatMap(row => {
+    const status = String(row.status_label || row.status || "").trim().toUpperCase();
+    if (!ACTIVE_GALLERY_STATUSES.includes(status)) return [];
+    const id = String(row.yatid || "").trim();
+    if (!/^YAT[0-9]+$/.test(id) || seen.has(id)) return [];
+    const first = String(row.first_name || row.firstname || "").trim();
+    const last = String(row.last_name || row.lastname || "").trim();
+    const name = [first, last].filter(Boolean).join(" ");
+    if (!name) return [];
+    seen.add(id);
+    return [{
+      "@type": "ListItem",
+      position: seen.size,
+      item: {
+        "@type": "Person",
+        name,
+        url: root + "/player/" + encodeURIComponent(id) + "/" + toPlayerSlug(first, last),
+        alumniOf: { "@id": schoolId },
+      },
+    }];
+  });
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "HighSchool",
+        "@id": schoolId,
+        name: schoolName,
+        ...(city || region ? { address: { "@type": "PostalAddress", ...(city ? { addressLocality: city } : {}), ...(region ? { addressRegion: region } : {}) } } : {}),
+      },
+      { "@type": "SportsTeam", "@id": root + "/#baseball-team", name: schoolName + " Baseball", sport: "Baseball" },
+      { "@type": "CollectionPage", "@id": root + "/#webpage", url: root + "/", name: schoolName + " Baseball Alumni", about: [{ "@id": schoolId }, { "@id": root + "/#baseball-team" }], mainEntity: { "@id": alumniId } },
+      { "@type": "ItemList", "@id": alumniId, name: "Active Alumni", numberOfItems: items.length, itemListElement: items },
+    ],
+  };
 }
 
 function emptyImageMap(): ImageMap {
@@ -741,8 +789,15 @@ export default async function SchoolPage({
     ? teamYearCardOrder(allTimeFrontRoster, teamYear)
     : allTimeFrontRoster.map((player) => ({ player, onTeam: true }));
 
+  // Hamilton-only canary. Include the ordinary home gallery in previews;
+  // never change the canonical school URL or label alternate share views.
+  const hubSchema = resolvedHsid === "5004" && shareBaseUrl === "https://hamilton.az.yatstats.com" && !teamYear && !qp.player && !qp.view && !(headersList.get("x-search") || "")
+    ? schoolHubJsonLd(schoolName, shareSchoolLocation, shareBaseUrl, activeSortedRoster)
+    : null;
+
   return (
     <>
+      {hubSchema ? <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScript(hubSchema) }} /> : null}
       <SponsorCardPlacer />
       <section id="sec-active" className={`yat-section${teamYear ? '' : ' visible'}`}>
         <div className="yat-grid" id="active-grid">
